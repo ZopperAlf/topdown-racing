@@ -1534,6 +1534,7 @@ func _build_rally_obstacles() -> void:
 			"radius": 0.95 * scale_f,
 			"height": 1.9 * scale_f,
 			"kind": "BOULDER",
+			"side": 1 if side > 0.0 else -1,
 			"s": s,
 		})
 
@@ -1636,12 +1637,14 @@ func _build_fixed_pacenotes() -> void:
 			"s": s_st, "s_end": s_st + 8.0,
 		})
 
-	# 3. Fixed static boulder hazard warnings
+	# 3. Fixed static obstacle hazard warnings (explicitly LEFT or RIGHT side of the lane!)
 	for post_d: Dictionary in collision_posts:
 		if str(post_d.get("kind", "")) == "BOULDER":
 			var sb: float = float(post_d.get("s", 0.0))
+			var obs_side: int = int(post_d.get("side", 1))
+			var obs_txt: String = "HINDERNIS RECHTS" if obs_side > 0 else "HINDERNIS LINKS"
 			pacenotes.append({
-				"kind": "ROCK", "dir": 0, "grade": 0, "label": "FELSEN!",
+				"kind": "ROCK", "dir": obs_side, "grade": 0, "label": obs_txt,
 				"s": sb, "s_end": sb + 5.0,
 			})
 

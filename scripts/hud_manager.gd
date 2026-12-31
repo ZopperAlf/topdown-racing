@@ -100,15 +100,22 @@ class PaceNoteIcon extends Control:
 				draw_polyline(wpts, stroke_col, 4.0, true)
 			return
 		if kind == "ROCK":
-			var rpts := PackedVector2Array([
-				Vector2(10.0, 44.0), Vector2(20.0, 18.0), Vector2(36.0, 12.0),
-				Vector2(50.0, 24.0), Vector2(54.0, 44.0)
-			])
-			draw_colored_polygon(rpts, Color(stroke_col.r, stroke_col.g, stroke_col.b, 0.35))
-			draw_polyline(PackedVector2Array([
-				Vector2(10.0, 44.0), Vector2(20.0, 18.0), Vector2(36.0, 12.0),
-				Vector2(50.0, 24.0), Vector2(54.0, 44.0), Vector2(10.0, 44.0)
-			]), stroke_col, 4.0, true)
+			# Clean lane diagram: hazard block on RIGHT (dir_sign > 0) or LEFT (dir_sign < 0) + dodge line!
+			var cx_r: float = 31.0
+			draw_line(Vector2(14.0, 48.0), Vector2(14.0, 6.0), Color(stroke_col.r, stroke_col.g, stroke_col.b, 0.35), 2.5, true)
+			draw_line(Vector2(48.0, 48.0), Vector2(48.0, 6.0), Color(stroke_col.r, stroke_col.g, stroke_col.b, 0.35), 2.5, true)
+			var block_x: float = 33.0 if dir_sign > 0 else 15.0
+			draw_rect(Rect2(block_x, 18.0, 14.0, 16.0), Color("#FF5533"), true)
+			draw_rect(Rect2(block_x, 18.0, 14.0, 16.0), stroke_col, false, 2.0)
+			# Crisp arrow showing the CLEAR side to pass on!
+			var pass_x: float = 22.0 if dir_sign > 0 else 40.0
+			draw_line(Vector2(cx_r, 48.0), Vector2(pass_x, 34.0), stroke_col, 3.8, true)
+			draw_line(Vector2(pass_x, 34.0), Vector2(pass_x, 12.0), stroke_col, 3.8, true)
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(pass_x, 6.0),
+				Vector2(pass_x - 6.0, 16.0),
+				Vector2(pass_x + 6.0, 16.0),
+			]), stroke_col)
 			return
 		if kind == "JUMP":
 			var jpts := PackedVector2Array([
@@ -1247,7 +1254,7 @@ func update_pacenote(note: Dictionary) -> void:
 	elif kind == "ROCK":
 		bg = Color(0.46, 0.24, 0.12, 0.92)
 		accent = Color("#FFCF82")
-		label_txt = str(note.get("label", "FELSEN!"))
+		label_txt = str(note.get("label", "HINDERNIS"))
 	elif kind == "JUMP":
 		bg = Color(0.46, 0.30, 0.06, 0.90)
 		accent = BauhausPalette.YELLOW
