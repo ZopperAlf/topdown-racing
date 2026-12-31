@@ -115,3 +115,6 @@
   - **Fix:** Die Lichtkegel-`CylinderMesh` standen vorher um `180°` verkehrt herum (`-90°` statt `+90°` X-Rotation); jetzt sitzt die schmale Spitze direkt am Scheinwerfer und der Kegel fächert `13,5 m` nach vorn auf.
   - Deutlich kräftigere `SpotLight3D` (`light_energy=14.0`, `spot_range=44.0`, `spot_angle=36.0`), dunklerer echter Nachthimmel für starken Kontrast und rote **Rücklichter**.
   - Neuer **`TAG`/`NACHT`**-Toggle direkt im Startmenü (kombinierbar mit jedem Biom), Beschriftungen gekürzt (`SONNENWALD`, `KLAR`, `TAG`/`NACHT`) und überflüssige Hinweiszeile im Hochformat ausgeblendet.
+- **Natürliche Belichtung & satter Kontrast statt ausgewaschenem Look (`main.gd`, `graphics_settings.gd`, `resources/scenarios/*.tres`):**
+  - `ambient_light_sky_contribution` (`0.40 → 0.18`) und `fog_light_energy` (`0.85 → 0.42`) deutlich abgesenkt, sodass Schatten nicht mehr milchig aufhellen.
+  - `tonemap_exposure`, `sun_energy`, `ambient_energy` und `bounce_energy` über alle 4 Biom-Szenarien und 3 Grafikstufen harmonisch gedrosselt (*Sonnenwald* `exp=0.76`, *Regenwald* `exp=0.78`, *Wüste* `exp=0.72`, *Schneenacht* `exp=0.90`), Terrain-Paletten spürbar tiefer & natürlicher abgestimmt.

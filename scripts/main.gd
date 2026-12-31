@@ -443,28 +443,28 @@ func _setup_environment() -> void:
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 
-	# Cool slate-blue shadow ambient balanced against warm golden raking sun!
+	# Cool slate-blue shadow ambient balanced against warm golden raking sun (natural contrast!)
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("#7E9EC4")
-	env.ambient_light_energy = 0.42 if is_lite_platform else 0.28
-	env.ambient_light_sky_contribution = 0.40
+	env.ambient_light_color = Color("#5F7FA6")
+	env.ambient_light_energy = 0.22 if is_lite_platform else 0.14
+	env.ambient_light_sky_contribution = 0.18
 
-	# Dreamy Art-of-Rally atmospheric distance haze
+	# Subtle natural atmospheric distance haze (no milky wash-out!)
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = Color("#DFC4A6")
-	env.fog_light_energy = 0.85
-	env.fog_density = 0.0022
-	env.fog_aerial_perspective = 0.55 if not is_lite_platform else 0.25
-	env.fog_sky_affect = 0.35
+	env.fog_light_color = Color("#BFA488")
+	env.fog_light_energy = 0.42
+	env.fog_density = 0.0014
+	env.fog_aerial_perspective = 0.35 if not is_lite_platform else 0.18
+	env.fog_sky_affect = 0.28
 
 	# Cinematic filmic tonemapping (heavy post-processing auto-disabled on Web/Mobile for smooth 60 FPS!)
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 0.96 if is_lite_platform else 0.90
+	env.tonemap_exposure = 0.78 if is_lite_platform else 0.74
 	env.glow_enabled = not is_lite_platform
-	env.glow_intensity = 0.26
-	env.glow_bloom = 0.12
-	env.glow_hdr_threshold = 1.25
+	env.glow_intensity = 0.18
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.45
 	env.ssao_enabled = not is_lite_platform
 	env.ssao_radius = 2.4
 	env.ssao_intensity = 1.85
@@ -472,8 +472,8 @@ func _setup_environment() -> void:
 	env.ssil_radius = 5.0
 	env.ssil_intensity = 0.65
 	env.adjustment_enabled = not is_lite_platform
-	env.adjustment_contrast = 1.09
-	env.adjustment_saturation = 1.12
+	env.adjustment_contrast = 1.12
+	env.adjustment_saturation = 1.06
 
 	world_env = env
 	we.environment = env
@@ -633,87 +633,87 @@ func _apply_atmosphere() -> void:
 	else:
 		match time_of_day:
 			"morning":
-				sky_mat.sky_top_color = Color("#6B93BF")
-				sky_mat.sky_horizon_color = Color("#F0D6BE")
-				sky_mat.ground_horizon_color = Color("#C9C0AA")
-				key_sun.light_color = Color("#FFE7C8")
-				key_sun.light_energy = 1.55 if is_lite_platform else 1.48
+				sky_mat.sky_top_color = Color("#4E749E")
+				sky_mat.sky_horizon_color = Color("#D8BA9E")
+				sky_mat.ground_horizon_color = Color("#A89E8A")
+				key_sun.light_color = Color("#F5D8B2")
+				key_sun.light_energy = 1.10 if is_lite_platform else 1.05
 				key_sun.rotation_degrees = Vector3(-20.0, -72.0, 0.0)
-				bounce_light.light_color = Color("#A5C5EA")
-				bounce_light.light_energy = 0.36
-				world_env.ambient_light_color = Color("#9AB6D8")
-				world_env.ambient_light_energy = 0.44 if is_lite_platform else 0.30
-				world_env.fog_light_color = Color("#E8D6C3")
-				world_env.tonemap_exposure = 0.98 if is_lite_platform else 0.92
+				bounce_light.light_color = Color("#7E9EC4")
+				bounce_light.light_energy = 0.14
+				world_env.ambient_light_color = Color("#7492B4")
+				world_env.ambient_light_energy = 0.20 if is_lite_platform else 0.14
+				world_env.fog_light_color = Color("#C2AE98")
+				world_env.tonemap_exposure = 0.80 if is_lite_platform else 0.76
 			"day":
-				sky_mat.sky_top_color = Color("#4B83C2")
-				sky_mat.sky_horizon_color = Color("#C8DEEE")
-				sky_mat.ground_horizon_color = Color("#AEBF9C")
-				key_sun.light_color = Color("#FFF9ED")
-				key_sun.light_energy = 1.82 if is_lite_platform else 1.72
+				sky_mat.sky_top_color = Color("#3468A3")
+				sky_mat.sky_horizon_color = Color("#A4C2DA")
+				sky_mat.ground_horizon_color = Color("#869878")
+				key_sun.light_color = Color("#FFF4DE")
+				key_sun.light_energy = 1.25 if is_lite_platform else 1.18
 				key_sun.rotation_degrees = Vector3(-56.0, -28.0, 0.0)
-				bounce_light.light_color = Color("#B5D3F0")
-				bounce_light.light_energy = 0.42
-				world_env.ambient_light_color = Color("#A8C4E0")
-				world_env.ambient_light_energy = 0.46 if is_lite_platform else 0.34
-				world_env.fog_light_color = Color("#CFE0EC")
-				world_env.tonemap_exposure = 0.94 if is_lite_platform else 0.88
+				bounce_light.light_color = Color("#84A9CC")
+				bounce_light.light_energy = 0.16
+				world_env.ambient_light_color = Color("#7698B8")
+				world_env.ambient_light_energy = 0.22 if is_lite_platform else 0.16
+				world_env.fog_light_color = Color("#A8BECE")
+				world_env.tonemap_exposure = 0.74 if is_lite_platform else 0.70
 			"night":
-				sky_mat.sky_top_color = Color("#090F1D")
-				sky_mat.sky_horizon_color = Color("#1B2740")
-				sky_mat.ground_horizon_color = Color("#131B29")
-				key_sun.light_color = Color("#7A9EDB")
-				key_sun.light_energy = 0.48 if is_lite_platform else 0.42
+				sky_mat.sky_top_color = Color("#060B17")
+				sky_mat.sky_horizon_color = Color("#131D30")
+				sky_mat.ground_horizon_color = Color("#0E1420")
+				key_sun.light_color = Color("#6A8EC9")
+				key_sun.light_energy = 0.36 if is_lite_platform else 0.32
 				key_sun.rotation_degrees = Vector3(-34.0, 42.0, 0.0)
-				bounce_light.light_color = Color("#344970")
-				bounce_light.light_energy = 0.24
-				world_env.ambient_light_color = Color("#2C3F62")
-				world_env.ambient_light_energy = 0.34 if is_lite_platform else 0.24
-				world_env.fog_light_color = Color("#172236")
-				world_env.tonemap_exposure = 1.12 if is_lite_platform else 1.06
-			_: # "sunset" (Art of Rally Golden Hour default)
-				sky_mat.sky_top_color = Color("#5A7FA6")
-				sky_mat.sky_horizon_color = Color("#E8C49E")
-				sky_mat.ground_horizon_color = Color("#CFAF8A")
-				key_sun.light_color = Color("#FFDCA8")
-				key_sun.light_energy = 1.75 if is_lite_platform else 1.65
+				bounce_light.light_color = Color("#283A5A")
+				bounce_light.light_energy = 0.12
+				world_env.ambient_light_color = Color("#243656")
+				world_env.ambient_light_energy = 0.20 if is_lite_platform else 0.14
+				world_env.fog_light_color = Color("#111A2B")
+				world_env.tonemap_exposure = 0.90 if is_lite_platform else 0.86
+			_: # "sunset" (Natural Nordic Golden Hour)
+				sky_mat.sky_top_color = Color("#42658A")
+				sky_mat.sky_horizon_color = Color("#CFA780")
+				sky_mat.ground_horizon_color = Color("#AC8C6A")
+				key_sun.light_color = Color("#F5C98E")
+				key_sun.light_energy = 1.18 if is_lite_platform else 1.12
 				key_sun.rotation_degrees = Vector3(-28.0, -38.0, 0.0)
-				bounce_light.light_color = Color("#8EB2DE")
-				bounce_light.light_energy = 0.32
-				world_env.ambient_light_color = Color("#7E9EC4")
-				world_env.ambient_light_energy = 0.42 if is_lite_platform else 0.28
-				world_env.fog_light_color = Color("#DFC4A6")
-				world_env.tonemap_exposure = 0.96 if is_lite_platform else 0.90
+				bounce_light.light_color = Color("#6D90BA")
+				bounce_light.light_energy = 0.12
+				world_env.ambient_light_color = Color("#5F7FA6")
+				world_env.ambient_light_energy = 0.20 if is_lite_platform else 0.14
+				world_env.fog_light_color = Color("#BFA488")
+				world_env.tonemap_exposure = 0.78 if is_lite_platform else 0.74
 
 	# Weather layer overrides (respects scenario allowed_weathers!)
 	match weather:
 		"fog":
 			world_env.fog_enabled = true
-			world_env.fog_density = 0.0085
-			world_env.fog_aerial_perspective = 0.75 if not is_lite_platform else 0.48
+			world_env.fog_density = 0.0058
+			world_env.fog_aerial_perspective = 0.48 if not is_lite_platform else 0.28
 			if rain_particles: rain_particles.emitting = false
 			if snow_particles: snow_particles.emitting = false
 		"rain":
 			world_env.fog_enabled = true
-			world_env.fog_density = 0.0048
-			key_sun.light_energy *= 0.76
+			world_env.fog_density = 0.0032
+			key_sun.light_energy *= 0.72
 			if rain_particles: rain_particles.emitting = true
 			if snow_particles: snow_particles.emitting = false
 		"storm":
 			world_env.fog_enabled = true
-			world_env.fog_density = 0.0062
-			key_sun.light_energy *= 0.58
+			world_env.fog_density = 0.0044
+			key_sun.light_energy *= 0.54
 			if rain_particles: rain_particles.emitting = true
 			if snow_particles: snow_particles.emitting = false
 		"snow":
 			world_env.fog_enabled = true
-			world_env.fog_density = 0.0052
+			world_env.fog_density = 0.0034
 			if rain_particles: rain_particles.emitting = false
 			if snow_particles: snow_particles.emitting = true
 		_: # "clear"
 			world_env.fog_enabled = true
-			world_env.fog_density = active_scenario.fog_density if active_scenario != null else 0.0022
-			world_env.fog_aerial_perspective = 0.55 if not is_lite_platform else 0.25
+			world_env.fog_density = active_scenario.fog_density if active_scenario != null else 0.0014
+			world_env.fog_aerial_perspective = 0.35 if not is_lite_platform else 0.18
 			if rain_particles: rain_particles.emitting = false
 			if snow_particles: snow_particles.emitting = false
 
