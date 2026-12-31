@@ -155,6 +155,8 @@ var _on_3d_ramp: bool = false
 var _last_ramp_slope_vy: float = 0.0
 var _active_ramp: Dictionary = {}
 var _prev_pos_xz: Vector2 = Vector2.ZERO
+var _shadow_slope_pitch: float = 0.0
+const ROAD_SURFACE_OFFSET := TrackBuilder.ROAD_Y + 0.022 # Exact top face of asphalt mesh!
 
 func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_player: bool, p_ai: bool, p_laps: int = 3, p_spec: Dictionary = {}) -> void:
 	car_index = p_index
@@ -210,6 +212,7 @@ func _build_visuals() -> void:
 	_shadow_disc = MeshInstance3D.new()
 	_shadow_disc.mesh = sh_mesh
 	_shadow_disc.scale = Vector3(0.95, 1.0, 1.55)
+	_shadow_disc.rotation_order = EULER_ORDER_YXZ
 	_shadow_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_shadow_disc)
 
@@ -381,12 +384,13 @@ func _set_spark_color(col: Color) -> void:
 func reset_to_grid(slot_index: int) -> void:
 	var slot := track.get_grid_transform(slot_index)
 	var pos: Vector3 = slot["pos"]
-	global_position = Vector3(pos.x, pos.y + track.ROAD_Y, pos.z)
+	global_position = Vector3(pos.x, pos.y + ROAD_SURFACE_OFFSET, pos.z)
 	heading = float(slot["yaw"])
 	velocity = Vector3.ZERO
 	speed = 0.0
-	height_y = pos.y + track.ROAD_Y
-	ground_y = pos.y + track.ROAD_Y
+	height_y = pos.y + ROAD_SURFACE_OFFSET
+	ground_y = pos.y + ROAD_SURFACE_OFFSET
+	_shadow_slope_pitch = 0.0
 	vert_vel = 0.0
 	airborne = false
 	on_ramp_prev = false
@@ -450,12 +454,13 @@ func reset_to_grid(slot_index: int) -> void:
 func reset_to_track(silent: bool = false) -> void:
 	var sp := track.sample_at_s(current_s)
 	var pos: Vector3 = sp["pos"]
-	global_position = Vector3(pos.x, pos.y + TrackBuilder.ROAD_Y, pos.z)
+	global_position = Vector3(pos.x, pos.y + ROAD_SURFACE_OFFSET, pos.z)
 	heading = atan2(-(sp["tan"] as Vector3).x, -(sp["tan"] as Vector3).z)
 	velocity = Vector3.ZERO
 	speed = 0.0
-	height_y = pos.y + TrackBuilder.ROAD_Y
-	ground_y = pos.y + TrackBuilder.ROAD_Y
+	height_y = pos.y + ROAD_SURFACE_OFFSET
+	ground_y = pos.y + ROAD_SURFACE_OFFSET
+	_shadow_slope_pitch = 0.0
 	vert_vel = 0.0
 	airborne = false
 	on_ramp_prev = false
@@ -925,8 +930,10 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	# Uses exact analytical previous->current ramp-local coordinates (zero jitter/snags!)
 	# synced millimeter-exact with the Jolt 3D StaticBody3D concave mesh on Layer 2.
 	# ==========================================================================
-	var road_elev: float = q_pos.y + TrackBuilder.ROAD_Y
+	var road_elev: float = q_pos.y + ROAD_SURFACE_OFFSET
 	var terrain_floor: float = track.terrain_height(global_position.x, global_position.z) if over_wall else road_elev
+	var raw_sh_pitch: float = atan(clampf(q_slope * get_forward_vec().dot(q["tan"] as Vector3), -0.35, 0.35))
+	_shadow_slope_pitch = lerpf(_shadow_slope_pitch, raw_sh_pitch, 1.0 - exp(-12.0 * delta))
 	var on_deck_now := false
 	var deck_y_now: float = terrain_floor
 	var deck_normal_now: Vector3 = Vector3.UP
@@ -1253,10 +1260,10 @@ func _update_visuals(delta: float) -> void:
 	var inv_sq := 1.0 / sqrt(maxf(squash_y, 0.5))
 	_body_node.scale = Vector3(inv_sq, squash_y, inv_sq)
 
-	# Keep shadow grounded on the road/ramp beneath car
+	# Keep shadow FULLY grounded & aligned to true 3D road slope beneath car!
 	var air_h := maxf(height_y - ground_y, 0.0)
-	_shadow_disc.global_position = Vector3(global_position.x, ground_y + 0.025, global_position.z)
-	_shadow_disc.rotation.y = heading + visual_slip
+	_shadow_disc.global_position = Vector3(global_position.x, ground_y + 0.028, global_position.z)
+	_shadow_disc.rotation = Vector3(_shadow_slope_pitch, heading + visual_slip, 0.0)
 	var sh_scale := clampf(1.0 - air_h * 0.08, 0.55, 1.0)
 	_shadow_disc.scale = Vector3(0.98 * sh_scale, 1.0, 1.62 * sh_scale)
 

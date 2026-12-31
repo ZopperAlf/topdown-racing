@@ -699,28 +699,29 @@ void fragment() {
 	add_child(mi)
 
 func _build_gravel_shoulder() -> void:
-	# Airtight left & right shoulder ribbons (ZERO missing pie-slices / "Tortenstücke"!)
-	# Uses world-space organic waves so LEFT can be Sand while RIGHT is Gravel or Earth!
+	# Airtight left & right shoulder ribbons starting AT THE ROAD EDGE (never under the asphalt!)
+	# -> Mathematically IMPOSSIBLE for grey gravel / yellow sand spikes to poke through the road!
+	var inner_w: float = ROAD_HALF_WIDTH - 0.10
 	var outer_w: float = WALL_HALF_WIDTH + 0.18
+	var sh_y := 0.045
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var seg_n: int = (SAMPLE_COUNT - 1) if is_rally_stage else SAMPLE_COUNT
 
-	# Build each half independently & clamp inner offset to true corner radius (ZERO starburst fold!)
 	for side: float in [-1.0, 1.0]:
 		var init_c: float = curvatures[0]
-		var init_w: float = minf(outer_w, 0.88 / maxf(absf(init_c), 0.001)) if (side * init_c > 0.005) else outer_w
-		var last_out: Vector3 = points[0] + normals[0] * (side * init_w) + Vector3(0, 0.032, 0)
+		var init_ow: float = maxf(inner_w + 0.25, minf(outer_w, 0.88 / maxf(absf(init_c), 0.001))) if (side * init_c > 0.005) else outer_w
+		var last_out: Vector3 = points[0] + normals[0] * (side * init_ow) + Vector3(0, sh_y, 0)
 		for i in range(seg_n):
 			var j: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
-			var c0: Vector3 = points[i] + Vector3(0, 0.032, 0)
-			var c1: Vector3 = points[j] + Vector3(0, 0.032, 0)
+			var c0: Vector3 = points[i] + normals[i] * (side * inner_w) + Vector3(0, sh_y, 0)
+			var c1: Vector3 = points[j] + normals[j] * (side * inner_w) + Vector3(0, sh_y, 0)
 			var ci: float = curvatures[i]
 			var cj: float = curvatures[j]
-			var wi: float = minf(outer_w, 0.88 / maxf(absf(ci), 0.001)) if (side * ci > 0.005) else outer_w
-			var wj: float = minf(outer_w, 0.88 / maxf(absf(cj), 0.001)) if (side * cj > 0.005) else outer_w
-			var raw_o0: Vector3 = points[i] + normals[i] * (side * wi) + Vector3(0, 0.032, 0)
-			var raw_o1: Vector3 = points[j] + normals[j] * (side * wj) + Vector3(0, 0.032, 0)
+			var wi: float = maxf(inner_w + 0.25, minf(outer_w, 0.88 / maxf(absf(ci), 0.001))) if (side * ci > 0.005) else outer_w
+			var wj: float = maxf(inner_w + 0.25, minf(outer_w, 0.88 / maxf(absf(cj), 0.001))) if (side * cj > 0.005) else outer_w
+			var raw_o0: Vector3 = points[i] + normals[i] * (side * wi) + Vector3(0, sh_y, 0)
+			var raw_o1: Vector3 = points[j] + normals[j] * (side * wj) + Vector3(0, sh_y, 0)
 			var o0: Vector3 = last_out if i > 0 else raw_o0
 			var o1: Vector3 = raw_o1
 			# On tight inner apexes, clamp forward XZ cleanly while preserving true 3D elevation!
@@ -732,7 +733,6 @@ func _build_gravel_shoulder() -> void:
 			var v1: float = float(i + 1) / float(SAMPLE_COUNT) * 36.0
 			var ux_c := 0.5
 			var ux_o := 1.0 if side > 0.0 else 0.0
-			# Order vertices with guaranteed CW upward winding + TRUE 3D slope normals!
 			var seg_t: Vector3 = (c1 - c0).normalized()
 			var sn: Vector3 = (normals[i] * side).cross(seg_t).normalized()
 			if sn.y < 0.0:
