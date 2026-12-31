@@ -35,6 +35,11 @@
 - **Echte Kollision für Checkpoint-Pfosten** (`TrackBuilder.collision_posts` + `StaticBody3D` auf Layer 1) mit Abprall, Sound, Funken und schwerem Crash bei hohem Tempo.
 
 ### Mobile, UI & Kamera
+- **Startmenü komplett überarbeitet (Desktop, Mobile-Quer- & Hochformat) mit Rallye-Priorität:**
+  - **2-Spalten-Editorial-Layout** auf Desktop (`52 %` Höhe) und Mobile-Landscape (`60 %` Höhe) sowie kompaktes **1-Spalten-Bottom-Sheet** im Mobile-Portrait (`36 %` Höhe, `46 %` mit geöffnetem KI-Menü).
+  - **Rallye als Hero-Hauptmodus:** Etappenauswahl (`<` / `>`) und großer goldener **`RALLYE STARTEN`**-Button als erster/fokussierter CTA; Kicker auf `NORDIC GOLDEN HOUR · RALLYE` aktualisiert.
+  - **`RENNEN · 3 KI` & `ZEITFAHREN`** als kompakte Sekundär-Reihe darunter; **KI-Gegner-Auswahl (`KI ▾` / `KI ▲`)** platzsparend einklappbar (standardmäßig geschlossen, für Mobile deutlich aufgeräumter).
+  - **Eigene 3D-Fahrzeug-Showcase-Karte** rechts (Desktop/Landscape) bzw. darunter (Portrait) mit rotierendem Drehteller, `<`/`>`, `KM/H` und 2×2-Wertebalken.
 - **Deutlich größere UI-Schrift auf dem Handy** über responsives `_apply_responsive_layout()` in `scripts/hud_manager.gd` (separate Profile für Desktop, Handy-Querformat und Hochformat).
 - **Aufgeräumte Touch-Steuerung:** `DRIFT`-Button entfernt – im Hochformat jetzt eine große, klare Reihe (`[ ◀ ] [ ▶ ]  [ BRK ] [ GAS ]`), Utility-Buttons sauber unter der Zeitanzeige.
 - **Portrait-Verfolgungskamera im KI-Rennen** mit weichem, minimalem Geschwindigkeits-Zoom-Out (`+14%`, konstanter `FOV` ohne Verzerrung).

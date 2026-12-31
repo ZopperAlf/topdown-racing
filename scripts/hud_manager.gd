@@ -43,6 +43,8 @@ var _preview_car_id: String = ""
 var _ai_panel: PanelContainer
 var _ai_hdr_lbl: Label
 var _ai_rand_btn: Button
+var _ai_toggle_btn: Button
+var _ai_expanded: bool = false
 var _ai_row: BoxContainer
 var _ai_car_btns: Array[Button] = []
 var _ai_car_indices: Array[int] = [0, 2, 3]
@@ -55,6 +57,19 @@ var _stage_badge_lbl: Label
 var _stage_name_lbl: Label
 var _stage_desc_lbl: Label
 var _stage_best_lbl: Label
+var _stage_hdr_lbl: Label
+var _stage_row: BoxContainer
+var _rally_cta_btn: Button
+var _race_btn: Button
+var _tt_btn: Button
+var _menu_cols: BoxContainer
+var _menu_left_col: VBoxContainer
+var _menu_hdr_row: HBoxContainer
+var _menu_rule: ColorRect
+var _menu_secondary_row: HBoxContainer
+var _menu_ai_row_wrap: HBoxContainer
+var _car_name_row: HBoxContainer
+var _car_top_row: HBoxContainer
 var _hud_root: Control
 var _pos_card: PanelContainer
 var _pos_big: Label
@@ -455,79 +470,265 @@ func _build_menu() -> void:
 	_menu_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_menu_root)
 
-	# Sleek understated title anchored bottom-left so the rolling sunlit circuit & cars breathe!
+	# Sleek Art-of-Rally bottom-anchored editorial card: Rallye is the undisputed hero CTA,
+	# 2-column low profile on Desktop/Landscape & crisp single-column sheet on Mobile Portrait!
 	var box := PanelContainer.new()
 	_menu_box = box
 	box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	box.offset_left = 48
-	box.offset_bottom = -44
-	box.offset_top = -310
-	box.offset_right = 760
-	var csb := BauhausPalette.make_stylebox(Color(0.085, 0.095, 0.115, 0.72), HAIRLINE, 1, Vector2(0, 12), 10)
-	csb.content_margin_left = 34
-	csb.content_margin_right = 34
-	csb.content_margin_top = 28
-	csb.content_margin_bottom = 26
+	box.offset_left = 44
+	box.offset_bottom = -36
+	box.offset_top = -36
+	box.offset_right = 1120
+	var csb := BauhausPalette.make_stylebox(Color(0.075, 0.088, 0.11, 0.78), HAIRLINE, 1, Vector2(0, 14), 14)
+	csb.content_margin_left = 28
+	csb.content_margin_right = 28
+	csb.content_margin_top = 22
+	csb.content_margin_bottom = 20
 	box.add_theme_stylebox_override("panel", csb)
 	_menu_root.add_child(box)
 
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 14)
-	box.add_child(vb)
+	var outer_vb := VBoxContainer.new()
+	outer_vb.add_theme_constant_override("separation", 12)
+	box.add_child(outer_vb)
 
-	var kicker := _make_label("NORDIC GOLDEN HOUR  ·  3 RUNDEN", 12, BauhausPalette.YELLOW)
+	# Top editorial header row (kicker + title on left, subtle Time-Trial record on right)
+	var hdr_row := HBoxContainer.new()
+	_menu_hdr_row = hdr_row
+	hdr_row.add_theme_constant_override("separation", 16)
+	hdr_row.alignment = BoxContainer.ALIGNMENT_END
+	outer_vb.add_child(hdr_row)
+
+	var title_vb := VBoxContainer.new()
+	title_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_vb.add_theme_constant_override("separation", 2)
+	hdr_row.add_child(title_vb)
+
+	var kicker := _make_label("NORDIC GOLDEN HOUR  ·  RALLYE", 12, BauhausPalette.YELLOW)
 	_menu_kicker = kicker
-	vb.add_child(kicker)
+	title_vb.add_child(kicker)
 
-	var title := _make_label("BAUHAUS GP", 48, BauhausPalette.CREAM)
+	var title := _make_label("BAUHAUS GP", 44, BauhausPalette.CREAM)
 	_menu_title = title
-	vb.add_child(title)
+	title_vb.add_child(title)
 
 	var rule := ColorRect.new()
-	rule.color = BauhausPalette.RED
-	rule.custom_minimum_size = Vector2(72, 3)
+	_menu_rule = rule
+	rule.color = BauhausPalette.YELLOW
+	rule.custom_minimum_size = Vector2(76, 3)
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	vb.add_child(rule)
+	title_vb.add_child(rule)
 
-	# Vehicle selector card with Tier badge, Name, km/h & 4 compact stat bars
+	_menu_best_lbl = _make_label("REKORD  --:--.--", 12, Color(0.92, 0.88, 0.80, 0.72), HORIZONTAL_ALIGNMENT_RIGHT)
+	_menu_best_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	hdr_row.add_child(_menu_best_lbl)
+
+	# Responsive 2-column content area (stacks cleanly vertically in Mobile Portrait!)
+	var cols := BoxContainer.new()
+	_menu_cols = cols
+	cols.add_theme_constant_override("separation", 18)
+	outer_vb.add_child(cols)
+
+	# --- LEFT COLUMN: RALLYE HERO + SECONDARY MODES + COLLAPSIBLE AI ---
+	var left_col := VBoxContainer.new()
+	_menu_left_col = left_col
+	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_col.size_flags_stretch_ratio = 1.28
+	left_col.add_theme_constant_override("separation", 10)
+	cols.add_child(left_col)
+
+	# HERO RALLYE CARD (Golden-ochre border, stage selector + bold primary CTA!)
+	_stage_panel = PanelContainer.new()
+	var st_sb := BauhausPalette.make_stylebox(
+		Color(0.22, 0.16, 0.08, 0.76),
+		Color(BauhausPalette.YELLOW.r, BauhausPalette.YELLOW.g, BauhausPalette.YELLOW.b, 0.65),
+		2, Vector2(0, 6), 10
+	)
+	st_sb.content_margin_left = 14
+	st_sb.content_margin_right = 14
+	st_sb.content_margin_top = 12
+	st_sb.content_margin_bottom = 12
+	_stage_panel.add_theme_stylebox_override("panel", st_sb)
+	left_col.add_child(_stage_panel)
+
+	var st_card_vb := VBoxContainer.new()
+	st_card_vb.add_theme_constant_override("separation", 10)
+	_stage_panel.add_child(st_card_vb)
+
+	var st_top_hdr := HBoxContainer.new()
+	st_top_hdr.add_theme_constant_override("separation", 8)
+	st_card_vb.add_child(st_top_hdr)
+	_stage_hdr_lbl = _make_label("HAUPTMODUS  ·  ETAPPEN-RALLYE", 11, BauhausPalette.YELLOW)
+	_stage_hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	st_top_hdr.add_child(_stage_hdr_lbl)
+	_stage_best_lbl = _make_label("BEST --:--.--", 11, Color(0.95, 0.88, 0.68, 0.90), HORIZONTAL_ALIGNMENT_RIGHT)
+	st_top_hdr.add_child(_stage_best_lbl)
+
+	var st_row := BoxContainer.new()
+	_stage_row = st_row
+	st_row.add_theme_constant_override("separation", 10)
+	st_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	st_card_vb.add_child(st_row)
+
+	_stage_prev_btn = _make_button("<", Color(0.14, 0.16, 0.20, 0.92), BauhausPalette.CREAM, 18)
+	_stage_prev_btn.custom_minimum_size = Vector2(44, 44)
+	_stage_prev_btn.pressed.connect(func(): stage_selected.emit(_sel_stage_idx - 1))
+	st_row.add_child(_stage_prev_btn)
+
+	var st_mid_vb := VBoxContainer.new()
+	st_mid_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	st_mid_vb.add_theme_constant_override("separation", 2)
+	st_row.add_child(st_mid_vb)
+
+	var st_name_row := HBoxContainer.new()
+	st_name_row.add_theme_constant_override("separation", 8)
+	st_name_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	st_mid_vb.add_child(st_name_row)
+
+	_stage_badge_panel = PanelContainer.new()
+	var bdg_sb := BauhausPalette.make_stylebox(BauhausPalette.TEAL, Color(1, 1, 1, 0.24), 1, Vector2.ZERO, 5)
+	bdg_sb.content_margin_left = 8
+	bdg_sb.content_margin_right = 8
+	bdg_sb.content_margin_top = 2
+	bdg_sb.content_margin_bottom = 2
+	_stage_badge_panel.add_theme_stylebox_override("panel", bdg_sb)
+	_stage_badge_lbl = _make_label("LEICHT", 11, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	_stage_badge_panel.add_child(_stage_badge_lbl)
+	st_name_row.add_child(_stage_badge_panel)
+
+	_stage_name_lbl = _make_label("Nordic Valley", 18, BauhausPalette.CREAM)
+	_stage_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	st_name_row.add_child(_stage_name_lbl)
+
+	_stage_desc_lbl = _make_label("Weites Tal · Sanfte Hügel · 2 Bäche", 11, Color(0.94, 0.90, 0.82, 0.78))
+	st_mid_vb.add_child(_stage_desc_lbl)
+
+	_stage_next_btn = _make_button(">", Color(0.14, 0.16, 0.20, 0.92), BauhausPalette.CREAM, 18)
+	_stage_next_btn.custom_minimum_size = Vector2(44, 44)
+	_stage_next_btn.pressed.connect(func(): stage_selected.emit(_sel_stage_idx + 1))
+	st_row.add_child(_stage_next_btn)
+
+	# Bold primary hero CTA!
+	var b_rally := _make_button("RALLYE STARTEN", BauhausPalette.YELLOW, BauhausPalette.INK, 22)
+	_rally_cta_btn = b_rally
+	b_rally.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_rally.custom_minimum_size = Vector2(0, 58)
+	b_rally.pressed.connect(func(): start_rally_pressed.emit())
+	st_card_vb.add_child(b_rally)
+
+	set_selected_stage(0, INF)
+
+	# Secondary Modes Row: RENNEN · 3 KI (+ compact KI toggle) & ZEITFAHREN
+	var sec_row := HBoxContainer.new()
+	_menu_secondary_row = sec_row
+	_menu_btn_row = sec_row
+	sec_row.add_theme_constant_override("separation", 10)
+	left_col.add_child(sec_row)
+
+	var b_race := _make_button("RENNEN · 3 KI", BauhausPalette.RED, BauhausPalette.CREAM, 15)
+	_race_btn = b_race
+	b_race.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_race.custom_minimum_size = Vector2(0, 46)
+	b_race.pressed.connect(func(): start_race_pressed.emit())
+	sec_row.add_child(b_race)
+
+	_ai_toggle_btn = _make_button("KI ▾", Color(0.20, 0.23, 0.28, 0.92), BauhausPalette.CREAM, 14)
+	_ai_toggle_btn.custom_minimum_size = Vector2(78, 46)
+	_ai_toggle_btn.pressed.connect(_toggle_ai_drawer)
+	sec_row.add_child(_ai_toggle_btn)
+
+	var b_tt := _make_button("ZEITFAHREN", Color(0.20, 0.34, 0.46, 0.92), BauhausPalette.CREAM, 15)
+	_tt_btn = b_tt
+	b_tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_tt.custom_minimum_size = Vector2(0, 46)
+	b_tt.pressed.connect(func(): start_time_trial_pressed.emit())
+	sec_row.add_child(b_tt)
+
+	# Collapsible AI opponent selector strip (hidden by default so Rallye stays clean!)
+	_ai_panel = PanelContainer.new()
+	var ap_sb := BauhausPalette.make_stylebox(Color(1.0, 1.0, 1.0, 0.05), HAIRLINE, 1, Vector2.ZERO, 8)
+	ap_sb.content_margin_left = 12
+	ap_sb.content_margin_right = 12
+	ap_sb.content_margin_top = 8
+	ap_sb.content_margin_bottom = 8
+	_ai_panel.add_theme_stylebox_override("panel", ap_sb)
+	_ai_panel.visible = false
+	left_col.add_child(_ai_panel)
+
+	var ap_vb := VBoxContainer.new()
+	ap_vb.add_theme_constant_override("separation", 6)
+	_ai_panel.add_child(ap_vb)
+
+	var ai_hdr := HBoxContainer.new()
+	_menu_ai_row_wrap = ai_hdr
+	ai_hdr.add_theme_constant_override("separation", 8)
+	ap_vb.add_child(ai_hdr)
+
+	_ai_hdr_lbl = _make_label("KI-GEGNER  ·  ANTIPPEN ZUM ÄNDERN", 11, Color(0.92, 0.88, 0.80, 0.78))
+	_ai_hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ai_hdr.add_child(_ai_hdr_lbl)
+
+	_ai_rand_btn = _make_button("ZUFALL", Color(0.22, 0.27, 0.34, 0.90), BauhausPalette.YELLOW, 12)
+	_ai_rand_btn.custom_minimum_size = Vector2(96, 30)
+	_ai_rand_btn.pressed.connect(func(): ai_cars_randomize_requested.emit())
+	ai_hdr.add_child(_ai_rand_btn)
+
+	_ai_row = BoxContainer.new()
+	_ai_row.add_theme_constant_override("separation", 8)
+	ap_vb.add_child(_ai_row)
+
+	_ai_car_btns.clear()
+	for slot_i in range(3):
+		var slot_cap: int = slot_i
+		var ab := _make_button("KI %d" % (slot_i + 1), Color(0.14, 0.16, 0.20, 0.92), BauhausPalette.CREAM, 12)
+		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ab.custom_minimum_size = Vector2(0, 34)
+		ab.pressed.connect(func(): ai_car_cycle_requested.emit(slot_cap))
+		_ai_row.add_child(ab)
+		_ai_car_btns.append(ab)
+
+	set_ai_cars(_ai_car_indices)
+
+	# --- RIGHT COLUMN: COMPACT 3D VEHICLE SHOWCASE CARD ---
 	_car_panel = PanelContainer.new()
-	var cp_sb := BauhausPalette.make_stylebox(Color(1.0, 1.0, 1.0, 0.06), HAIRLINE, 1, Vector2.ZERO, 8)
-	cp_sb.content_margin_left = 12
-	cp_sb.content_margin_right = 12
-	cp_sb.content_margin_top = 10
-	cp_sb.content_margin_bottom = 10
+	_car_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_car_panel.size_flags_stretch_ratio = 0.96
+	var cp_sb := BauhausPalette.make_stylebox(Color(1.0, 1.0, 1.0, 0.06), HAIRLINE, 1, Vector2.ZERO, 10)
+	cp_sb.content_margin_left = 14
+	cp_sb.content_margin_right = 14
+	cp_sb.content_margin_top = 12
+	cp_sb.content_margin_bottom = 12
 	_car_panel.add_theme_stylebox_override("panel", cp_sb)
-	vb.add_child(_car_panel)
+	cols.add_child(_car_panel)
 
-	var cp_main_row := BoxContainer.new()
+	var cp_main_row := VBoxContainer.new()
 	_car_main_row = cp_main_row
-	cp_main_row.add_theme_constant_override("separation", 14)
+	cp_main_row.add_theme_constant_override("separation", 8)
 	cp_main_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_car_panel.add_child(cp_main_row)
 
 	_build_car_preview(cp_main_row)
 
-	var cp_vb := VBoxContainer.new()
-	cp_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cp_vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	cp_vb.add_theme_constant_override("separation", 8)
-	cp_main_row.add_child(cp_vb)
-
 	var top_car_row := HBoxContainer.new()
-	top_car_row.add_theme_constant_override("separation", 10)
+	_car_top_row = top_car_row
+	top_car_row.add_theme_constant_override("separation", 8)
 	top_car_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	cp_vb.add_child(top_car_row)
+	cp_main_row.add_child(top_car_row)
 
-	_car_prev_btn = _make_button("<", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 20)
-	_car_prev_btn.custom_minimum_size = Vector2(46, 46)
+	_car_prev_btn = _make_button("<", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 18)
+	_car_prev_btn.custom_minimum_size = Vector2(42, 42)
 	_car_prev_btn.pressed.connect(func(): car_selected.emit(_sel_car_idx - 1))
 	top_car_row.add_child(_car_prev_btn)
 
 	_car_tier_panel = PanelContainer.new()
-	_car_tier_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(BauhausPalette.BLUE, Color(1, 1, 1, 0.28), 1, Vector2.ZERO, 6))
-	_car_tier_lbl = _make_label("B", 18, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-	_car_tier_lbl.custom_minimum_size = Vector2(36, 0)
+	var t_sb := BauhausPalette.make_stylebox(BauhausPalette.BLUE, Color(1, 1, 1, 0.28), 1, Vector2.ZERO, 5)
+	t_sb.content_margin_left = 8
+	t_sb.content_margin_right = 8
+	t_sb.content_margin_top = 3
+	t_sb.content_margin_bottom = 3
+	_car_tier_panel.add_theme_stylebox_override("panel", t_sb)
+	_car_tier_lbl = _make_label("B", 16, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	_car_tier_lbl.custom_minimum_size = Vector2(28, 0)
 	_car_tier_panel.add_child(_car_tier_lbl)
 	top_car_row.add_child(_car_tier_panel)
 
@@ -535,24 +736,29 @@ func _build_menu() -> void:
 	name_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_vb.add_theme_constant_override("separation", 0)
 	top_car_row.add_child(name_vb)
-	_car_name_lbl = _make_label("Valenza HF", 18, BauhausPalette.CREAM)
+
+	var name_top := HBoxContainer.new()
+	_car_name_row = name_top
+	name_top.add_theme_constant_override("separation", 6)
+	name_vb.add_child(name_top)
+	_car_name_lbl = _make_label("Valenza HF", 17, BauhausPalette.CREAM)
+	_car_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_car_kmh_lbl = _make_label("172 KM/H", 12, BauhausPalette.YELLOW, HORIZONTAL_ALIGNMENT_RIGHT)
+	name_top.add_child(_car_name_lbl)
+	name_top.add_child(_car_kmh_lbl)
 	_car_tag_lbl = _make_label("Gruppe A · Präziser Allrounder", 11, Color(0.92, 0.88, 0.80, 0.72))
-	name_vb.add_child(_car_name_lbl)
 	name_vb.add_child(_car_tag_lbl)
 
-	_car_kmh_lbl = _make_label("172 KM/H", 13, BauhausPalette.YELLOW, HORIZONTAL_ALIGNMENT_RIGHT)
-	top_car_row.add_child(_car_kmh_lbl)
-
-	_car_next_btn = _make_button(">", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 20)
-	_car_next_btn.custom_minimum_size = Vector2(46, 46)
+	_car_next_btn = _make_button(">", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 18)
+	_car_next_btn.custom_minimum_size = Vector2(42, 42)
 	_car_next_btn.pressed.connect(func(): car_selected.emit(_sel_car_idx + 1))
 	top_car_row.add_child(_car_next_btn)
 
 	_car_stats_grid = GridContainer.new()
-	_car_stats_grid.columns = 4
+	_car_stats_grid.columns = 2
 	_car_stats_grid.add_theme_constant_override("h_separation", 12)
-	_car_stats_grid.add_theme_constant_override("v_separation", 4)
-	cp_vb.add_child(_car_stats_grid)
+	_car_stats_grid.add_theme_constant_override("v_separation", 5)
+	cp_main_row.add_child(_car_stats_grid)
 
 	_car_stat_labels.clear()
 	_car_stat_bars.clear()
@@ -582,116 +788,8 @@ func _build_menu() -> void:
 
 	set_selected_car(_sel_car_idx)
 
-	# AI opponent selector strip (randomized by default, tap any chip to customize!)
-	_ai_panel = PanelContainer.new()
-	var ap_sb := BauhausPalette.make_stylebox(Color(1.0, 1.0, 1.0, 0.05), HAIRLINE, 1, Vector2.ZERO, 8)
-	ap_sb.content_margin_left = 12
-	ap_sb.content_margin_right = 12
-	ap_sb.content_margin_top = 8
-	ap_sb.content_margin_bottom = 8
-	_ai_panel.add_theme_stylebox_override("panel", ap_sb)
-	vb.add_child(_ai_panel)
-
-	var ap_vb := VBoxContainer.new()
-	ap_vb.add_theme_constant_override("separation", 6)
-	_ai_panel.add_child(ap_vb)
-
-	var ai_hdr := HBoxContainer.new()
-	ai_hdr.add_theme_constant_override("separation", 10)
-	ap_vb.add_child(ai_hdr)
-
-	_ai_hdr_lbl = _make_label("KI-GEGNER  ·  ANTIPPEN ZUM ÄNDERN", 11, Color(0.92, 0.88, 0.80, 0.78))
-	_ai_hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ai_hdr.add_child(_ai_hdr_lbl)
-
-	_ai_rand_btn = _make_button("ZUFALL", Color(0.22, 0.27, 0.34, 0.90), BauhausPalette.YELLOW, 12)
-	_ai_rand_btn.custom_minimum_size = Vector2(96, 30)
-	_ai_rand_btn.pressed.connect(func(): ai_cars_randomize_requested.emit())
-	ai_hdr.add_child(_ai_rand_btn)
-
-	_ai_row = BoxContainer.new()
-	_ai_row.add_theme_constant_override("separation", 8)
-	ap_vb.add_child(_ai_row)
-
-	_ai_car_btns.clear()
-	for slot_i in range(3):
-		var slot_cap: int = slot_i
-		var ab := _make_button("KI %d" % (slot_i + 1), Color(0.14, 0.16, 0.20, 0.92), BauhausPalette.CREAM, 12)
-		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ab.custom_minimum_size = Vector2(0, 34)
-		ab.pressed.connect(func(): ai_car_cycle_requested.emit(slot_cap))
-		_ai_row.add_child(ab)
-		_ai_car_btns.append(ab)
-
-	set_ai_cars(_ai_car_indices)
-
-	# Rallye stage selector (4 stages with distinct difficulty, elevation & obstacles!)
-	_stage_panel = PanelContainer.new()
-	var st_sb := BauhausPalette.make_stylebox(Color(1.0, 1.0, 1.0, 0.05), HAIRLINE, 1, Vector2.ZERO, 8)
-	st_sb.content_margin_left = 12
-	st_sb.content_margin_right = 12
-	st_sb.content_margin_top = 8
-	st_sb.content_margin_bottom = 8
-	_stage_panel.add_theme_stylebox_override("panel", st_sb)
-	vb.add_child(_stage_panel)
-
-	var st_row := HBoxContainer.new()
-	st_row.add_theme_constant_override("separation", 10)
-	st_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_stage_panel.add_child(st_row)
-
-	_stage_prev_btn = _make_button("<", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 18)
-	_stage_prev_btn.custom_minimum_size = Vector2(40, 38)
-	_stage_prev_btn.pressed.connect(func(): stage_selected.emit(_sel_stage_idx - 1))
-	st_row.add_child(_stage_prev_btn)
-
-	_stage_badge_panel = PanelContainer.new()
-	_stage_badge_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(BauhausPalette.TEAL, Color(1, 1, 1, 0.24), 1, Vector2.ZERO, 6))
-	_stage_badge_lbl = _make_label("LEICHT", 12, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-	_stage_badge_lbl.custom_minimum_size = Vector2(78, 0)
-	_stage_badge_panel.add_child(_stage_badge_lbl)
-	st_row.add_child(_stage_badge_panel)
-
-	var st_txt := VBoxContainer.new()
-	st_txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	st_txt.add_theme_constant_override("separation", 0)
-	st_row.add_child(st_txt)
-	_stage_name_lbl = _make_label("Nordic Valley", 15, BauhausPalette.CREAM)
-	_stage_desc_lbl = _make_label("Weites Tal · Sanfte Hügel · 2 Bäche", 10, Color(0.92, 0.88, 0.80, 0.72))
-	st_txt.add_child(_stage_name_lbl)
-	st_txt.add_child(_stage_desc_lbl)
-
-	_stage_best_lbl = _make_label("--:--.--", 12, BauhausPalette.YELLOW, HORIZONTAL_ALIGNMENT_RIGHT)
-	st_row.add_child(_stage_best_lbl)
-
-	_stage_next_btn = _make_button(">", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 18)
-	_stage_next_btn.custom_minimum_size = Vector2(40, 38)
-	_stage_next_btn.pressed.connect(func(): stage_selected.emit(_sel_stage_idx + 1))
-	st_row.add_child(_stage_next_btn)
-
-	set_selected_stage(0, INF)
-
-	var btn_row := BoxContainer.new()
-	_menu_btn_row = btn_row
-	btn_row.add_theme_constant_override("separation", 12)
-	vb.add_child(btn_row)
-
-	var b_race := _make_button("RENNEN · 3 KI", BauhausPalette.RED, BauhausPalette.CREAM, 16)
-	b_race.custom_minimum_size = Vector2(204, 48)
-	b_race.pressed.connect(func(): start_race_pressed.emit())
-	btn_row.add_child(b_race)
-
-	var b_tt := _make_button("ZEITFAHREN", Color(0.22, 0.34, 0.46, 0.92), BauhausPalette.CREAM, 16)
-	b_tt.custom_minimum_size = Vector2(182, 48)
-	b_tt.pressed.connect(func(): start_time_trial_pressed.emit())
-	btn_row.add_child(b_tt)
-
-	var b_rally := _make_button("RALLYE", BauhausPalette.YELLOW, BauhausPalette.INK, 16)
-	b_rally.custom_minimum_size = Vector2(210, 48)
-	b_rally.pressed.connect(func(): start_rally_pressed.emit())
-	btn_row.add_child(b_rally)
-
-	_menu_buttons = [b_race, b_tt, b_rally]
+	# Rallye is index 0 -> auto-focused first on Menu open!
+	_menu_buttons = [b_rally, b_race, b_tt]
 	for i in range(_menu_buttons.size()):
 		var prev_b := _menu_buttons[(i - 1 + _menu_buttons.size()) % _menu_buttons.size()]
 		var next_b := _menu_buttons[(i + 1) % _menu_buttons.size()]
@@ -700,12 +798,16 @@ func _build_menu() -> void:
 		_menu_buttons[i].focus_previous = prev_b.get_path()
 		_menu_buttons[i].focus_next = next_b.get_path()
 
-	_menu_best_lbl = _make_label("REKORD  --:--.--", 13, Color(0.92, 0.88, 0.80, 0.78))
-	vb.add_child(_menu_best_lbl)
-
-	var ctrl_lbl := _make_label("WASD / Pfeile  Fahren & Driften   ·   Anbremsen = Drift   ·   Q / E  Auto   ·   R  Reset   ·   Esc  Pause", 12, Color(0.92, 0.88, 0.80, 0.58))
+	var ctrl_lbl := _make_label("WASD / Pfeile  Fahren & Driften   ·   Anbremsen = Drift   ·   Q / E  Auto   ·   R  Reset   ·   Esc  Pause", 11, Color(0.92, 0.88, 0.80, 0.56))
 	_menu_ctrl_lbl = ctrl_lbl
-	vb.add_child(ctrl_lbl)
+	outer_vb.add_child(ctrl_lbl)
+
+func _toggle_ai_drawer() -> void:
+	_ai_expanded = not _ai_expanded
+	if _ai_panel:
+		_ai_panel.visible = _ai_expanded
+	if _ai_toggle_btn:
+		_ai_toggle_btn.text = "KI ▲" if _ai_expanded else "KI ▾"
 
 func _build_hud() -> void:
 	_hud_root = Control.new()
@@ -1236,7 +1338,7 @@ func show_menu(best_time: float) -> void:
 	_countdown_panel.visible = false
 	_pacenote_panel.visible = false
 	_last_pacenote_key = ""
-	_menu_best_lbl.text = "ZEITFAHREN-REKORD  ·  " + format_time(best_time)
+	_menu_best_lbl.text = "ZEITFAHREN-BEST  ·  " + format_time(best_time)
 	if not _menu_buttons.is_empty():
 		_menu_buttons[0].call_deferred("grab_focus")
 
@@ -1503,7 +1605,7 @@ func set_selected_stage(idx: int, stage_best: float) -> void:
 	if _stage_badge_panel:
 		_stage_badge_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(col, Color(1, 1, 1, 0.26), 1, Vector2.ZERO, 6))
 	if _stage_name_lbl:
-		_stage_name_lbl.text = "RALLYE %d/%d · %s" % [_sel_stage_idx + 1, n, str(cfg.get("name", ""))]
+		_stage_name_lbl.text = "%d/%d · %s" % [_sel_stage_idx + 1, n, str(cfg.get("name", ""))]
 	if _stage_desc_lbl:
 		_stage_desc_lbl.text = str(cfg.get("desc", ""))
 	if _stage_best_lbl:
@@ -1547,99 +1649,108 @@ func _apply_responsive_layout() -> void:
 	var is_port: bool = vp.y > vp.x * 1.02
 	var is_mob: bool = _is_mobile_mode() or is_port
 
-	# 1. Menu typography & layout
+	# 1. Menu typography & responsive layout (Rallye hero + clean Mobile Portrait/Landscape!)
 	if _menu_box:
 		if is_port:
 			_menu_box.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 			_menu_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-			_menu_box.offset_left = 36.0
-			_menu_box.offset_right = -36.0
-			_menu_box.offset_bottom = -48.0
-			_menu_box.offset_top = -48.0
-			if _menu_btn_row:
-				_menu_btn_row.vertical = true
+			_menu_box.offset_left = 34.0
+			_menu_box.offset_right = -34.0
+			_menu_box.offset_bottom = -44.0
+			_menu_box.offset_top = -44.0
 		elif is_mob:
-			_menu_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+			_menu_box.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 			_menu_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-			_menu_box.offset_left = 36.0
-			_menu_box.offset_right = 1140.0
-			_menu_box.offset_bottom = -32.0
-			_menu_box.offset_top = -32.0
-			if _menu_btn_row:
-				_menu_btn_row.vertical = false
+			_menu_box.offset_left = 32.0
+			_menu_box.offset_right = -32.0
+			_menu_box.offset_bottom = -24.0
+			_menu_box.offset_top = -24.0
 		else:
 			_menu_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 			_menu_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-			_menu_box.offset_left = 48.0
-			_menu_box.offset_right = 900.0
-			_menu_box.offset_bottom = -44.0
-			_menu_box.offset_top = -44.0
-			if _menu_btn_row:
-				_menu_btn_row.vertical = false
+			_menu_box.offset_left = 44.0
+			_menu_box.offset_right = 1120.0
+			_menu_box.offset_bottom = -36.0
+			_menu_box.offset_top = -36.0
 
-	_set_fs(_menu_kicker, 30 if is_port else (20 if is_mob else 12))
-	_set_fs(_menu_title, 84 if is_port else (66 if is_mob else 48))
-	_set_fs(_menu_best_lbl, 34 if is_port else (22 if is_mob else 13))
-	_set_fs(_menu_ctrl_lbl, 28 if is_port else (19 if is_mob else 12))
-	_set_fs(_car_tier_lbl, 34 if is_port else (24 if is_mob else 18))
-	_set_fs(_car_name_lbl, 34 if is_port else (25 if is_mob else 18))
-	_set_fs(_car_tag_lbl, 22 if is_port else (16 if is_mob else 11))
-	_set_fs(_car_kmh_lbl, 28 if is_port else (20 if is_mob else 13))
-	if _car_prev_btn:
-		_set_fs(_car_prev_btn, 42 if is_port else (28 if is_mob else 20))
-		_car_prev_btn.custom_minimum_size = Vector2(96.0, 96.0) if is_port else (Vector2(66.0, 64.0) if is_mob else Vector2(46.0, 46.0))
-	if _car_next_btn:
-		_set_fs(_car_next_btn, 42 if is_port else (28 if is_mob else 20))
-		_car_next_btn.custom_minimum_size = Vector2(96.0, 96.0) if is_port else (Vector2(66.0, 64.0) if is_mob else Vector2(46.0, 46.0))
-	if _car_main_row:
-		_car_main_row.vertical = is_port
-	if _preview_svc:
-		var pv_sz := Vector2(460.0, 250.0) if is_port else (Vector2(236.0, 148.0) if is_mob else Vector2(182.0, 114.0))
-		_preview_svc.custom_minimum_size = pv_sz
-	if _car_stats_grid:
-		_car_stats_grid.columns = 2 if is_port else 4
-	for sl: Label in _car_stat_labels:
-		_set_fs(sl, 22 if is_port else (16 if is_mob else 10))
-	for sbar: ProgressBar in _car_stat_bars:
-		sbar.custom_minimum_size = Vector2(0.0, 18.0 if is_port else (12.0 if is_mob else 8.0))
-	_set_fs(_ai_hdr_lbl, 24 if is_port else (17 if is_mob else 11))
+	if _menu_cols:
+		_menu_cols.vertical = is_port
+		_menu_cols.add_theme_constant_override("separation", 24 if is_port else (20 if is_mob else 18))
+	if _menu_hdr_row:
+		_menu_hdr_row.alignment = BoxContainer.ALIGNMENT_END
+	if _menu_rule:
+		_menu_rule.custom_minimum_size = Vector2(140.0 if is_port else 76.0, 6.0 if is_port else 3.0)
+
+	_set_fs(_menu_kicker, 30 if is_port else (18 if is_mob else 12))
+	_set_fs(_menu_title, 86 if is_port else (58 if is_mob else 44))
+	_set_fs(_menu_best_lbl, 28 if is_port else (17 if is_mob else 12))
+	_set_fs(_menu_ctrl_lbl, 26 if is_port else (16 if is_mob else 11))
+
+	# Hero Rallye card
+	_set_fs(_stage_hdr_lbl, 26 if is_port else (16 if is_mob else 11))
+	_set_fs(_stage_best_lbl, 26 if is_port else (16 if is_mob else 11))
+	_set_fs(_stage_badge_lbl, 26 if is_port else (17 if is_mob else 11))
+	_set_fs(_stage_name_lbl, 40 if is_port else (26 if is_mob else 18))
+	_set_fs(_stage_desc_lbl, 25 if is_port else (16 if is_mob else 11))
+	if _stage_prev_btn:
+		_set_fs(_stage_prev_btn, 44 if is_port else (26 if is_mob else 18))
+		_stage_prev_btn.custom_minimum_size = Vector2(104.0, 100.0) if is_port else (Vector2(66.0, 60.0) if is_mob else Vector2(44.0, 44.0))
+	if _stage_next_btn:
+		_set_fs(_stage_next_btn, 44 if is_port else (26 if is_mob else 18))
+		_stage_next_btn.custom_minimum_size = Vector2(104.0, 100.0) if is_port else (Vector2(66.0, 60.0) if is_mob else Vector2(44.0, 44.0))
+	if _rally_cta_btn:
+		_set_fs(_rally_cta_btn, 48 if is_port else (30 if is_mob else 22))
+		_rally_cta_btn.custom_minimum_size = Vector2(0.0, 134.0 if is_port else (82.0 if is_mob else 58.0))
+
+	# Secondary mode buttons + AI drawer toggle
+	if _race_btn:
+		_set_fs(_race_btn, 36 if is_port else (22 if is_mob else 15))
+		_race_btn.custom_minimum_size = Vector2(0.0, 104.0 if is_port else (66.0 if is_mob else 46.0))
+	if _tt_btn:
+		_set_fs(_tt_btn, 36 if is_port else (22 if is_mob else 15))
+		_tt_btn.custom_minimum_size = Vector2(0.0, 104.0 if is_port else (66.0 if is_mob else 46.0))
+	if _ai_toggle_btn:
+		_set_fs(_ai_toggle_btn, 32 if is_port else (20 if is_mob else 14))
+		_ai_toggle_btn.custom_minimum_size = Vector2(168.0 if is_port else (112.0 if is_mob else 78.0), 104.0 if is_port else (66.0 if is_mob else 46.0))
+
+	# Collapsible AI opponent strip
+	_set_fs(_ai_hdr_lbl, 24 if is_port else (15 if is_mob else 11))
 	if _ai_rand_btn:
-		_set_fs(_ai_rand_btn, 28 if is_port else (19 if is_mob else 12))
-		_ai_rand_btn.custom_minimum_size = Vector2(190.0, 62.0) if is_port else (Vector2(130.0, 44.0) if is_mob else Vector2(96.0, 30.0))
+		_set_fs(_ai_rand_btn, 28 if is_port else (18 if is_mob else 12))
+		_ai_rand_btn.custom_minimum_size = Vector2(190.0, 62.0) if is_port else (Vector2(130.0, 42.0) if is_mob else Vector2(96.0, 30.0))
 	if _ai_row:
 		_ai_row.vertical = is_port
 	for ab: Button in _ai_car_btns:
-		_set_fs(ab, 28 if is_port else (18 if is_mob else 12))
-		ab.custom_minimum_size = Vector2(0.0, 74.0 if is_port else (48.0 if is_mob else 34.0))
-	_set_fs(_stage_badge_lbl, 24 if is_port else (18 if is_mob else 12))
-	_set_fs(_stage_name_lbl, 30 if is_port else (22 if is_mob else 15))
-	_set_fs(_stage_desc_lbl, 20 if is_port else (15 if is_mob else 10))
-	_set_fs(_stage_best_lbl, 24 if is_port else (18 if is_mob else 12))
-	if _stage_prev_btn:
-		_set_fs(_stage_prev_btn, 36 if is_port else (24 if is_mob else 18))
-		_stage_prev_btn.custom_minimum_size = Vector2(82.0, 76.0) if is_port else (Vector2(56.0, 52.0) if is_mob else Vector2(40.0, 38.0))
-	if _stage_next_btn:
-		_set_fs(_stage_next_btn, 36 if is_port else (24 if is_mob else 18))
-		_stage_next_btn.custom_minimum_size = Vector2(82.0, 76.0) if is_port else (Vector2(56.0, 52.0) if is_mob else Vector2(40.0, 38.0))
+		_set_fs(ab, 28 if is_port else (17 if is_mob else 12))
+		ab.custom_minimum_size = Vector2(0.0, 74.0 if is_port else (46.0 if is_mob else 34.0))
+
+	# Vehicle showcase card
+	_set_fs(_car_tier_lbl, 34 if is_port else (22 if is_mob else 16))
+	_set_fs(_car_name_lbl, 38 if is_port else (24 if is_mob else 17))
+	_set_fs(_car_tag_lbl, 24 if is_port else (15 if is_mob else 11))
+	_set_fs(_car_kmh_lbl, 30 if is_port else (19 if is_mob else 12))
+	if _car_prev_btn:
+		_set_fs(_car_prev_btn, 44 if is_port else (26 if is_mob else 18))
+		_car_prev_btn.custom_minimum_size = Vector2(102.0, 96.0) if is_port else (Vector2(62.0, 58.0) if is_mob else Vector2(42.0, 42.0))
+	if _car_next_btn:
+		_set_fs(_car_next_btn, 44 if is_port else (26 if is_mob else 18))
+		_car_next_btn.custom_minimum_size = Vector2(102.0, 96.0) if is_port else (Vector2(62.0, 58.0) if is_mob else Vector2(42.0, 42.0))
+	if _preview_svc:
+		var pv_sz := Vector2(540.0, 290.0) if is_port else (Vector2(290.0, 166.0) if is_mob else Vector2(280.0, 162.0))
+		_preview_svc.custom_minimum_size = pv_sz
+	if _car_stats_grid:
+		_car_stats_grid.columns = 2
+	for sl: Label in _car_stat_labels:
+		_set_fs(sl, 22 if is_port else (14 if is_mob else 10))
+	for sbar: ProgressBar in _car_stat_bars:
+		sbar.custom_minimum_size = Vector2(0.0, 18.0 if is_port else (11.0 if is_mob else 8.0))
+
 	if _menu_ctrl_lbl:
 		if is_mob:
-			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Anbremsen = Drift  ·  Blauer Button: Vollbild & Querformat"
+			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Anbremsen = Drift  ·  Oben rechts: Vollbild & Querformat"
 		else:
 			_menu_ctrl_lbl.text = "WASD / Pfeile  Fahren & Driften   ·   Anbremsen = Drift   ·   Q / E  Auto   ·   R  Reset   ·   Esc  Pause"
 		_menu_ctrl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-
-	var m_btn_font: int = 44 if is_port else (26 if is_mob else 16)
-	var m_btn_h: float = 118.0 if is_port else (76.0 if is_mob else 48.0)
-	var m_widths: Array[float] = [204.0, 182.0, 210.0]
-	for i in range(_menu_buttons.size()):
-		var mb := _menu_buttons[i]
-		_set_fs(mb, m_btn_font)
-		if is_port:
-			mb.custom_minimum_size = Vector2(0.0, m_btn_h)
-		elif is_mob:
-			mb.custom_minimum_size = Vector2(m_widths[i] * 1.48, m_btn_h)
-		else:
-			mb.custom_minimum_size = Vector2(m_widths[i], m_btn_h)
 
 	# 2. Active HUD typography
 	_set_fs(_pos_big, 64 if is_port else (48 if is_mob else 34))
