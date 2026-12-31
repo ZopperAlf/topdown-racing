@@ -16,7 +16,7 @@
 ### Fahrphysik & Startablauf
 - **Separate Drift-/Boost-Taste entfernt:** Normales Lenken bei Tempo führt bereits zu geschmeidigen Slides; Anbremsen in Kurven baut den Drift jetzt progressiv per `drift_blend` (`0.0 → 1.0`) auf, statt das Auto sofort querzustellen.
 - **Fahrzeugabhängiger Wheelspin beim Anfahren:** Durchdrehende Räder, sofortige Reifenspuren passend zur Spurweite, Rauch/Staub, leichtes Anheben der Nase, dezenter Heck-Wackler bei RWD/Turbo-Modellen und gekoppelter Motor-/Reifensound.
-- **5-Lampen-Rallye-Startampel** (`RallyStartLights` als Vektor-`_draw()`): fünf rote Lampen schalten nacheinander ein, springen nach kurzer Spannung auf Grün + `LOS!`.
+- **Überarbeitete 5-Spalten-Doppelampel** (`RallyStartLights` als Vektor-`_draw()`): gebürstetes Gehäuse mit separaten Lampenschächten, Blendschirmen, roten Linsen oben und grünen Linsen unten, zufälliger Spannungspause (`0.45–1.15 s`), weichem Fade-Out sowie **Aufheulen/Rauch beim Gasgeben während Rot** und **Perfekt-Start-Boost** bei gutem Timing.
 
 ### Strecke & Checkpoints
 - **Rallye-Checkpoints** gehen jetzt komplett von Mauer zu Mauer (Pfosten bündig an den Außenmauern, `22.1 m` Querbalken, `21.6 m` Bodenstreifen inkl. Curb-Anpassung in Kurven).

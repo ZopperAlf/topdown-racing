@@ -42,7 +42,11 @@ var ghost_visual: Node3D
 var ghost_body_node: Node3D
 
 var countdown_timer: float = 0.0
+var countdown_duration: float = 3.55
 var countdown_step: int = -1
+var _held_gas_before_go: float = 0.0
+var _launch_window_timer: float = 0.0
+var _launch_evaluated: bool = false
 var shake_amount: float = 0.0
 var race_elapsed: float = 0.0
 var best_rally_time: float = INF
@@ -394,8 +398,13 @@ func _begin_session() -> void:
 		camera.look_at(BASE_CAM_TARGET, Vector3.UP)
 	ghost.reset_recording()
 	race_elapsed = 0.0
-	countdown_timer = 3.55
+	# 5 lamps * 0.56s + randomized 0.45..1.15s suspense hold before GREEN!
+	countdown_duration = 2.80 + randf_range(0.45, 1.15)
+	countdown_timer = countdown_duration
 	countdown_step = -1
+	_held_gas_before_go = 0.0
+	_launch_window_timer = 0.0
+	_launch_evaluated = false
 	state = GameState.COUNTDOWN
 	hud.show_hud(mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY)
 	hud.show_countdown_lights(0, false)
@@ -456,9 +465,18 @@ func _process(delta: float) -> void:
 
 	if state == GameState.COUNTDOWN:
 		countdown_timer -= delta
-		# Authentic 5-lamp Rallye start light sequence (0.58s per red lamp + ~0.65s suspense hold!)
-		var elapsed_cd: float = 3.55 - countdown_timer
-		var lit: int = clampi(int(floorf(elapsed_cd / 0.58)) + 1, 1, 5)
+		# Live engine revving & subtle smoke while holding throttle during red lights!
+		var thr_cd: float = Input.get_action_strength("accelerate")
+		if player_car != null:
+			player_car.set_revving_at_line(thr_cd, delta)
+			sound.update_car_audio(0.14 + thr_cd * 0.72, false, false, false, true)
+		if thr_cd > 0.45:
+			_held_gas_before_go += delta
+		else:
+			_held_gas_before_go = maxf(_held_gas_before_go - delta * 1.6, 0.0)
+
+		var elapsed_cd: float = countdown_duration - countdown_timer
+		var lit: int = clampi(int(floorf(elapsed_cd / 0.56)) + 1, 1, 5)
 		if countdown_timer > 0.0:
 			if lit != countdown_step:
 				countdown_step = lit
@@ -466,17 +484,36 @@ func _process(delta: float) -> void:
 				sound.play_beep()
 		else:
 			state = GameState.RACING
-			hud.show_countdown_lights(5, true)
 			sound.play_go()
 			for c in cars:
 				c.controls_enabled = true
-			get_tree().create_timer(0.75).timeout.connect(func():
+			# Evaluate instant Perfect Launch if gas is timed cleanly at GREEN!
+			if player_car != null and thr_cd > 0.50 and _held_gas_before_go <= 1.25:
+				_launch_evaluated = true
+				player_car.trigger_boost(0.82, 1.28)
+				player_car.wheelspin = maxf(player_car.wheelspin, 1.22)
+				hud.show_countdown_lights(5, true, "PERFEKT!")
+				hud.show_banner("PERFEKT-START!", BauhausPalette.YELLOW, 1.2)
+			else:
+				_launch_window_timer = 0.36
+				_launch_evaluated = false
+				hud.show_countdown_lights(5, true)
+			get_tree().create_timer(0.85).timeout.connect(func():
 				if state == GameState.RACING:
-					hud.hide_countdown()
+					hud.fade_out_countdown()
 			)
 
 	elif state == GameState.RACING:
 		race_elapsed += delta
+		# Catch clean reaction-time Perfect Launch right after lights turn green!
+		if not _launch_evaluated and _launch_window_timer > 0.0:
+			_launch_window_timer -= delta
+			if player_car != null and Input.get_action_strength("accelerate") > 0.50:
+				_launch_evaluated = true
+				player_car.trigger_boost(0.82, 1.28)
+				player_car.wheelspin = maxf(player_car.wheelspin, 1.22)
+				hud.show_countdown_lights(5, true, "PERFEKT!")
+				hud.show_banner("PERFEKT-START!", BauhausPalette.YELLOW, 1.2)
 		if player_car != null and mode == GameMode.TIME_TRIAL:
 			ghost.record_sample(player_car.race_time, player_car.global_position, player_car.heading + player_car.visual_slip, player_car.body_pitch, player_car.body_roll, delta)
 			if ghost.has_ghost():

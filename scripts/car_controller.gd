@@ -1119,6 +1119,24 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		body_roll = lerpf(body_roll, target_roll, clampf(delta * 7.6, 0.0, 1.0))
 	squash_y = lerpf(squash_y, 1.0, clampf(delta * 9.8, 0.0, 1.0))
 
+func set_revving_at_line(throttle_amt: float, delta: float) -> void:
+	# Subtle authentic launch-line engine rev tremble + exhaust/tire puffs during red lights!
+	var thr: float = clampf(throttle_amt, 0.0, 1.0)
+	var vib: float = sin(Time.get_ticks_msec() * 0.055) * 0.012 * thr
+	body_pitch = lerpf(body_pitch, thr * 0.032 + vib, clampf(delta * 14.0, 0.0, 1.0))
+	squash_y = lerpf(squash_y, 1.0 - thr * 0.025 + vib * 0.5, clampf(delta * 14.0, 0.0, 1.0))
+	if _body_node:
+		_body_node.rotation.x = body_pitch
+		var inv_sq: float = 1.0 / sqrt(maxf(squash_y, 0.5))
+		_body_node.scale = Vector3(inv_sq, squash_y, inv_sq)
+	if _smoke_l and _smoke_r:
+		var puff: bool = thr > 0.35
+		_smoke_l.emitting = puff
+		_smoke_r.emitting = puff
+		if puff:
+			_smoke_l.color = Color(0.84, 0.82, 0.78, 0.32 * thr)
+			_smoke_r.color = Color(0.84, 0.82, 0.78, 0.32 * thr)
+
 func trigger_boost(duration: float, power: float) -> void:
 	boost_timer = maxf(boost_timer, duration)
 	boost_power = maxf(boost_power, power)

@@ -133,7 +133,7 @@ class PaceNoteIcon extends Control:
 		draw_colored_polygon(head, stroke_col)
 
 class RallyStartLights extends Control:
-	var lit_count: int = 0 # 0..5 red lamps lit sequentially
+	var lit_count: int = 0 # 0..5 red columns lit sequentially
 	var is_go: bool = false
 
 	func set_state(p_lit: int, p_go: bool) -> void:
@@ -144,35 +144,59 @@ class RallyStartLights extends Control:
 	func _draw() -> void:
 		var w: float = size.x
 		var h: float = size.y
-		# Recessed horizontal dark gantry housing with top visor stripe
-		draw_rect(Rect2(0.0, 0.0, w, h * 0.14), Color(0.06, 0.07, 0.085, 0.95), true)
-		var slot_w: float = w / 5.0
-		var r: float = minf(slot_w * 0.34, h * 0.34)
-		var cy: float = h * 0.56
+		var pad_x: float = w * 0.03
+		var inner_w: float = w - pad_x * 2.0
+		var bay_w: float = inner_w / 5.0
+		var r: float = minf(bay_w * 0.31, h * 0.175)
+		var top_y: float = h * 0.30
+		var bot_y: float = h * 0.72
+
+		# Brushed metallic top rail accent
+		draw_rect(Rect2(0.0, 0.0, w, maxf(3.0, h * 0.045)), Color(0.24, 0.27, 0.32, 0.92), true)
+
 		for i in range(5):
-			var cx: float = slot_w * (float(i) + 0.5)
-			# Socket rim
-			draw_circle(Vector2(cx, cy), r * 1.18, Color(0.05, 0.055, 0.07, 1.0))
-			draw_arc(Vector2(cx, cy), r * 1.18, 0.0, TAU, 28, Color(1.0, 1.0, 1.0, 0.12), maxf(1.5, r * 0.07), true)
-			if is_go:
-				# Crisp bright emerald GO! glow
-				draw_circle(Vector2(cx, cy), r * 1.38, Color(0.18, 0.95, 0.48, 0.24))
-				draw_circle(Vector2(cx, cy), r, Color("#2BEA78"))
-				draw_circle(Vector2(cx - r * 0.26, cy - r * 0.28), r * 0.28, Color(0.84, 1.0, 0.90, 0.72))
-			elif i < lit_count:
-				# Classic blazing crimson rally start lamp!
-				draw_circle(Vector2(cx, cy), r * 1.42, Color(1.0, 0.18, 0.10, 0.28))
-				draw_circle(Vector2(cx, cy), r, Color("#FF2E1E"))
-				draw_circle(Vector2(cx - r * 0.26, cy - r * 0.28), r * 0.28, Color(1.0, 0.80, 0.72, 0.72))
+			var bx: float = pad_x + bay_w * float(i)
+			var cx: float = bx + bay_w * 0.5
+			var bay_rect := Rect2(bx + bay_w * 0.08, h * 0.09, bay_w * 0.84, h * 0.82)
+			# Individual recessed lamp bay
+			draw_rect(bay_rect, Color(0.045, 0.052, 0.065, 0.96), true)
+			draw_rect(bay_rect, Color(1.0, 1.0, 1.0, 0.09), false, maxf(1.0, r * 0.06))
+
+			# Sun visor hoods over upper & lower lenses
+			var vw: float = r * 2.15
+			var vh: float = maxf(3.0, r * 0.26)
+			draw_rect(Rect2(cx - vw * 0.5, top_y - r * 1.18, vw, vh), Color(0.16, 0.18, 0.22, 1.0), true)
+			draw_rect(Rect2(cx - vw * 0.5, bot_y - r * 1.18, vw, vh), Color(0.16, 0.18, 0.22, 1.0), true)
+
+			# Upper lens (RED)
+			var red_on: bool = (not is_go) and (i < lit_count)
+			draw_circle(Vector2(cx, top_y), r * 1.08, Color(0.03, 0.035, 0.045, 1.0))
+			if red_on:
+				draw_circle(Vector2(cx, top_y), r * 1.48, Color(1.0, 0.16, 0.08, 0.24))
+				draw_circle(Vector2(cx, top_y), r * 1.24, Color(1.0, 0.22, 0.10, 0.34))
+				draw_circle(Vector2(cx, top_y), r, Color("#FF2B1C"))
+				draw_circle(Vector2(cx - r * 0.24, top_y - r * 0.24), r * 0.30, Color(1.0, 0.84, 0.76, 0.72))
 			else:
-				# Dark unlit ruby glass lens
-				draw_circle(Vector2(cx, cy), r, Color("#2A1515"))
-				draw_circle(Vector2(cx - r * 0.22, cy - r * 0.24), r * 0.20, Color(1.0, 1.0, 1.0, 0.07))
+				draw_circle(Vector2(cx, top_y), r, Color("#291314"))
+				draw_circle(Vector2(cx - r * 0.22, top_y - r * 0.22), r * 0.18, Color(1.0, 1.0, 1.0, 0.06))
+
+			# Lower lens (GREEN)
+			draw_circle(Vector2(cx, bot_y), r * 1.08, Color(0.03, 0.035, 0.045, 1.0))
+			if is_go:
+				draw_circle(Vector2(cx, bot_y), r * 1.52, Color(0.16, 0.96, 0.48, 0.26))
+				draw_circle(Vector2(cx, bot_y), r * 1.26, Color(0.22, 0.96, 0.52, 0.38))
+				draw_circle(Vector2(cx, bot_y), r, Color("#27EE7A"))
+				draw_circle(Vector2(cx - r * 0.24, bot_y - r * 0.24), r * 0.30, Color(0.84, 1.0, 0.90, 0.74))
+			else:
+				draw_circle(Vector2(cx, bot_y), r, Color("#11261B"))
+				draw_circle(Vector2(cx - r * 0.22, bot_y - r * 0.22), r * 0.18, Color(1.0, 1.0, 1.0, 0.06))
 
 var _countdown_center: CenterContainer
 var _countdown_lights: RallyStartLights
 var _countdown_lbl: Label
 var _countdown_anim: float = 0.0
+var _countdown_fading: bool = false
+var _countdown_alpha: float = 1.0
 var _finish_root: Control
 var _finish_title: Label
 var _finish_sub: Label
@@ -947,9 +971,17 @@ func _process(delta: float) -> void:
 		if _banner_timer <= 0.0:
 			_banner_panel.visible = false
 	if _countdown_anim > 0.0:
-		_countdown_anim = maxf(_countdown_anim - delta * 2.5, 0.0)
-		var sc: float = 1.0 + _countdown_anim * 0.22
+		_countdown_anim = maxf(_countdown_anim - delta * 2.8, 0.0)
+		var sc: float = 1.0 + _countdown_anim * 0.10
 		_countdown_panel.scale = Vector2(sc, sc)
+	if _countdown_fading and _countdown_panel.visible:
+		_countdown_alpha = maxf(_countdown_alpha - delta * 3.2, 0.0)
+		_countdown_panel.modulate.a = _countdown_alpha
+		if _countdown_alpha <= 0.01:
+			_countdown_panel.visible = false
+			_countdown_fading = false
+			_countdown_alpha = 1.0
+			_countdown_panel.modulate.a = 1.0
 
 func format_time(t: float) -> String:
 	if is_inf(t) or t < 0.0:
@@ -1024,25 +1056,39 @@ func show_hud(is_time_trial: bool) -> void:
 	_pause_root.visible = false
 	_pos_card.visible = not is_time_trial
 
-func show_countdown_lights(lit_count: int, is_go: bool) -> void:
+func show_countdown_lights(lit_count: int, is_go: bool, status_override: String = "") -> void:
+	_countdown_fading = false
+	_countdown_alpha = 1.0
+	_countdown_panel.modulate.a = 1.0
 	_countdown_panel.visible = true
 	if _countdown_lights:
 		_countdown_lights.set_state(lit_count, is_go)
-	if is_go:
+	if status_override != "":
+		_countdown_lbl.text = status_override
+		_countdown_lbl.add_theme_color_override("font_color", BauhausPalette.YELLOW)
+	elif is_go:
 		_countdown_lbl.text = "LOS!"
-		_countdown_lbl.add_theme_color_override("font_color", Color("#2BEA78"))
+		_countdown_lbl.add_theme_color_override("font_color", Color("#27EE7A"))
 	else:
-		_countdown_lbl.text = "BEREIT" if lit_count >= 5 else "STARTSEQUENZ"
-		_countdown_lbl.add_theme_color_override("font_color", Color("#FF7566") if lit_count >= 4 else Color(0.95, 0.90, 0.80, 0.85))
+		_countdown_lbl.text = "ACHTUNG!" if lit_count >= 5 else "BEREIT"
+		_countdown_lbl.add_theme_color_override("font_color", Color("#FF7566") if lit_count >= 5 else Color(0.95, 0.90, 0.80, 0.85))
 	_countdown_panel.pivot_offset = _countdown_panel.size * 0.5
-	_countdown_anim = 1.0 if is_go else 0.35
+	_countdown_anim = 1.0 if is_go else 0.30
+
+func fade_out_countdown() -> void:
+	if _countdown_panel and _countdown_panel.visible:
+		_countdown_fading = true
 
 func show_countdown(text: String, bg: Color) -> void:
 	var is_go: bool = (text == "LOS!" or bg == BauhausPalette.TEAL)
 	show_countdown_lights(5 if is_go else 3, is_go)
 
 func hide_countdown() -> void:
-	_countdown_panel.visible = false
+	_countdown_fading = false
+	_countdown_alpha = 1.0
+	if _countdown_panel:
+		_countdown_panel.modulate.a = 1.0
+		_countdown_panel.visible = false
 
 func show_banner(text: String, bg: Color = BauhausPalette.BLUE, duration: float = 1.5) -> void:
 	_banner_lbl.text = text
@@ -1350,7 +1396,7 @@ func _apply_responsive_layout() -> void:
 		_countdown_center.offset_top = 388.0 if is_port else (142.0 if is_mob else 128.0)
 	_set_fs(_countdown_lbl, 40 if is_port else (30 if is_mob else 20))
 	if _countdown_lights:
-		_countdown_lights.custom_minimum_size = Vector2(900.0, 198.0) if is_port else (Vector2(620.0, 138.0) if is_mob else Vector2(440.0, 102.0))
+		_countdown_lights.custom_minimum_size = Vector2(860.0, 236.0) if is_port else (Vector2(560.0, 156.0) if is_mob else Vector2(440.0, 128.0))
 	if _countdown_panel:
 		_countdown_panel.pivot_offset = _countdown_panel.size * 0.5
 
