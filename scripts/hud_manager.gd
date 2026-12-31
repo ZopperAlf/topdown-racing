@@ -112,6 +112,7 @@ var _finish_rows: VBoxContainer
 var _pause_root: Control
 var _mute_btn: Button
 var _touch_btn: Button
+var _touch_ui_on: bool = false
 var _br_box: VBoxContainer
 var _bl_box: HBoxContainer
 var _menu_buttons: Array[Button] = []
@@ -136,6 +137,7 @@ func _ready() -> void:
 	_build_countdown()
 	_build_finish()
 	_build_pause()
+	get_viewport().size_changed.connect(_relayout_bottom_hud)
 	show_menu(INF)
 
 func _make_label(text: String, font_size: int, color: Color = BauhausPalette.CREAM, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -772,12 +774,37 @@ func set_muted(m: bool) -> void:
 	_mute_btn.text = "TON: AUS" if m else "TON: AN"
 
 func set_touch_ui_state(touch_on: bool) -> void:
+	_touch_ui_on = touch_on
 	if _touch_btn:
 		_touch_btn.text = "TOUCH: AN" if touch_on else "TOUCH: AUS"
-	# Shift bottom HUD cards cleanly above thumb pads when touch controls are visible!
-	if _br_box:
-		_br_box.offset_top = -396.0 if touch_on else -114.0
-		_br_box.offset_bottom = -306.0 if touch_on else -24.0
-	if _bl_box:
-		_bl_box.offset_top = -224.0 if touch_on else -60.0
-		_bl_box.offset_bottom = -188.0 if touch_on else -24.0
+	_relayout_bottom_hud()
+
+func _relayout_bottom_hud() -> void:
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var is_portrait: bool = vp.y > vp.x * 1.02
+	if _touch_ui_on:
+		if is_portrait:
+			# Clear extra room above the enlarged Portrait thumb pads!
+			var pad_h: float = clampf(vp.y * 0.12, 220.0, 420.0)
+			if _br_box:
+				var br_bot: float = -(36.0 + pad_h + 18.0 + pad_h * 0.56 + 24.0)
+				_br_box.offset_top = br_bot - 90.0
+				_br_box.offset_bottom = br_bot
+			if _bl_box:
+				var bl_bot: float = -(36.0 + pad_h + 24.0)
+				_bl_box.offset_top = bl_bot - 36.0
+				_bl_box.offset_bottom = bl_bot
+		else:
+			if _br_box:
+				_br_box.offset_top = -396.0
+				_br_box.offset_bottom = -306.0
+			if _bl_box:
+				_bl_box.offset_top = -224.0
+				_bl_box.offset_bottom = -188.0
+	else:
+		if _br_box:
+			_br_box.offset_top = -114.0
+			_br_box.offset_bottom = -24.0
+		if _bl_box:
+			_bl_box.offset_top = -60.0
+			_bl_box.offset_bottom = -24.0
