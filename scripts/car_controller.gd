@@ -1289,7 +1289,7 @@ func _update_visuals(delta: float) -> void:
 	for i in range(_wheels.size()):
 		_wheels[i].rotation.x = wheel_spin
 	for p in _front_pivots:
-		p.rotation.y = steer_visual * 0.48
+		p.rotation.y = steer_visual * 0.35
 
 	# Dedicated dust vs water spray emitters so water ONLY splashes inside water!
 	var in_water: bool = (offtrack_level == 4 or offtrack_level == 5) and not airborne and (speed > 5.0 or wheelspin > 0.25)

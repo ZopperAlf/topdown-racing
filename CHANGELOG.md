@@ -9,6 +9,7 @@
   - **B+ — Sapporo B22** (`car_impreza.glb`, 178 km/h) – starker Schotter- & Bach-Spezialist
   - **A — Alpen 4S** (`car_quattro.glb`, 192 km/h) – kurzer Radstand, hoher Schub & Topspeed
   - **S — Monza B4** (`car_body.glb`, 198 km/h) – verfeinertes Gruppe-B-Topmodell mit Side-Pods, Twin-Wing & Diffusor-Finnen
+- **Echte 3D-Radhäuser auf allen 5 Fahrzeugen (Blender) & abgestimmter Lenkeinschlag:** Alle 20 Radkästen (vorn & hinten, inkl. Kotflügel, `Hull`, `Well`, `Skirt`, `SidePod`, Unterboden & Seitenstreifen) wurden per Boolean sauber ausgefräst und der visuelle Lenkeinschlag auf `0.35 rad` (`~20°`) begrenzt – **0 Überschneidungen** bei allen 5 Modellen.
 - Neuer zentraler Fahrzeugkatalog (`scripts/car_catalog.gd`) mit individuellen Physik-Werten, Radpositionen, Spurweiten und Lackierungen.
 - **Fahrzeugauswahl im Startmenü** mit **rotierender Live-3D-Vorschau** (`SubViewport` + eigene Mini-Beleuchtung & Drehteller, `UPDATE_WHEN_VISIBLE` für volle FPS), `<`/`>` (bzw. `Q`/`E`), Tier-Badge, `KM/H`-Anzeige und 4 Wertebalken (*Speed*, *Beschl.*, *Grip*, *Offroad*).
 - **Zufällige & anpassbare KI-Gegner im Menü:** Die 3 KI-Autos werden beim Start zufällig gewählt und lassen sich über den **`ZUFALL`**-Button neu mischen oder einzeln per Tipp (`KI 1`–`KI 3`) durch alle 5 Modelle durchschalten.
