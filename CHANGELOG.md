@@ -78,3 +78,9 @@
   - **`mobile_portrait` (Mobile hochkant):** 1-spaltiges Bottom-Sheet innerhalb der **Safe Areas** mit großen Touch-Buttons (`rally_h=134 px`).
   - Safe-Area-Abstände (`DisplayServer.get_display_safe_area()`) werden auch auf das Renn-HUD (oben links/rechts, unten links/rechts & Touch-Abstand) angewendet.
 - **Web-Vollbild-Button im Startmenü:** Prüft im Browser `document.fullscreenEnabled || document.webkitFullscreenEnabled`, schaltet zwischen **`VOLLBILD`** und **`FENSTER`** um (inkl. `Esc`-Polling). Wo der Browser kein Vollbild erlaubt (z. B. iOS Safari), wird der Button ausgeblendet und der Hinweis **„Vollbild hier nicht verfügbar · Tipp: Zum Home-Bildschirm“** angezeigt.
+
+### Neuer Modus: Ausdauer
+- **Extra-lange Ausdauer-Etappe (`track_builder.gd`):** `1154,8 m` (**1,91×** so lang wie Rallye Stage 0) mit **10 Checkpoints**, 2 Flussfurten, Steigungen/Gefällen und Hindernissen (`ENDURANCE_STAGE_INDEX = 99`).
+- **Countdown & Checkpoint-Zeitbonus (`main.gd`):** Start mit **`30,0 s`**, jeder Checkpoint addiert **`+14,0 s`** (`+14 SEKUNDEN!`-Banner). Bei **`0,0 s`** endet das Rennen sofort (`ZEIT ABGELAUFEN` / `NEUER REKORD!`).
+- **Deutliche Restzeit-Anzeige & Bestdistanz (`hud_manager.gd`):** Restzeit oben rechts wechselt von Grün → Gelb (`≤ 10 s`) → pulsierendes Rot (`≤ 5 s`); weiteste Distanz wird dauerhaft in `user://bauhaus_gp_endurance.json` gespeichert.
+- **Startmenü-Button `AUSDAUER`** direkt in der sekundären Modus-Reihe (responsiv auf PC, Mobile quer & hochkant).

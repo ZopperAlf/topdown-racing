@@ -8,6 +8,7 @@ extends CanvasLayer
 signal start_race_pressed
 signal start_time_trial_pressed
 signal start_rally_pressed
+signal start_endurance_pressed
 signal stage_selected(index: int)
 signal car_selected(index: int)
 signal ai_car_cycle_requested(slot: int)
@@ -69,6 +70,7 @@ var _stage_row: BoxContainer
 var _rally_cta_btn: Button
 var _race_btn: Button
 var _tt_btn: Button
+var _endurance_btn: Button
 var _menu_cols: BoxContainer
 var _menu_left_col: VBoxContainer
 var _menu_hdr_row: HBoxContainer
@@ -671,6 +673,13 @@ func _build_menu() -> void:
 	b_tt.custom_minimum_size = Vector2(0, 46)
 	b_tt.pressed.connect(func(): start_time_trial_pressed.emit())
 	sec_row.add_child(b_tt)
+
+	var b_end := _make_button("AUSDAUER", Color(0.18, 0.46, 0.36, 0.94), BauhausPalette.CREAM, 15)
+	_endurance_btn = b_end
+	b_end.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_end.custom_minimum_size = Vector2(0, 46)
+	b_end.pressed.connect(func(): start_endurance_pressed.emit())
+	sec_row.add_child(b_end)
 
 	# Collapsible AI opponent selector strip (hidden by default so Rallye stays clean!)
 	_ai_panel = PanelContainer.new()
@@ -1287,7 +1296,7 @@ func _get_active_nav_buttons() -> Array[Button]:
 			if fb != null and fb.is_visible_in_tree():
 				out.append(fb)
 	elif _menu_root and _menu_root.visible:
-		for b: Button in [_stage_prev_btn, _stage_next_btn, _rally_cta_btn, _race_btn, _ai_toggle_btn, _tt_btn, _car_prev_btn, _car_next_btn]:
+		for b: Button in [_stage_prev_btn, _stage_next_btn, _rally_cta_btn, _race_btn, _ai_toggle_btn, _tt_btn, _endurance_btn, _car_prev_btn, _car_next_btn]:
 			if b != null and b.is_visible_in_tree():
 				out.append(b)
 		if _ai_expanded:
@@ -1726,6 +1735,23 @@ func fade_out_countdown() -> void:
 	if _countdown_panel and _countdown_panel.visible:
 		_countdown_fading = true
 
+func update_endurance_hud(time_left: float, distance_m: float, best_dist_m: float, cp_done: int, cp_total: int) -> void:
+	_lap_lbl.text = "CP  %d / %d  ·  %d m" % [cp_done, cp_total, int(roundf(distance_m))]
+	var t_clamped: float = maxf(time_left, 0.0)
+	_time_lbl.text = "%05.1f s" % t_clamped
+	if t_clamped <= 5.0:
+		var pulse: float = 0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.012))
+		_time_lbl.add_theme_color_override("font_color", Color(1.0, 0.30 * pulse, 0.25 * pulse))
+	elif t_clamped <= 10.0:
+		_time_lbl.add_theme_color_override("font_color", BauhausPalette.YELLOW)
+	else:
+		_time_lbl.add_theme_color_override("font_color", Color("#7BF2B0"))
+	_best_lbl.text = "BEST  %d m" % int(roundf(best_dist_m))
+	_delta_lbl.text = "%d m" % int(roundf(distance_m))
+
+func show_time_bonus(bonus_sec: float) -> void:
+	show_banner("+%d SEKUNDEN!" % int(roundf(bonus_sec)), Color("#279A60"), 1.35)
+
 func show_countdown(text: String, bg: Color) -> void:
 	var is_go: bool = (text == "LOS!" or bg == BauhausPalette.TEAL)
 	show_countdown_lights(3 if is_go else 2, is_go)
@@ -1753,6 +1779,7 @@ func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_ti
 	else:
 		_lap_lbl.text = "RUNDE  %d / %d" % [mini(lap, total_laps), total_laps]
 	_time_lbl.text = format_time(race_time)
+	_time_lbl.add_theme_color_override("font_color", BauhausPalette.CREAM)
 	_best_lbl.text = "BEST  " + format_time(best_lap if not is_inf(best_lap) else (tt_record if (is_tt or is_rally) else INF))
 	_delta_lbl.text = ("ZIEL " + format_time(tt_record)) if ((is_tt or is_rally) and not is_inf(tt_record)) else ""
 	_speed_lbl.text = "%03d" % speed_kmh
@@ -2077,6 +2104,9 @@ func _apply_responsive_layout() -> void:
 	if _tt_btn:
 		_set_fs(_tt_btn, 36 if is_port else (22 if is_mob else 15))
 		_tt_btn.custom_minimum_size = Vector2(0.0, 104.0 if is_port else (66.0 if is_mob else 46.0))
+	if _endurance_btn:
+		_set_fs(_endurance_btn, 36 if is_port else (22 if is_mob else 15))
+		_endurance_btn.custom_minimum_size = Vector2(0.0, 104.0 if is_port else (66.0 if is_mob else 46.0))
 	if _ai_toggle_btn:
 		_set_fs(_ai_toggle_btn, 32 if is_port else (20 if is_mob else 14))
 		_ai_toggle_btn.custom_minimum_size = Vector2(168.0 if is_port else (112.0 if is_mob else 78.0), 104.0 if is_port else (66.0 if is_mob else 46.0))

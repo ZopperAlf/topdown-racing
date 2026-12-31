@@ -6,9 +6,12 @@ extends Node3D
 ## floating pollen dust motes, attract mode, Race vs. Time Trial (with Ghost).
 
 enum GameState { MENU, COUNTDOWN, RACING, FINISHED, PAUSED }
-enum GameMode { RACE, TIME_TRIAL, RALLY }
+enum GameMode { RACE, TIME_TRIAL, RALLY, ENDURANCE }
 
 const RALLY_SAVE_PATH := "user://bauhaus_gp_rally.json"
+const ENDURANCE_SAVE_PATH := "user://bauhaus_gp_endurance.json"
+const ENDURANCE_START_TIME := 30.0
+const ENDURANCE_CP_BONUS := 14.0
 const DEV_TUNING_PATH := "user://bauhaus_gp_dev_tuning.json"
 
 const TOTAL_LAPS := 3
@@ -73,6 +76,9 @@ var shake_amount: float = 0.0
 var race_elapsed: float = 0.0
 var best_rally_times: Dictionary = {}
 var best_rally_time: float = INF
+var best_endurance_distance: float = 0.0
+var best_endurance_cps: int = 0
+var endurance_time_left: float = ENDURANCE_START_TIME
 var current_track_is_rally: bool = false
 var current_track_stage_index: int = -1
 var _rally_cam_target: Vector3 = Vector3.ZERO
@@ -101,6 +107,7 @@ func _ready() -> void:
 	ghost = GhostRecorder.new()
 	ghost.load_best()
 	_load_rally_best()
+	_load_endurance_best()
 
 	track = TrackBuilder.new()
 	add_child(track)
@@ -116,6 +123,7 @@ func _ready() -> void:
 	hud.start_race_pressed.connect(_start_race_mode)
 	hud.start_time_trial_pressed.connect(_start_time_trial_mode)
 	hud.start_rally_pressed.connect(_start_rally_mode)
+	hud.start_endurance_pressed.connect(_start_endurance_mode)
 	hud.stage_selected.connect(_on_stage_selected)
 	hud.car_selected.connect(_on_car_selected)
 	hud.ai_car_cycle_requested.connect(_on_ai_car_cycle)
@@ -222,6 +230,31 @@ func _save_rally_best(t: float) -> bool:
 		return true
 	return false
 
+func _load_endurance_best() -> void:
+	best_endurance_distance = 0.0
+	best_endurance_cps = 0
+	if not FileAccess.file_exists(ENDURANCE_SAVE_PATH):
+		return
+	var f := FileAccess.open(ENDURANCE_SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) == TYPE_DICTIONARY:
+		best_endurance_distance = float(parsed.get("best_distance", 0.0))
+		best_endurance_cps = int(parsed.get("best_cps", 0))
+
+func _save_endurance_best(dist_m: float, cps: int) -> bool:
+	if dist_m > best_endurance_distance:
+		best_endurance_distance = dist_m
+		best_endurance_cps = maxi(best_endurance_cps, cps)
+		var f := FileAccess.open(ENDURANCE_SAVE_PATH, FileAccess.WRITE)
+		if f != null:
+			f.store_string(JSON.stringify({ "best_distance": best_endurance_distance, "best_cps": best_endurance_cps }))
+			f.close()
+		return true
+	return false
+
 func _on_stage_selected(idx: int) -> void:
 	var n: int = TrackBuilder.STAGES.size()
 	selected_stage_index = ((idx % n) + n) % n
@@ -272,7 +305,7 @@ func _apply_graphics_quality(q: int, rebuild_active_track: bool = true) -> void:
 		_rebuild_track(want_r)
 
 func _rebuild_track(want_rally: bool) -> void:
-	var want_stage: int = selected_stage_index if want_rally else -1
+	var want_stage: int = TrackBuilder.ENDURANCE_STAGE_INDEX if mode == GameMode.ENDURANCE and want_rally else (selected_stage_index if want_rally else -1)
 	if current_track_is_rally == want_rally and current_track_stage_index == want_stage and track != null:
 		return
 	current_track_is_rally = want_rally
@@ -282,10 +315,10 @@ func _rebuild_track(want_rally: bool) -> void:
 	track = TrackBuilder.new()
 	add_child(track)
 	move_child(track, 0)
-	track.build(want_rally, selected_stage_index)
+	track.build(want_rally, want_stage if want_rally else selected_stage_index)
 
 func _rebuild_track_async(want_rally: bool, title_txt: String) -> void:
-	var want_stage: int = selected_stage_index if want_rally else -1
+	var want_stage: int = TrackBuilder.ENDURANCE_STAGE_INDEX if mode == GameMode.ENDURANCE and want_rally else (selected_stage_index if want_rally else -1)
 	if current_track_is_rally == want_rally and current_track_stage_index == want_stage and track != null:
 		return
 	_is_loading = true
@@ -299,7 +332,7 @@ func _rebuild_track_async(want_rally: bool, title_txt: String) -> void:
 	track = TrackBuilder.new()
 	add_child(track)
 	move_child(track, 0)
-	track.build_begin(want_rally, selected_stage_index)
+	track.build_begin(want_rally, want_stage if want_rally else selected_stage_index)
 	for step_i in range(8):
 		var st_info: Dictionary = track.build_step(step_i)
 		hud.update_loading(float(st_info["progress"]), str(st_info["label"]))
@@ -581,7 +614,7 @@ func dev_teleport_checkpoint(cp_idx: int) -> void:
 		_waiting_for_start_press = false
 		_launch_evaluated = true
 		state = GameState.RACING
-		hud.show_hud(mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY)
+		hud.show_hud(mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY or mode == GameMode.ENDURANCE)
 		hud.fade_out_countdown()
 		if touch_controls:
 			touch_controls.set_active_allowed(true)
@@ -707,7 +740,7 @@ func _clear_cars() -> void:
 
 func _spawn_cars(attract: bool) -> void:
 	_clear_cars()
-	var solo: bool = (not attract and (mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY))
+	var solo: bool = (not attract and (mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY or mode == GameMode.ENDURANCE))
 	var count := 1 if solo else 4
 	for i in range(count):
 		var c := CarController.new()
@@ -783,6 +816,13 @@ func _start_rally_mode() -> void:
 	mode = GameMode.RALLY
 	_begin_session_async()
 
+func _start_endurance_mode() -> void:
+	if _is_loading:
+		return
+	sound.play_click()
+	mode = GameMode.ENDURANCE
+	_begin_session_async()
+
 func _restart_current() -> void:
 	if _is_loading:
 		return
@@ -798,24 +838,26 @@ func _return_to_menu() -> void:
 
 func _begin_session_async() -> void:
 	get_tree().paused = false
-	var want_rally: bool = (mode == GameMode.RALLY)
-	var load_title: String = str(TrackBuilder.STAGES[selected_stage_index]["short"]) if want_rally else ("ZEITFAHREN" if mode == GameMode.TIME_TRIAL else "GP-RENNEN")
+	var want_rally: bool = (mode == GameMode.RALLY or mode == GameMode.ENDURANCE)
+	var load_title: String = "AUSDAUER" if mode == GameMode.ENDURANCE else (str(TrackBuilder.STAGES[selected_stage_index]["short"]) if mode == GameMode.RALLY else ("ZEITFAHREN" if mode == GameMode.TIME_TRIAL else "GP-RENNEN"))
 	await _rebuild_track_async(want_rally, load_title)
 	_begin_session_after_track()
 
 func _begin_session() -> void:
 	get_tree().paused = false
-	_rebuild_track(mode == GameMode.RALLY)
+	_rebuild_track(mode == GameMode.RALLY or mode == GameMode.ENDURANCE)
 	_begin_session_after_track()
 
 func _begin_session_after_track() -> void:
+	endurance_time_left = ENDURANCE_START_TIME
 	if track.is_rally_stage:
 		track.update_checkpoint_visuals(0)
 	_spawn_cars(false)
 	_cam_zoom_smooth = 0.0
 	var vp_start: Vector2 = get_viewport().get_visible_rect().size
 	var start_port_follow: bool = (vp_start.y > vp_start.x * 1.02 and mode == GameMode.RACE)
-	if (mode == GameMode.RALLY or start_port_follow) and player_car != null:
+	var use_rally_like: bool = (mode == GameMode.RALLY or mode == GameMode.ENDURANCE)
+	if (use_rally_like or start_port_follow) and player_car != null:
 		var p_start: Vector3 = player_car.global_position
 		_rally_cam_target = Vector3(p_start.x, p_start.y, p_start.z)
 		var init_off := Vector3(0.0, 62.0, 48.0) if start_port_follow else Vector3(0.0, 44.0, 48.0)
@@ -842,7 +884,7 @@ func _begin_session_after_track() -> void:
 	_launch_sweet_min = float(spec_p.get("sweet_min", 0.66))
 	_launch_sweet_max = float(spec_p.get("sweet_max", 0.85))
 	hud.set_launch_rpm_style(str(spec_p.get("gauge_style", "analog_italy")))
-	hud.show_hud(mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY)
+	hud.show_hud(mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY or mode == GameMode.ENDURANCE)
 	hud.show_countdown_lights(0, false, "BEREIT")
 	hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "BELIEBIGE TASTE / TIPPEN", BauhausPalette.CREAM)
 	if touch_controls:
@@ -1041,11 +1083,19 @@ func _process(delta: float) -> void:
 				mode == GameMode.TIME_TRIAL,
 				best_rally_time if mode == GameMode.RALLY else ghost.best_time,
 				player_car.offtrack_level,
-				mode == GameMode.RALLY,
+				mode == GameMode.RALLY or mode == GameMode.ENDURANCE,
 				player_car.next_checkpoint,
 				track.checkpoints.size()
 			)
-			if mode == GameMode.RALLY:
+			if mode == GameMode.ENDURANCE:
+				if _launch_evaluated:
+					endurance_time_left -= delta
+					if endurance_time_left <= 0.0:
+						endurance_time_left = 0.0
+						_on_endurance_timeout()
+						return
+				hud.update_endurance_hud(endurance_time_left, player_car.current_s, best_endurance_distance, player_car.next_checkpoint, track.checkpoints.size())
+			if mode == GameMode.RALLY or mode == GameMode.ENDURANCE:
 				hud.update_pacenote(track.query_upcoming_pacenote(player_car.current_s, player_car.speed))
 			else:
 				hud.update_pacenote({ "active": false })
@@ -1121,7 +1171,7 @@ func _update_camera(delta: float) -> void:
 	var vp_sz: Vector2 = get_viewport().get_visible_rect().size
 	var is_portrait_view: bool = vp_sz.y > vp_sz.x * 1.02
 	var use_portrait_race_follow: bool = (is_portrait_view and mode == GameMode.RACE)
-	var use_follow_cam: bool = (state != GameState.MENU and player_car != null and (mode == GameMode.RALLY or use_portrait_race_follow))
+	var use_follow_cam: bool = (state != GameState.MENU and player_car != null and (mode == GameMode.RALLY or mode == GameMode.ENDURANCE or use_portrait_race_follow))
 
 	if use_follow_cam:
 		# Calm, rock-steady scrolling telephoto camera (follows true 3D hill elevation!)
@@ -1228,7 +1278,34 @@ func _on_player_checkpoint(_car: CarController, cp_idx: int, total_cps: int, spl
 	if state != GameState.RACING:
 		return
 	sound.play_checkpoint()
-	hud.show_banner("CHECKPOINT %d / %d  ·  %s" % [cp_idx, total_cps, hud.format_time(split_time)], BauhausPalette.YELLOW, 1.35)
+	if mode == GameMode.ENDURANCE:
+		endurance_time_left += ENDURANCE_CP_BONUS
+		hud.show_time_bonus(ENDURANCE_CP_BONUS)
+	else:
+		hud.show_banner("CHECKPOINT %d / %d  ·  %s" % [cp_idx, total_cps, hud.format_time(split_time)], BauhausPalette.YELLOW, 1.35)
+
+func _on_endurance_timeout() -> void:
+	if state == GameState.FINISHED:
+		return
+	state = GameState.FINISHED
+	if player_car != null:
+		player_car.controls_enabled = false
+		player_car.finished = true
+	if touch_controls:
+		touch_controls.set_active_allowed(false)
+	hud.update_pacenote({ "active": false })
+	sound.play_finish()
+	var dist_m: float = player_car.current_s if player_car != null else 0.0
+	var cps: int = player_car.next_checkpoint if player_car != null else 0
+	var is_rec: bool = _save_endurance_best(dist_m, cps)
+	var rows: Array[Dictionary] = [
+		{ "label": "DISTANZ", "time_str": "%d m" % int(roundf(dist_m)), "color": BauhausPalette.YELLOW, "is_player": true },
+		{ "label": "CHECKPOINTS", "time_str": "%d / %d" % [cps, track.checkpoints.size()], "color": BauhausPalette.TEAL, "is_player": false },
+		{ "label": "REKORD", "time_str": "%d m" % int(roundf(best_endurance_distance)), "color": BauhausPalette.BLUE, "is_player": false },
+	]
+	var title := "NEUER REKORD!" if is_rec else "ZEIT ABGELAUFEN"
+	var sub := "WEITESTE DISTANZ: %d m" % int(roundf(best_endurance_distance))
+	hud.show_finish(title, sub, rows, true)
 
 func _on_player_splashed(_car: CarController, intensity: float) -> void:
 	if state == GameState.RACING:
@@ -1260,7 +1337,16 @@ func _on_player_finished(car: CarController, total_time: float) -> void:
 		touch_controls.set_active_allowed(false)
 	hud.update_pacenote({ "active": false })
 	sound.play_finish()
-	if mode == GameMode.RALLY:
+	if mode == GameMode.ENDURANCE:
+		var dist_m_fin: float = track.total_length
+		var is_rec_e: bool = _save_endurance_best(dist_m_fin, track.checkpoints.size())
+		var rows_e: Array[Dictionary] = [
+			{ "label": "DISTANZ", "time_str": "%d m" % int(roundf(dist_m_fin)), "color": BauhausPalette.YELLOW, "is_player": true },
+			{ "label": "RESTZEIT", "time_str": "%.1f s" % maxf(endurance_time_left, 0.0), "color": BauhausPalette.TEAL, "is_player": false },
+			{ "label": "REKORD", "time_str": "%d m" % int(roundf(best_endurance_distance)), "color": BauhausPalette.BLUE, "is_player": false },
+		]
+		hud.show_finish("AUSDAUER GESCHAFFT!" if is_rec_e else "ZIEL ERREICHT!", "DISTANZ: %d m  ·  REST: %.1f s" % [int(roundf(dist_m_fin)), maxf(endurance_time_left, 0.0)], rows_e, true)
+	elif mode == GameMode.RALLY:
 		var is_rec: bool = _save_rally_best(total_time)
 		var rows: Array[Dictionary] = []
 		for i in range(car.checkpoint_splits.size()):

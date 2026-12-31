@@ -68,7 +68,10 @@ const STAGES: Array[Dictionary] = [
 	},
 ]
 
+const ENDURANCE_STAGE_INDEX := 99
+
 var is_rally_stage: bool = false
+var is_endurance_stage: bool = false
 var stage_index: int = 0
 
 var points: Array[Vector3] = []
@@ -160,7 +163,8 @@ func _build_spline_grid() -> void:
 
 func build_begin(p_rally_stage: bool = false, p_stage_index: int = 0) -> void:
 	is_rally_stage = p_rally_stage
-	stage_index = clampi(p_stage_index, 0, STAGES.size() - 1)
+	is_endurance_stage = (p_rally_stage and p_stage_index == ENDURANCE_STAGE_INDEX)
+	stage_index = 0 if is_endurance_stage else clampi(p_stage_index, 0, STAGES.size() - 1)
 	_arch_scene    = _load_cached_scene("res://assets/models/prop_arch.glb")
 	_ramp_scene    = _load_cached_scene("res://assets/models/prop_ramp.glb")
 	_pine_scene    = _load_cached_scene("res://assets/models/prop_pine.glb")
@@ -251,6 +255,34 @@ func _physics_process(delta: float) -> void:
 		k_d["ang_vel"] = avel
 
 func _control_points() -> Array[Vector3]:
+	if is_endurance_stage:
+		# Extra-long scenic Endurance marathon (~2x normal Rallye length, 2 rivers, ridges & hairpins!)
+		return [
+			Vector3( -6.0,  0.0,   84.0),
+			Vector3( -6.0,  2.0,   42.0),
+			Vector3( 26.0,  8.5,   14.0),
+			Vector3( 42.0, 15.0,  -22.0),
+			Vector3(  8.0, 20.5,  -48.0),
+			Vector3(-34.0, 16.0,  -72.0),
+			Vector3(-48.0,  8.0, -110.0),
+			Vector3(-12.0,  2.5, -138.0),
+			Vector3( 36.0,  0.0, -162.0), # River ford 1
+			Vector3( 48.0,  7.0, -206.0),
+			Vector3( 12.0, 15.5, -236.0),
+			Vector3(-38.0, 22.0, -262.0),
+			Vector3(-52.0, 18.0, -308.0),
+			Vector3(-10.0, 10.0, -338.0),
+			Vector3( 40.0,  4.0, -366.0),
+			Vector3( 52.0,  0.0, -412.0), # River ford 2
+			Vector3( 16.0,  9.5, -448.0),
+			Vector3(-34.0, 19.0, -476.0),
+			Vector3(-48.0, 26.0, -522.0),
+			Vector3( -4.0, 22.0, -558.0),
+			Vector3( 38.0, 14.0, -594.0),
+			Vector3( 22.0,  8.5, -640.0),
+			Vector3(-14.0,  6.0, -682.0),
+			Vector3(  0.0,  4.0, -724.0),
+		]
 	if is_rally_stage:
 		match stage_index:
 			1: # PINE RIDGE (Mittel — unmistakable climbing forest ridge +26m & plunging descent!)
@@ -1468,7 +1500,11 @@ void fragment() {
 
 func _build_rally_checkpoints() -> void:
 	checkpoints.clear()
-	var cp_fracs: Array[float] = [0.16, 0.32, 0.48, 0.64, 0.78, 0.90]
+	var cp_fracs: Array[float]
+	if is_endurance_stage:
+		cp_fracs = [0.09, 0.18, 0.27, 0.36, 0.45, 0.54, 0.63, 0.72, 0.81, 0.90]
+	else:
+		cp_fracs = [0.16, 0.32, 0.48, 0.64, 0.78, 0.90]
 	var pillar_off: float = WALL_HALF_WIDTH - 0.55 # flush with outer retaining wall, inner face at 9.70m
 	var pillar_w := 1.10
 	var pillar_h := 5.20
