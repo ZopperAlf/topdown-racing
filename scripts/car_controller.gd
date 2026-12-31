@@ -1335,11 +1335,25 @@ func _update_visuals(delta: float) -> void:
 	for p in _front_pivots:
 		p.rotation.y = steer_visual * 0.35
 
-	# Dedicated dust vs water spray emitters driven by SurfaceTuning .tres resources
+	# Dedicated dust vs speed-dependent lateral water spray emitters (puddles AND streams!)
 	var vis_surf: SurfaceTuning = SurfaceCatalog.get_surface(offtrack_level)
-	var in_water: bool = vis_surf.is_water and not airborne and (speed > 5.0 or wheelspin > 0.25)
+	var in_water: bool = vis_surf.is_water and not airborne and (speed > 4.0 or wheelspin > 0.25)
 	_splash_l.emitting = in_water
 	_splash_r.emitting = in_water
+	if in_water:
+		var spd_f: float = clampf(speed / 26.0, 0.30, 1.45)
+		var stream_boost: float = 1.25 if offtrack_level == 5 else 1.0
+		var v_scale: float = spd_f * stream_boost
+		_splash_l.direction = Vector3(-0.98 - spd_f * 0.42, 0.68 + spd_f * 0.38, 0.20)
+		_splash_r.direction = Vector3( 0.98 + spd_f * 0.42, 0.68 + spd_f * 0.38, 0.20)
+		_splash_l.initial_velocity_min = 3.2 * v_scale
+		_splash_l.initial_velocity_max = 6.4 * v_scale
+		_splash_r.initial_velocity_min = 3.2 * v_scale
+		_splash_r.initial_velocity_max = 6.4 * v_scale
+		_splash_l.scale_amount_min = 0.40 + spd_f * 0.22
+		_splash_l.scale_amount_max = 1.05 + spd_f * 0.55
+		_splash_r.scale_amount_min = 0.40 + spd_f * 0.22
+		_splash_r.scale_amount_max = 1.05 + spd_f * 0.55
 
 	var is_spinning: bool = wheelspin > 0.16 and not airborne
 	var is_sliding: bool = drifting or absf(velocity.dot(get_right_vec())) > 3.6

@@ -84,3 +84,9 @@
 - **Countdown & Checkpoint-Zeitbonus (`main.gd`):** Start mit **`30,0 s`**, jeder Checkpoint addiert **`+14,0 s`** (`+14 SEKUNDEN!`-Banner). Bei **`0,0 s`** endet das Rennen sofort (`ZEIT ABGELAUFEN` / `NEUER REKORD!`).
 - **Deutliche Restzeit-Anzeige & Bestdistanz (`hud_manager.gd`):** Restzeit oben rechts wechselt von Grün → Gelb (`≤ 10 s`) → pulsierendes Rot (`≤ 5 s`); weiteste Distanz wird dauerhaft in `user://bauhaus_gp_endurance.json` gespeichert.
 - **Startmenü-Button `AUSDAUER`** direkt in der sekundären Modus-Reihe (responsiv auf PC, Mobile quer & hochkant).
+
+### Audio, Pfützen & Wasserspritzer
+- **Natürliche, leisere Wassergeräusche mit Variation (`sound_manager.gd`):** Alle drei Wasser-SFX (`play_splash`, `play_water_enter`, `play_water_exit`) sind weicher doppelt gefiltert, spürbar leiser (`−8 dB` gegenüber vorher) und variieren leicht in Tonhöhe und Lautstärke.
+- **Betontes Hochdrehen vor dem Start (`sound_manager.gd`, `main.gd`):** `update_car_audio(..., revving_at_line=true)` hebt Lautstärke und Drehzahl-Pitch während der Startampel und beim Warten auf erneutes Gas deutlich an.
+- **Abwechslungsreiche Pfützen (`track_builder.gd`):** 8 unterschiedliche Pfützengrößen und organische Formen (längliche Spurrillen, breite Lachen, gedrehte Flecken) mit eigenem `shape_seed`-Shaderparameter (`radii=[2.24, 2.75, 3.93, 2.23, 3.19, 2.8, 3.17, 1.55]`).
+- **Tempoabhängige seitliche Wasserspritzer (`car_controller.gd`):** Bei allen Wasserdurchfahrten (Pfützen **und** Bäche) spritzen die Partikel nach außen zur Seite weg – Stärke, Richtung und Tropfengröße skalieren dynamisch mit der Geschwindigkeit (`vel=1.97` langsam → `vel=7.88` schnell).

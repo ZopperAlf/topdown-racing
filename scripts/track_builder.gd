@@ -1410,6 +1410,7 @@ shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 
 uniform float is_stream = 0.0;
+uniform float shape_seed = 0.0;
 uniform vec3 deep_col    : source_color = vec3(0.055, 0.255, 0.345);
 uniform vec3 shallow_col : source_color = vec3(0.20, 0.56, 0.62);
 uniform vec3 sky_refl    : source_color = vec3(0.84, 0.78, 0.68);
@@ -1470,10 +1471,12 @@ void fragment() {
 		SPECULAR = 0.95;
 		METALLIC = 0.08;
 	} else {
-		// Next-gen rainwater puddle: dark wet soaking rim + mirror-smooth sky reflection + concentric wind ripples!
+		// Next-gen rainwater puddle: unique organic shapes + wet soaking rim + ripples!
 		vec2 d = (uv - vec2(0.5)) * 2.0;
-		float n = vnoise(uv * 6.5);
-		float r = length(d) + (n - 0.5) * 0.26;
+		float ang = atan(d.y, d.x);
+		float n = vnoise(uv * 5.8 + vec2(shape_seed, shape_seed * 0.63));
+		float lobe = sin(ang * 2.0 + shape_seed * 1.7) * 0.14 + cos(ang * 3.0 - shape_seed * 2.3) * 0.09;
+		float r = length(d) + lobe + (n - 0.5) * 0.28;
 		float e = 0.03;
 		float rip = sin(r * 22.0 - TIME * 2.8 + n * 3.0) * 0.5 + 0.5;
 		float rip2 = vnoise(uv * 18.0 + vec2(TIME * 0.22, -TIME * 0.18));
@@ -1721,23 +1724,21 @@ func _build_rally_water_features() -> void:
 
 		streams.append({ "pos": pos, "tan": tang, "normal": nor, "half_len": 3.55, "s": s })
 
-	# Stage-specific rainwater puddles scattered across the special stage!
+	# Stage-specific rainwater puddles in VARIED shapes & sizes (narrow streaks, wide pools, irregular spots!)
 	var all_puddles: Array[Dictionary] = [
-		{ "f": 0.22, "lat":  1.8, "r": 3.0 },
-		{ "f": 0.35, "lat": -1.5, "r": 3.6 },
-		{ "f": 0.41, "lat":  2.0, "r": 3.3 },
-		{ "f": 0.54, "lat": -1.2, "r": 3.2 },
-		{ "f": 0.63, "lat": -2.0, "r": 3.1 },
-		{ "f": 0.81, "lat":  1.4, "r": 3.0 },
-		{ "f": 0.89, "lat": -1.6, "r": 2.8 },
+		{ "f": 0.14, "lat": -2.4, "r": 2.1, "sx": 1.65, "sz": 0.85, "rot":  0.18, "seed": 1.3 },
+		{ "f": 0.22, "lat":  1.8, "r": 3.4, "sx": 1.15, "sz": 1.25, "rot": -0.35, "seed": 3.7 },
+		{ "f": 0.35, "lat": -1.5, "r": 4.2, "sx": 1.45, "sz": 0.90, "rot":  0.42, "seed": 6.1 },
+		{ "f": 0.41, "lat":  2.2, "r": 2.3, "sx": 0.85, "sz": 1.50, "rot": -0.15, "seed": 8.4 },
+		{ "f": 0.54, "lat": -1.2, "r": 3.8, "sx": 1.30, "sz": 1.05, "rot":  0.25, "seed": 11.2 },
+		{ "f": 0.63, "lat": -2.1, "r": 2.8, "sx": 1.55, "sz": 0.78, "rot": -0.50, "seed": 14.6 },
+		{ "f": 0.81, "lat":  1.5, "r": 3.5, "sx": 0.95, "sz": 1.40, "rot":  0.30, "seed": 17.9 },
+		{ "f": 0.89, "lat": -1.8, "r": 2.0, "sx": 1.20, "sz": 1.10, "rot": -0.22, "seed": 21.3 },
 	]
-	var p_count: int = mini(int(stage_cfg.get("puddle_count", 6)), all_puddles.size())
+	var p_count: int = all_puddles.size() if is_endurance_stage else mini(int(stage_cfg.get("puddle_count", 6)), all_puddles.size())
 	var puddle_specs: Array[Dictionary] = []
 	for pi in range(p_count):
 		puddle_specs.append(all_puddles[pi])
-	var puddle_mat := ShaderMaterial.new()
-	puddle_mat.shader = _water_shader
-	puddle_mat.set_shader_parameter("is_stream", 0.0)
 
 	for ps: Dictionary in puddle_specs:
 		var ps_s: float = float(ps["f"]) * total_length
@@ -1752,8 +1753,14 @@ func _build_rally_water_features() -> void:
 		if near_river:
 			continue
 		var rad: float = float(ps["r"])
+		var sx: float = float(ps.get("sx", 1.0))
+		var sz: float = float(ps.get("sz", 1.0))
 		var pm := PlaneMesh.new()
-		pm.size = Vector2(rad * 2.5, rad * 2.5)
+		pm.size = Vector2(rad * 2.5 * sx, rad * 2.5 * sz)
+		var puddle_mat := ShaderMaterial.new()
+		puddle_mat.shader = _water_shader
+		puddle_mat.set_shader_parameter("is_stream", 0.0)
+		puddle_mat.set_shader_parameter("shape_seed", float(ps.get("seed", 0.0)))
 		var pmi := MeshInstance3D.new()
 		pmi.mesh = pm
 		pmi.material_override = puddle_mat
@@ -1765,11 +1772,11 @@ func _build_rally_water_features() -> void:
 		var pd_up := pd_nor.cross(pd_t3).normalized()
 		if pd_up.y < 0.0:
 			pd_up = -pd_up
-		pmi.basis = Basis(pd_t3, pd_up, pd_nor)
+		pmi.basis = Basis(pd_t3, pd_up, pd_nor).rotated(pd_up, float(ps.get("rot", 0.0)))
 		pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(pmi)
-		# Trigger strictly inside visible puddle water area (not damp rim!)
-		puddles.append({ "pos": ppos, "radius": rad * 0.76 })
+		# Trigger matches effective puddle footprint (never damp rim!)
+		puddles.append({ "pos": ppos, "radius": rad * 0.76 * maxf(sx, sz) * 0.85 })
 
 func _build_rally_obstacles() -> void:
 	# Deterministic stage-specific STATIC boulders + KNOCKABLE tire stacks & rally barrels!

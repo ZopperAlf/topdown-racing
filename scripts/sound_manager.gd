@@ -228,7 +228,7 @@ func stop_loops() -> void:
 		_drift_player.stream_paused = true
 		_last_drf_db = -80.0
 
-func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, airborne: bool, active_racing: bool) -> void:
+func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, airborne: bool, active_racing: bool, revving_at_line: bool = false) -> void:
 	# Self-heal any non-finite input or cached player state (prevents permanent NaN silence!)
 	if not is_finite(speed_ratio) or not is_finite(_last_eng_db) or not is_finite(_last_eng_pitch) or not is_finite(_last_drf_db) or not is_finite(_last_drf_pitch):
 		_log_nan_count += 1
@@ -246,12 +246,12 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 		return
 	start_loops()
 	var s := clampf(speed_ratio, 0.0, 1.5)
-	var target_pitch := 0.67 + s * 1.05 + (0.26 if boost_active else 0.0) + (0.11 if airborne else 0.0)
-	var target_eng_db := -18.5 + minf(s, 1.0) * 6.5 + (2.5 if boost_active else 0.0)
+	var target_pitch := (0.72 + s * 1.48) if revving_at_line else (0.67 + s * 1.05 + (0.26 if boost_active else 0.0) + (0.11 if airborne else 0.0))
+	var target_eng_db := (-12.5 + minf(s, 1.0) * 7.5) if revving_at_line else (-18.5 + minf(s, 1.0) * 6.5 + (2.5 if boost_active else 0.0))
 	_set_player_params(
 		_engine_player,
-		lerpf(_last_eng_db, target_eng_db, 0.18),
-		lerpf(_last_eng_pitch, target_pitch, 0.18),
+		lerpf(_last_eng_db, target_eng_db, 0.26 if revving_at_line else 0.18),
+		lerpf(_last_eng_pitch, target_pitch, 0.28 if revving_at_line else 0.18),
 		true
 	)
 
@@ -276,9 +276,17 @@ func play_finish() -> void: _play(_clip_finish, -3.0)
 func play_bump(intensity: float = 0.7) -> void: _play(_clip_bump, -12.0 + clampf(intensity, 0.0, 1.0) * 7.0, 0.85 + randf() * 0.3)
 func play_crash(intensity: float = 1.0) -> void: _play(_clip_crash, -7.0 + clampf(intensity, 0.0, 1.0) * 5.0, 0.88 + randf() * 0.22)
 func play_respawn() -> void: _play(_clip_respawn, -6.0)
-func play_splash(intensity: float = 0.7) -> void: _play(_clip_splash, -11.0 + clampf(intensity, 0.0, 1.0) * 4.5, 0.92 + randf() * 0.20)
-func play_water_enter(intensity: float = 1.0) -> void: _play(_clip_water_enter, -5.5 + clampf(intensity, 0.0, 1.0) * 3.5, 0.94 + randf() * 0.14)
-func play_water_exit(intensity: float = 0.8) -> void: _play(_clip_water_exit, -8.5 + clampf(intensity, 0.0, 1.0) * 3.5, 0.96 + randf() * 0.14)
+func play_splash(intensity: float = 0.7) -> void:
+	var iv: float = clampf(intensity, 0.0, 1.0)
+	_play(_clip_splash, -19.5 + iv * 5.0 + randf_range(-1.2, 1.0), 0.84 + randf() * 0.36)
+
+func play_water_enter(intensity: float = 1.0) -> void:
+	var iv: float = clampf(intensity, 0.0, 1.0)
+	_play(_clip_water_enter, -13.5 + iv * 4.0 + randf_range(-1.0, 0.8), 0.88 + randf() * 0.28)
+
+func play_water_exit(intensity: float = 0.8) -> void:
+	var iv: float = clampf(intensity, 0.0, 1.0)
+	_play(_clip_water_exit, -16.5 + iv * 4.0 + randf_range(-1.0, 0.8), 0.86 + randf() * 0.32)
 func play_checkpoint() -> void: _play(_clip_checkpoint, -4.5)
 func play_click() -> void: _play(_clip_click, -10.0)
 
@@ -486,62 +494,72 @@ func _make_crash_crunch() -> AudioStreamWAV:
 	return _pack_wav(s)
 
 func _make_water_splash() -> AudioStreamWAV:
-	# Shimmering filtered noise burst evoking tires blasting through water/puddles
-	var dur := 0.34
+	# Soft, natural dual-filtered spray hiss with gentle bubbling droplet ripples
+	var dur := 0.38
 	var n := int(SAMPLE_RATE * dur)
 	var s := PackedFloat32Array()
 	s.resize(n)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 202
-	var lp := 0.0
+	var lp1 := 0.0
+	var lp2 := 0.0
 	var bp := 0.0
 	for i in range(n):
 		var u := float(i) / float(n)
+		var t := float(i) / float(SAMPLE_RATE)
 		var white := rng.randf_range(-1.0, 1.0)
-		lp = lp + (white - lp) * (0.28 + 0.35 * sin(u * PI))
-		bp = bp + (lp - bp) * 0.55
-		var env := minf(u * 22.0, 1.0) * pow(1.0 - u, 1.35)
-		s[i] = clampf((lp - bp * 0.35) * env * 1.15, -1.0, 1.0) * 0.68
+		var cutoff := 0.16 + 0.18 * sin(u * PI)
+		lp1 = lp1 + (white - lp1) * cutoff
+		lp2 = lp2 + (lp1 - lp2) * (cutoff * 0.85)
+		bp = bp + (lp2 - bp) * 0.42
+		var ripple := 0.82 + 0.18 * sin(TAU * (18.0 + 7.0 * sin(u * PI)) * t)
+		var env := minf(u * 14.0, 1.0) * pow(1.0 - u, 1.65)
+		s[i] = clampf((lp2 - bp * 0.55) * ripple * env * 0.95, -1.0, 1.0) * 0.46
 	return _pack_wav(s)
 
 func _make_water_enter() -> AudioStreamWAV:
-	# Deep plunging ker-SPLOOOSH when nose hits the river ford!
-	var dur := 0.44
+	# Softer, organic plunging swoosh as tires enter a river ford (less harsh thump)
+	var dur := 0.48
 	var n := int(SAMPLE_RATE * dur)
 	var s := PackedFloat32Array()
 	s.resize(n)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 303
 	var phase := 0.0
-	var lp := 0.0
+	var lp1 := 0.0
+	var lp2 := 0.0
 	for i in range(n):
 		var u := float(i) / float(n)
-		var f := lerpf(165.0, 48.0, pow(u, 0.55))
+		var f := lerpf(135.0, 46.0, pow(u, 0.55))
 		phase += TAU * f / float(SAMPLE_RATE)
 		var white := rng.randf_range(-1.0, 1.0)
-		lp = lp + (white - lp) * (0.18 + 0.42 * minf(u * 4.0, 1.0) * (1.0 - u * 0.55))
-		var plunge := sin(phase) * pow(1.0 - u, 2.2) * 0.55
-		var spray := lp * minf(u * 18.0, 1.0) * pow(1.0 - u, 1.15) * 0.92
-		s[i] = clampf(plunge + spray, -1.0, 1.0) * 0.78
+		var c := 0.12 + 0.24 * minf(u * 3.5, 1.0) * (1.0 - u * 0.58)
+		lp1 = lp1 + (white - lp1) * c
+		lp2 = lp2 + (lp1 - lp2) * 0.65
+		var plunge := sin(phase) * pow(1.0 - u, 2.5) * 0.34
+		var spray := lp2 * minf(u * 12.0, 1.0) * pow(1.0 - u, 1.4) * 0.82
+		s[i] = clampf(plunge + spray, -1.0, 1.0) * 0.52
 	return _pack_wav(s)
 
 func _make_water_exit() -> AudioStreamWAV:
-	# Crisp higher-pitched trailing hiss & wet tire drip as car climbs out of the river
-	var dur := 0.36
+	# Gentle receding wet-tire mist & light trickle as car exits the ford
+	var dur := 0.42
 	var n := int(SAMPLE_RATE * dur)
 	var s := PackedFloat32Array()
 	s.resize(n)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 404
-	var lp := 0.0
+	var lp1 := 0.0
+	var lp2 := 0.0
 	var prev := 0.0
 	var hp := 0.0
 	for i in range(n):
 		var u := float(i) / float(n)
 		var white := rng.randf_range(-1.0, 1.0)
-		lp = lp + (white - lp) * (0.62 - u * 0.35)
-		hp = 0.78 * (hp + lp - prev)
-		prev = lp
-		var env := minf(u * 12.0, 1.0) * pow(1.0 - u, 1.65)
-		s[i] = clampf(hp * env * 1.1, -1.0, 1.0) * 0.62
+		lp1 = lp1 + (white - lp1) * (0.38 - u * 0.22)
+		lp2 = lp2 + (lp1 - lp2) * 0.60
+		hp = 0.82 * (hp + lp2 - prev)
+		prev = lp2
+		var env := minf(u * 10.0, 1.0) * pow(1.0 - u, 1.85)
+		s[i] = clampf(hp * env * 0.90, -1.0, 1.0) * 0.42
 	return _pack_wav(s)

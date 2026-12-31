@@ -983,7 +983,7 @@ func _process(delta: float) -> void:
 
 		if player_car != null:
 			player_car.set_revving_at_line(_launch_rpm, delta)
-			sound.update_car_audio(0.10 + _launch_rpm * 0.85, false, false, false, true)
+			sound.update_car_audio(0.14 + _launch_rpm * 0.95, false, false, false, true, true)
 		hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max)
 
 		var elapsed_cd: float = countdown_duration - countdown_timer
@@ -1064,7 +1064,7 @@ func _process(delta: float) -> void:
 					ghost_body_node.rotation.z = float(gs["roll"])
 		if player_car != null:
 			if not _launch_evaluated:
-				sound.update_car_audio(0.10 + _launch_rpm * 0.85, false, false, false, true)
+				sound.update_car_audio(0.14 + _launch_rpm * 0.95, false, false, false, true, true)
 			else:
 				var audio_spd: float = maxf(player_car.speed, player_car.wheelspin * 12.0) / maxf(player_car.car_max_speed, 1.0)
 				sound.update_car_audio(audio_spd, player_car.drifting or player_car.wheelspin > 0.22, player_car.boost_timer > 0.0, player_car.airborne, true)
