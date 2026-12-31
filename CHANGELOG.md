@@ -16,7 +16,8 @@
 ### Fahrphysik & Startablauf
 - **Separate Drift-/Boost-Taste entfernt:** Normales Lenken bei Tempo führt bereits zu geschmeidigen Slides; Anbremsen in Kurven baut den Drift jetzt progressiv per `drift_blend` (`0.0 → 1.0`) auf, statt das Auto sofort querzustellen.
 - **Fahrzeugabhängiger Wheelspin beim Anfahren:** Durchdrehende Räder, sofortige Reifenspuren passend zur Spurweite, Rauch/Staub, leichtes Anheben der Nase, dezenter Heck-Wackler bei RWD/Turbo-Modellen und gekoppelter Motor-/Reifensound.
-- **Überarbeitete 4-Stufen-Doppelampel** (`ROT → ROT → GELB → ALLE GRÜN`, `RallyStartLights` als Vektor-`_draw()`): gebürstetes Gehäuse mit 3 Lampenschächten, Blendschirmen, zufälliger Spannungspause (`0.40–0.95 s`), weichem Fade-Out sowie **Aufheulen/Rauch beim Gasgeben während Rot/Gelb** und **Perfekt-Start-Boost** bei gutem Timing.
+- **Überarbeitete 4-Stufen-Doppelampel** (`ROT → ROT → GELB → ALLE GRÜN`, `RallyStartLights` als Vektor-`_draw()`): gebürstetes Gehäuse mit 3 Lampenschächten, Blendschirmen, zufälliger Spannungspause (`0.40–0.95 s`), weichem Fade-Out sowie **Aufheulen/Rauch beim Gasgeben während Rot/Gelb**.
+- **Start-Drehzahl-Minispiel (`LaunchRpmGauge`):** Vorwärts halten pusht die Drehzahl hoch, immer wieder tippen hält die Nadel im grünen Optimalbereich (`68–86%`). Bei Grün muss einmal neu Gas gegeben werden (funktioniert mit **Tastatur**, neu hinterlegtem **Controller-Support** und **Touch**). Optimal = **PERFEKT-START!** Boost, Überdreht = starker Burnout-Wheelspin.
 
 ### Strecke & Checkpoints
 - **Rallye-Checkpoints** gehen jetzt komplett von Mauer zu Mauer (Pfosten bündig an den Außenmauern, `22.1 m` Querbalken, `21.6 m` Bodenstreifen inkl. Curb-Anpassung in Kurven).

@@ -42,11 +42,15 @@ var ghost_visual: Node3D
 var ghost_body_node: Node3D
 
 var countdown_timer: float = 0.0
-var countdown_duration: float = 3.55
+var countdown_duration: float = 2.60
 var countdown_step: int = -1
-var _held_gas_before_go: float = 0.0
-var _launch_window_timer: float = 0.0
+var _launch_rpm: float = 0.08
+var _launch_rpm_at_go: float = 0.08
+var _waiting_for_fresh_gas: bool = false
+var _launch_timeout: float = 0.0
 var _launch_evaluated: bool = false
+var _launch_sweet_min: float = 0.68
+var _launch_sweet_max: float = 0.86
 var shake_amount: float = 0.0
 var race_elapsed: float = 0.0
 var best_rally_time: float = INF
@@ -61,6 +65,7 @@ func _ready() -> void:
 		or OS.has_feature("android")
 		or OS.has_feature("ios")
 	)
+	_setup_gamepad_bindings()
 	_setup_environment()
 	_setup_camera()
 	_setup_ambient_motes()
@@ -103,6 +108,44 @@ func _ready() -> void:
 	hud.set_touch_ui_state(touch_controls.force_enabled)
 
 	_enter_attract_menu()
+
+func _setup_gamepad_bindings() -> void:
+	# Clean runtime joypad support (works alongside Keyboard & Touch without touching project.godot!)
+	_bind_joy_axis("accelerate", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_bind_joy_btn("accelerate", JOY_BUTTON_A)
+	_bind_joy_axis("brake", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_bind_joy_btn("brake", JOY_BUTTON_B)
+	_bind_joy_btn("brake", JOY_BUTTON_X)
+	_bind_joy_axis("steer_left", JOY_AXIS_LEFT_X, -1.0)
+	_bind_joy_btn("steer_left", JOY_BUTTON_DPAD_LEFT)
+	_bind_joy_axis("steer_right", JOY_AXIS_LEFT_X, 1.0)
+	_bind_joy_btn("steer_right", JOY_BUTTON_DPAD_RIGHT)
+	_bind_joy_btn("reset_car", JOY_BUTTON_Y)
+	_bind_joy_btn("reset_car", JOY_BUTTON_BACK)
+	_bind_joy_btn("pause_game", JOY_BUTTON_START)
+
+func _bind_joy_axis(action: String, axis: JoyAxis, axis_val: float) -> void:
+	if not InputMap.has_action(action):
+		return
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = axis_val
+	for existing in InputMap.action_get_events(action):
+		if existing is InputEventJoypadMotion:
+			var em := existing as InputEventJoypadMotion
+			if em.axis == axis and signf(em.axis_value) == signf(axis_val):
+				return
+	InputMap.action_add_event(action, ev)
+
+func _bind_joy_btn(action: String, btn: JoyButton) -> void:
+	if not InputMap.has_action(action):
+		return
+	var ev := InputEventJoypadButton.new()
+	ev.button_index = btn
+	for existing in InputMap.action_get_events(action):
+		if existing is InputEventJoypadButton and (existing as InputEventJoypadButton).button_index == btn:
+			return
+	InputMap.action_add_event(action, ev)
 
 func _load_rally_best() -> void:
 	if not FileAccess.file_exists(RALLY_SAVE_PATH):
@@ -402,12 +445,15 @@ func _begin_session() -> void:
 	countdown_duration = 1.95 + randf_range(0.40, 0.95)
 	countdown_timer = countdown_duration
 	countdown_step = -1
-	_held_gas_before_go = 0.0
-	_launch_window_timer = 0.0
+	_launch_rpm = 0.08
+	_launch_rpm_at_go = 0.08
+	_waiting_for_fresh_gas = false
+	_launch_timeout = 0.0
 	_launch_evaluated = false
 	state = GameState.COUNTDOWN
 	hud.show_hud(mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY)
 	hud.show_countdown_lights(0, false)
+	hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max)
 	if touch_controls:
 		touch_controls.set_active_allowed(true)
 	for c in cars:
@@ -465,15 +511,18 @@ func _process(delta: float) -> void:
 
 	if state == GameState.COUNTDOWN:
 		countdown_timer -= delta
-		# Live engine revving & subtle smoke while holding throttle during red lights!
+		# Start RPM mini-game: HOLD forward to rev up, TAP repeatedly to keep needle in Sweet Spot!
 		var thr_cd: float = Input.get_action_strength("accelerate")
-		if player_car != null:
-			player_car.set_revving_at_line(thr_cd, delta)
-			sound.update_car_audio(0.14 + thr_cd * 0.72, false, false, false, true)
-		if thr_cd > 0.45:
-			_held_gas_before_go += delta
+		if thr_cd > 0.25:
+			var push_rate: float = 0.62 if _launch_rpm > _launch_sweet_max else 1.24
+			_launch_rpm = minf(_launch_rpm + push_rate * thr_cd * delta, 1.0)
 		else:
-			_held_gas_before_go = maxf(_held_gas_before_go - delta * 1.6, 0.0)
+			_launch_rpm = maxf(_launch_rpm - 0.72 * delta, 0.08)
+
+		if player_car != null:
+			player_car.set_revving_at_line(_launch_rpm, delta)
+			sound.update_car_audio(0.10 + _launch_rpm * 0.85, false, false, false, true)
+		hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max)
 
 		var elapsed_cd: float = countdown_duration - countdown_timer
 		var lit: int = clampi(int(floorf(elapsed_cd / 0.65)) + 1, 1, 3)
@@ -485,35 +534,62 @@ func _process(delta: float) -> void:
 		else:
 			state = GameState.RACING
 			sound.play_go()
+			_launch_rpm_at_go = _launch_rpm
+			_launch_evaluated = false
+			_launch_timeout = 1.60
+			# Player MUST press forward FRESH on Green to launch!
+			_waiting_for_fresh_gas = (thr_cd > 0.30)
 			for c in cars:
-				c.controls_enabled = true
-			# Evaluate instant Perfect Launch if gas is timed cleanly at GREEN!
-			if player_car != null and thr_cd > 0.50 and _held_gas_before_go <= 1.05:
-				_launch_evaluated = true
-				player_car.trigger_boost(0.82, 1.28)
-				player_car.wheelspin = maxf(player_car.wheelspin, 1.22)
-				hud.show_countdown_lights(3, true, "PERFEKT!")
-				hud.show_banner("PERFEKT-START!", BauhausPalette.YELLOW, 1.2)
+				if c.is_ai:
+					c.controls_enabled = true
+				elif not _waiting_for_fresh_gas and thr_cd <= 0.30:
+					c.controls_enabled = false
+			if _waiting_for_fresh_gas:
+				hud.show_countdown_lights(3, true, "LOS!")
+				hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "LOSLASSEN & NEU GAS!", BauhausPalette.YELLOW)
 			else:
-				_launch_window_timer = 0.36
-				_launch_evaluated = false
-				hud.show_countdown_lights(3, true)
-			get_tree().create_timer(0.85).timeout.connect(func():
-				if state == GameState.RACING:
-					hud.fade_out_countdown()
-			)
+				hud.show_countdown_lights(3, true, "LOS!")
+				hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "JETZT GAS GEBEN!", Color("#27EE7A"))
 
 	elif state == GameState.RACING:
 		race_elapsed += delta
-		# Catch clean reaction-time Perfect Launch right after lights turn green!
-		if not _launch_evaluated and _launch_window_timer > 0.0:
-			_launch_window_timer -= delta
-			if player_car != null and Input.get_action_strength("accelerate") > 0.50:
+		# Await fresh forward press after GREEN to release player car & score the RPM launch!
+		if not _launch_evaluated and player_car != null:
+			_launch_timeout -= delta
+			var thr_go: float = Input.get_action_strength("accelerate")
+			if _waiting_for_fresh_gas:
+				# Hold line revving until they release & press forward anew!
+				_launch_rpm = maxf(_launch_rpm - 0.38 * delta, 0.08)
+				player_car.set_revving_at_line(_launch_rpm, delta)
+				hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "LOSLASSEN & NEU GAS!", BauhausPalette.YELLOW)
+				if thr_go < 0.18:
+					_waiting_for_fresh_gas = false
+					hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "JETZT GAS!", Color("#27EE7A"))
+			elif thr_go > 0.32 or _launch_timeout <= 0.0:
 				_launch_evaluated = true
-				player_car.trigger_boost(0.82, 1.28)
-				player_car.wheelspin = maxf(player_car.wheelspin, 1.22)
-				hud.show_countdown_lights(3, true, "PERFEKT!")
-				hud.show_banner("PERFEKT-START!", BauhausPalette.YELLOW, 1.2)
+				player_car.controls_enabled = true
+				var score_rpm: float = maxf(_launch_rpm_at_go, _launch_rpm)
+				if score_rpm >= _launch_sweet_min and score_rpm <= _launch_sweet_max:
+					player_car.trigger_boost(0.95, 1.34)
+					player_car.wheelspin = maxf(player_car.wheelspin, 1.28)
+					hud.show_countdown_lights(3, true, "PERFEKT!")
+					hud.update_launch_rpm(score_rpm, _launch_sweet_min, _launch_sweet_max, "OPTIMALER START!", Color("#27EE7A"))
+					hud.show_banner("PERFEKT-START!", BauhausPalette.YELLOW, 1.2)
+				elif score_rpm > _launch_sweet_max:
+					player_car.wheelspin = maxf(player_car.wheelspin, 1.48)
+					hud.show_countdown_lights(3, true, "ÜBERDREHT!")
+					hud.update_launch_rpm(score_rpm, _launch_sweet_min, _launch_sweet_max, "STARKER WHEELSPIN!", Color("#FF7566"))
+				elif score_rpm >= 0.48:
+					player_car.trigger_boost(0.55, 1.18)
+					player_car.wheelspin = maxf(player_car.wheelspin, 0.92)
+					hud.show_countdown_lights(3, true, "GUT!")
+					hud.update_launch_rpm(score_rpm, _launch_sweet_min, _launch_sweet_max, "GUTER START!", Color("#27EE7A"))
+				else:
+					hud.show_countdown_lights(3, true, "LOS!")
+				get_tree().create_timer(0.80).timeout.connect(func():
+					if state == GameState.RACING:
+						hud.fade_out_countdown()
+				)
 		if player_car != null and mode == GameMode.TIME_TRIAL:
 			ghost.record_sample(player_car.race_time, player_car.global_position, player_car.heading + player_car.visual_slip, player_car.body_pitch, player_car.body_roll, delta)
 			if ghost.has_ghost():
@@ -525,8 +601,11 @@ func _process(delta: float) -> void:
 					ghost_body_node.rotation.x = float(gs["pitch"])
 					ghost_body_node.rotation.z = float(gs["roll"])
 		if player_car != null:
-			var audio_spd: float = maxf(player_car.speed, player_car.wheelspin * 12.0) / maxf(player_car.car_max_speed, 1.0)
-			sound.update_car_audio(audio_spd, player_car.drifting or player_car.wheelspin > 0.22, player_car.boost_timer > 0.0, player_car.airborne, true)
+			if not _launch_evaluated:
+				sound.update_car_audio(0.10 + _launch_rpm * 0.85, false, false, false, true)
+			else:
+				var audio_spd: float = maxf(player_car.speed, player_car.wheelspin * 12.0) / maxf(player_car.car_max_speed, 1.0)
+				sound.update_car_audio(audio_spd, player_car.drifting or player_car.wheelspin > 0.22, player_car.boost_timer > 0.0, player_car.airborne, true)
 			hud.update_hud(
 				_get_player_rank(),
 				cars.size(),

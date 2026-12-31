@@ -199,9 +199,55 @@ class RallyStartLights extends Control:
 				draw_circle(Vector2(cx, bot_y), r, Color("#11261B"))
 				draw_circle(Vector2(cx - r * 0.22, bot_y - r * 0.22), r * 0.18, Color(1.0, 1.0, 1.0, 0.06))
 
+class LaunchRpmGauge extends Control:
+	var rpm: float = 0.08 # 0.0 .. 1.0
+	var sweet_min: float = 0.68
+	var sweet_max: float = 0.86
+
+	func set_rpm(p_rpm: float, p_smin: float = 0.68, p_smax: float = 0.86) -> void:
+		rpm = clampf(p_rpm, 0.0, 1.0)
+		sweet_min = p_smin
+		sweet_max = p_smax
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		var bar_y: float = h * 0.24
+		var bar_h: float = h * 0.54
+		# Dark recessed track
+		draw_rect(Rect2(0.0, bar_y, w, bar_h), Color(0.04, 0.048, 0.06, 0.96), true)
+		# Highlighted golden-green Sweet Spot launch zone!
+		var sx: float = w * sweet_min
+		var sw: float = w * (sweet_max - sweet_min)
+		draw_rect(Rect2(sx, bar_y, sw, bar_h), Color(0.18, 0.88, 0.46, 0.30), true)
+		draw_rect(Rect2(sx, bar_y, sw, bar_h), Color("#27EE7A"), false, maxf(1.5, h * 0.06))
+		# Redline danger zone
+		var rx: float = w * sweet_max
+		draw_rect(Rect2(rx, bar_y, w - rx, bar_h), Color(0.95, 0.20, 0.14, 0.28), true)
+
+		# Live filled RPM bar
+		var fill_col := Color("#27EE7A") if (rpm >= sweet_min and rpm <= sweet_max) else (Color("#FF3322") if rpm > sweet_max else Color("#E09F26"))
+		draw_rect(Rect2(0.0, bar_y + 2.0, w * rpm, maxf(2.0, bar_h - 4.0)), fill_col, true)
+
+		# Subtle scale ticks (0..8)
+		for k in range(1, 8):
+			var tx: float = w * (float(k) / 8.0)
+			draw_line(Vector2(tx, bar_y), Vector2(tx, bar_y + bar_h * 0.38), Color(1.0, 1.0, 1.0, 0.28), maxf(1.0, w * 0.004))
+
+		# Outer hairline border
+		draw_rect(Rect2(0.0, bar_y, w, bar_h), Color(1.0, 1.0, 1.0, 0.22), false, maxf(1.0, h * 0.05))
+
+		# Crisp moving bright cream needle marker
+		var nx: float = clampf(w * rpm, 2.0, w - 2.0)
+		var nw: float = maxf(3.0, w * 0.014)
+		draw_rect(Rect2(nx - nw * 0.5, h * 0.08, nw, h * 0.84), Color("#FAF4E8"), true)
+
 var _countdown_center: CenterContainer
 var _countdown_lights: RallyStartLights
+var _countdown_rpm: LaunchRpmGauge
 var _countdown_lbl: Label
+var _countdown_sub_lbl: Label
 var _countdown_anim: float = 0.0
 var _countdown_fading: bool = false
 var _countdown_alpha: float = 1.0
@@ -703,11 +749,18 @@ func _build_countdown() -> void:
 	_countdown_panel.add_child(gvb)
 
 	_countdown_lights = RallyStartLights.new()
-	_countdown_lights.custom_minimum_size = Vector2(440, 102)
+	_countdown_lights.custom_minimum_size = Vector2(288, 128)
 	gvb.add_child(_countdown_lights)
+
+	_countdown_rpm = LaunchRpmGauge.new()
+	_countdown_rpm.custom_minimum_size = Vector2(288, 30)
+	gvb.add_child(_countdown_rpm)
 
 	_countdown_lbl = _make_label("BEREIT", 20, Color(0.95, 0.90, 0.80, 0.85), HORIZONTAL_ALIGNMENT_CENTER)
 	gvb.add_child(_countdown_lbl)
+
+	_countdown_sub_lbl = _make_label("GAS HALTEN & TIPPEN", 12, Color(0.92, 0.88, 0.80, 0.72), HORIZONTAL_ALIGNMENT_CENTER)
+	gvb.add_child(_countdown_sub_lbl)
 
 	_countdown_panel.visible = false
 	cc.add_child(_countdown_panel)
@@ -1083,6 +1136,23 @@ func show_countdown_lights(lit_count: int, is_go: bool, status_override: String 
 	_countdown_panel.pivot_offset = _countdown_panel.size * 0.5
 	_countdown_anim = 1.0 if is_go else 0.30
 
+func update_launch_rpm(rpm: float, smin: float, smax: float, hint_txt: String = "", hint_col: Color = Color(0.92, 0.88, 0.80, 0.76)) -> void:
+	if _countdown_rpm:
+		_countdown_rpm.set_rpm(rpm, smin, smax)
+	if _countdown_sub_lbl:
+		if hint_txt != "":
+			_countdown_sub_lbl.text = hint_txt
+			_countdown_sub_lbl.add_theme_color_override("font_color", hint_col)
+		elif rpm > smax:
+			_countdown_sub_lbl.text = "ÜBERDREHT · KURZ LOSLASSEN!"
+			_countdown_sub_lbl.add_theme_color_override("font_color", Color("#FF6655"))
+		elif rpm >= smin:
+			_countdown_sub_lbl.text = "OPTIMAL · TIPPEN ZUM HALTEN"
+			_countdown_sub_lbl.add_theme_color_override("font_color", Color("#27EE7A"))
+		else:
+			_countdown_sub_lbl.text = "GAS HALTEN & TIPPEN"
+			_countdown_sub_lbl.add_theme_color_override("font_color", Color(0.92, 0.88, 0.80, 0.78))
+
 func fade_out_countdown() -> void:
 	if _countdown_panel and _countdown_panel.visible:
 		_countdown_fading = true
@@ -1405,6 +1475,9 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_countdown_lbl, 40 if is_port else (30 if is_mob else 20))
 	if _countdown_lights:
 		_countdown_lights.custom_minimum_size = Vector2(600.0, 248.0) if is_port else (Vector2(380.0, 158.0) if is_mob else Vector2(288.0, 128.0))
+	if _countdown_rpm:
+		_countdown_rpm.custom_minimum_size = Vector2(600.0, 56.0) if is_port else (Vector2(380.0, 38.0) if is_mob else Vector2(288.0, 30.0))
+	_set_fs(_countdown_sub_lbl, 24 if is_port else (18 if is_mob else 12))
 	if _countdown_panel:
 		_countdown_panel.pivot_offset = _countdown_panel.size * 0.5
 
