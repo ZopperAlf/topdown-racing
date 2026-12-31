@@ -12,6 +12,7 @@ signal start_endurance_pressed
 signal endurance_diff_selected(diff_idx: int)
 signal scenario_cycle_requested
 signal weather_cycle_requested
+signal night_toggled
 signal stage_selected(index: int)
 signal car_selected(index: int)
 signal ai_car_cycle_requested(slot: int)
@@ -79,6 +80,7 @@ var _endurance_diff_btns: Array[Button] = []
 var _endurance_diff_idx: int = 1
 var _scenario_btn: Button
 var _weather_btn: Button
+var _night_btn: Button
 var _endurance_row: HBoxContainer
 var _env_row: HBoxContainer
 var _menu_cols: BoxContainer
@@ -648,22 +650,31 @@ func _build_menu() -> void:
 	_stage_next_btn.pressed.connect(func(): stage_selected.emit(_sel_stage_idx + 1))
 	st_row.add_child(_stage_next_btn)
 
-	# Compact Biome/Scenario & Allowed-Weather selector pills right inside the Rallye hero card
+	# Compact Biome/Scenario, Allowed-Weather & Night toggle pills right inside the Rallye hero card
 	_env_row = HBoxContainer.new()
-	_env_row.add_theme_constant_override("separation", 8)
+	_env_row.add_theme_constant_override("separation", 6)
 	st_card_vb.add_child(_env_row)
 
 	_scenario_btn = _make_button("BIOM: SONNENWALD", Color(0.18, 0.24, 0.30, 0.92), BauhausPalette.CREAM, 12)
 	_scenario_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scenario_btn.size_flags_stretch_ratio = 1.18
 	_scenario_btn.custom_minimum_size = Vector2(0, 38)
 	_scenario_btn.pressed.connect(func(): scenario_cycle_requested.emit())
 	_env_row.add_child(_scenario_btn)
 
 	_weather_btn = _make_button("WETTER: KLAR", Color(0.16, 0.26, 0.30, 0.92), BauhausPalette.YELLOW, 12)
 	_weather_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_weather_btn.size_flags_stretch_ratio = 0.95
 	_weather_btn.custom_minimum_size = Vector2(0, 38)
 	_weather_btn.pressed.connect(func(): weather_cycle_requested.emit())
 	_env_row.add_child(_weather_btn)
+
+	_night_btn = _make_button("TAG", Color(0.24, 0.28, 0.34, 0.92), BauhausPalette.CREAM, 12)
+	_night_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_night_btn.size_flags_stretch_ratio = 0.62
+	_night_btn.custom_minimum_size = Vector2(0, 38)
+	_night_btn.pressed.connect(func(): night_toggled.emit())
+	_env_row.add_child(_night_btn)
 
 	# Bold primary hero CTA!
 	var b_rally := _make_button("RALLYE STARTEN", BauhausPalette.YELLOW, BauhausPalette.INK, 22)
@@ -1346,7 +1357,7 @@ func _get_active_nav_buttons() -> Array[Button]:
 			if fb != null and fb.is_visible_in_tree():
 				out.append(fb)
 	elif _menu_root and _menu_root.visible:
-		for b: Button in [_stage_prev_btn, _stage_next_btn, _scenario_btn, _weather_btn, _rally_cta_btn, _race_btn, _ai_toggle_btn, _tt_btn, _endurance_btn, _car_prev_btn, _car_next_btn]:
+		for b: Button in [_stage_prev_btn, _stage_next_btn, _scenario_btn, _weather_btn, _night_btn, _rally_cta_btn, _race_btn, _ai_toggle_btn, _tt_btn, _endurance_btn, _car_prev_btn, _car_next_btn]:
 			if b != null and b.is_visible_in_tree():
 				out.append(b)
 		for db: Button in _endurance_diff_btns:
@@ -1788,9 +1799,9 @@ func fade_out_countdown() -> void:
 	if _countdown_panel and _countdown_panel.visible:
 		_countdown_fading = true
 
-func set_scenario_weather_ui(scn_name: String, wx_key: String, scn_id: String = "") -> void:
+func set_scenario_weather_ui(scn_name: String, wx_key: String, scn_id: String = "", is_night: bool = false) -> void:
 	if _scenario_btn:
-		_scenario_btn.text = "BIOM: " + scn_name.to_upper()
+		_scenario_btn.text = scn_name.to_upper()
 		var bg := Color("#3D5836")
 		match scn_id:
 			"regenwald": bg = Color("#1F4F48")
@@ -1804,7 +1815,13 @@ func set_scenario_weather_ui(scn_name: String, wx_key: String, scn_id: String = 
 			"rain": wx_label = "REGEN"
 			"storm": wx_label = "UNWETTER"
 			"snow": wx_label = "SCHNEE"
-		_weather_btn.text = "WETTER: " + wx_label
+		_weather_btn.text = wx_label
+	if _night_btn:
+		_night_btn.text = "NACHT" if is_night else "TAG"
+		var nbg: Color = Color("#1A2A4F") if is_night else Color("#5A4A28")
+		var nfg: Color = Color("#9EC5FF") if is_night else BauhausPalette.YELLOW
+		_night_btn.add_theme_color_override("font_color", nfg)
+		_night_btn.add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(nbg, nfg, 2 if is_night else 1, Vector2(0, 3), 6))
 
 func set_endurance_difficulty(diff_idx: int) -> void:
 	_endurance_diff_idx = clampi(diff_idx, 0, TrackBuilder.ENDURANCE_DIFFICULTIES.size() - 1)
@@ -2192,11 +2209,14 @@ func _apply_responsive_layout() -> void:
 		_set_fs(_tt_btn, 36 if is_port else (22 if is_mob else 15))
 		_tt_btn.custom_minimum_size = Vector2(0.0, 104.0 if is_port else (66.0 if is_mob else 46.0))
 	if _scenario_btn:
-		_set_fs(_scenario_btn, 25 if is_port else (17 if is_mob else 12))
+		_set_fs(_scenario_btn, 24 if is_port else (16 if is_mob else 12))
 		_scenario_btn.custom_minimum_size = Vector2(0.0, 82.0 if is_port else (54.0 if is_mob else 38.0))
 	if _weather_btn:
-		_set_fs(_weather_btn, 25 if is_port else (17 if is_mob else 12))
+		_set_fs(_weather_btn, 24 if is_port else (16 if is_mob else 12))
 		_weather_btn.custom_minimum_size = Vector2(0.0, 82.0 if is_port else (54.0 if is_mob else 38.0))
+	if _night_btn:
+		_set_fs(_night_btn, 24 if is_port else (16 if is_mob else 12))
+		_night_btn.custom_minimum_size = Vector2(0.0, 82.0 if is_port else (54.0 if is_mob else 38.0))
 	if _endurance_btn:
 		_set_fs(_endurance_btn, 28 if is_port else (19 if is_mob else 14))
 		_endurance_btn.custom_minimum_size = Vector2(0.0, 96.0 if is_port else (62.0 if is_mob else 44.0))
@@ -2240,12 +2260,11 @@ func _apply_responsive_layout() -> void:
 		sbar.custom_minimum_size = Vector2(0.0, 18.0 if is_port else (11.0 if is_mob else 8.0))
 
 	if _menu_ctrl_lbl:
-		if profile == "mobile_portrait":
-			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Bremse = Drift"
-		elif profile == "mobile_landscape":
-			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Anbremsen = Drift  ·  Drehen wechselt live"
+		_menu_ctrl_lbl.visible = not is_port
+		if profile == "mobile_landscape":
+			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Anbremsen = Drift"
 		else:
-			_menu_ctrl_lbl.text = "WASD / Pfeile / Stick / D-Pad  ·  Enter / A / R2  OK  ·  Q/E / L1/R1  Auto  ·  R  Reset"
+			_menu_ctrl_lbl.text = "WASD / Pfeile / Controller  ·  Enter / A / R2  OK  ·  Q/E  Auto  ·  R  Reset"
 		_menu_ctrl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	# 2. Active HUD typography

@@ -312,21 +312,24 @@ func _build_visuals() -> void:
 		_gpu_smoke_l = _make_gpu_dust_emitter(Vector3(-0.92, 0.25, 1.35))
 		_gpu_smoke_r = _make_gpu_dust_emitter(Vector3( 0.92, 0.25, 1.35))
 
-	# Night headlights: twin shadowless SpotLight3D + glowing lenses & soft volumetric cones
+	# Night headlights: twin bright SpotLight3D + forward-oriented volumetric cones + taillights!
 	_headlights_root = Node3D.new()
 	_headlights_root.visible = false
 	_visual_root.add_child(_headlights_root)
 	var lens_m := SphereMesh.new()
-	lens_m.radius = 0.16
-	lens_m.height = 0.20
-	var lens_mat := BauhausPalette.make_emissive(Color("#FFF2CC"), 4.2, 0.1)
+	lens_m.radius = 0.17
+	lens_m.height = 0.22
+	var lens_mat := BauhausPalette.make_emissive(Color("#FFF4D4"), 5.0, 0.08)
+	var tail_m := BoxMesh.new()
+	tail_m.size = Vector3(0.42, 0.14, 0.10)
+	var tail_mat := BauhausPalette.make_emissive(Color("#FF3024"), 4.0, 0.12)
 	var cone_m := CylinderMesh.new()
-	cone_m.top_radius = 0.18
-	cone_m.bottom_radius = 2.65
-	cone_m.height = 11.5
+	cone_m.top_radius = 0.18    # +Y tip -> rotated +90 deg X sits at bumper (z = -2.05)!
+	cone_m.bottom_radius = 3.25 # -Y base -> rotated +90 deg X fans wide forward (z = -15.55)!
+	cone_m.height = 13.5
 	cone_m.radial_segments = 16
 	var cone_mat := StandardMaterial3D.new()
-	cone_mat.albedo_color = Color(1.0, 0.93, 0.74, 0.13)
+	cone_mat.albedo_color = Color(1.0, 0.94, 0.72, 0.22)
 	cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	cone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -336,24 +339,32 @@ func _build_visuals() -> void:
 		var lens := MeshInstance3D.new()
 		lens.mesh = lens_m
 		lens.material_override = lens_mat
-		lens.position = Vector3(sx_hl, 0.56, -2.02)
+		lens.position = Vector3(sx_hl, 0.58, -2.04)
 		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_headlights_root.add_child(lens)
 
+		var tail := MeshInstance3D.new()
+		tail.mesh = tail_m
+		tail.material_override = tail_mat
+		tail.position = Vector3(sx_hl * 1.05, 0.58, 2.02)
+		tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_headlights_root.add_child(tail)
+
 		var cone := MeshInstance3D.new()
 		cone.mesh = cone_m
-		cone.position = Vector3(sx_hl, 0.42, -7.75)
-		cone.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		cone.position = Vector3(sx_hl, 0.44, -8.80)
+		cone.rotation_degrees = Vector3(90.0, 0.0, 0.0) # +90° puts narrow tip at bumper & fans forward!
 		cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_headlights_root.add_child(cone)
 
 		var spot := SpotLight3D.new()
-		spot.position = Vector3(sx_hl, 0.68, -2.08)
-		spot.rotation_degrees = Vector3(-11.0, 0.0, 0.0)
-		spot.light_color = Color("#FFECC0")
-		spot.light_energy = 4.2
-		spot.spot_range = 34.0
-		spot.spot_angle = 30.0
+		spot.position = Vector3(sx_hl, 0.92, -2.12)
+		spot.rotation_degrees = Vector3(-16.0, 0.0, 0.0)
+		spot.light_color = Color("#FFF0C4")
+		spot.light_energy = 14.0
+		spot.spot_range = 44.0
+		spot.spot_angle = 36.0
+		spot.spot_attenuation = 0.85
 		spot.shadow_enabled = false
 		_headlights_root.add_child(spot)
 

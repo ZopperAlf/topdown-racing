@@ -141,6 +141,7 @@ func _ready() -> void:
 	hud.endurance_diff_selected.connect(_on_endurance_diff_selected)
 	hud.scenario_cycle_requested.connect(_on_scenario_cycle)
 	hud.weather_cycle_requested.connect(_on_weather_cycle)
+	hud.night_toggled.connect(_on_night_toggled)
 	hud.stage_selected.connect(_on_stage_selected)
 	hud.car_selected.connect(_on_car_selected)
 	hud.ai_car_cycle_requested.connect(_on_ai_car_cycle)
@@ -330,9 +331,18 @@ func _on_weather_cycle() -> void:
 	_sync_menu_scenario_ui()
 	sound.play_click()
 
+func _on_night_toggled() -> void:
+	if time_of_day == "night":
+		time_of_day = active_scenario.time_of_day if active_scenario != null and active_scenario.time_of_day != "night" else "sunset"
+	else:
+		time_of_day = "night"
+	_apply_atmosphere()
+	_sync_menu_scenario_ui()
+	sound.play_click()
+
 func _sync_menu_scenario_ui() -> void:
 	if hud != null and active_scenario != null:
-		hud.set_scenario_weather_ui(active_scenario.display_name, weather, active_scenario.id)
+		hud.set_scenario_weather_ui(active_scenario.display_name, weather, active_scenario.id, time_of_day == "night")
 
 func _on_graphics_quality_selected(q: int) -> void:
 	sound.play_click()
@@ -596,7 +606,7 @@ func apply_scenario(scn: ScenarioTuning, rebuild_track_now: bool = false) -> voi
 		_rebuild_track(want_r)
 
 func _sync_headlights() -> void:
-	var hl_on: bool = (time_of_day == "night") or (active_scenario != null and active_scenario.use_headlights)
+	var hl_on: bool = (time_of_day == "night")
 	for c in cars:
 		if c != null and is_instance_valid(c):
 			c.set_headlights_enabled(hl_on)
@@ -649,18 +659,18 @@ func _apply_atmosphere() -> void:
 				world_env.fog_light_color = Color("#CFE0EC")
 				world_env.tonemap_exposure = 0.94 if is_lite_platform else 0.88
 			"night":
-				sky_mat.sky_top_color = Color("#131C30")
-				sky_mat.sky_horizon_color = Color("#2C3B58")
-				sky_mat.ground_horizon_color = Color("#1E2838")
-				key_sun.light_color = Color("#95B6F2")
-				key_sun.light_energy = 0.85 if is_lite_platform else 0.78
+				sky_mat.sky_top_color = Color("#090F1D")
+				sky_mat.sky_horizon_color = Color("#1B2740")
+				sky_mat.ground_horizon_color = Color("#131B29")
+				key_sun.light_color = Color("#7A9EDB")
+				key_sun.light_energy = 0.48 if is_lite_platform else 0.42
 				key_sun.rotation_degrees = Vector3(-34.0, 42.0, 0.0)
-				bounce_light.light_color = Color("#465D88")
-				bounce_light.light_energy = 0.38
-				world_env.ambient_light_color = Color("#4B648E")
-				world_env.ambient_light_energy = 0.56 if is_lite_platform else 0.46
-				world_env.fog_light_color = Color("#24314A")
-				world_env.tonemap_exposure = 1.15 if is_lite_platform else 1.08
+				bounce_light.light_color = Color("#344970")
+				bounce_light.light_energy = 0.24
+				world_env.ambient_light_color = Color("#2C3F62")
+				world_env.ambient_light_energy = 0.34 if is_lite_platform else 0.24
+				world_env.fog_light_color = Color("#172236")
+				world_env.tonemap_exposure = 1.12 if is_lite_platform else 1.06
 			_: # "sunset" (Art of Rally Golden Hour default)
 				sky_mat.sky_top_color = Color("#5A7FA6")
 				sky_mat.sky_horizon_color = Color("#E8C49E")

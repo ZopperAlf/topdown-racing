@@ -111,3 +111,7 @@
 - **Startmenü angepasst (`hud_manager.gd`, `main.gd`):**
   - Neue **`BIOM`**- und **`WETTER`**-Buttons direkt in der Rallye-Karte (schaltet Live im Hintergrund um; Wetter zeigt nur die für das gewählte Biom erlaubten Arten).
   - Eigene **`AUSDAUER · ZUFALL`**-Reihe mit 3 direkten Schwierigkeits-Buttons (**`LEICHT`**, **`MITTEL`**, **`SCHWER`**) – touch-groß auf Mobile quer & hochkant und voll per Controller navigierbar.
+- **Nacht-Scheinwerfer gefixt & `TAG`/`NACHT`-Schalter ergänzt (`car_controller.gd`, `main.gd`, `hud_manager.gd`):**
+  - **Fix:** Die Lichtkegel-`CylinderMesh` standen vorher um `180°` verkehrt herum (`-90°` statt `+90°` X-Rotation); jetzt sitzt die schmale Spitze direkt am Scheinwerfer und der Kegel fächert `13,5 m` nach vorn auf.
+  - Deutlich kräftigere `SpotLight3D` (`light_energy=14.0`, `spot_range=44.0`, `spot_angle=36.0`), dunklerer echter Nachthimmel für starken Kontrast und rote **Rücklichter**.
+  - Neuer **`TAG`/`NACHT`**-Toggle direkt im Startmenü (kombinierbar mit jedem Biom), Beschriftungen gekürzt (`SONNENWALD`, `KLAR`, `TAG`/`NACHT`) und überflüssige Hinweiszeile im Hochformat ausgeblendet.
