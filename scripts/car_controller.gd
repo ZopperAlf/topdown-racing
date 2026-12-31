@@ -1138,13 +1138,14 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 			target_pitch = clampf(asin(clampf(slope_fwd_proj, -0.7, 0.7)), -0.35, 0.35)
 		else:
 			if throttle > 0.1 and not want_brake:
-				target_pitch = 0.068 if boost_timer > 0.0 else (0.042 + wheelspin * 0.045)
+				target_pitch = 0.055 if boost_timer > 0.0 else (0.032 + wheelspin * 0.035)
 			elif want_brake:
-				target_pitch = -0.072
-			# Match true 3D road climb/descent pitch naturally!
-			var road_pitch: float = atan(clampf(q_slope * get_forward_vec().dot(q["tan"] as Vector3), -0.35, 0.35))
-			target_pitch = clampf(target_pitch + road_pitch, -0.38, 0.38)
-		body_pitch = lerpf(body_pitch, target_pitch, clampf(delta * 7.8, 0.0, 1.0))
+				target_pitch = -0.058
+			# Subtle, realistic slope pitch (zero exaggerated tilt when parked or on mild bends!)
+			if absf(q_slope) > 0.035:
+				var road_pitch: float = clampf(atan(q_slope * get_forward_vec().dot(q["tan"] as Vector3)) * 0.45, -0.11, 0.11)
+				target_pitch = clampf(target_pitch + road_pitch, -0.15, 0.15)
+		body_pitch = lerpf(body_pitch, target_pitch, 1.0 - exp(-6.0 * delta))
 
 		var target_roll := clampf(-turn_input * (speed / MAX_SPEED) * 0.165, -0.18, 0.18)
 		if airborne:

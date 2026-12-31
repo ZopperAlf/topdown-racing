@@ -87,6 +87,7 @@ var knockables: Array[Dictionary] = []
 var pacenotes: Array[Dictionary] = []
 var puddles: Array[Dictionary] = []
 var streams: Array[Dictionary] = []
+var _river_defs: Array[Dictionary] = [] # world-spanning meandering rivers per stage
 
 var _arch_scene: PackedScene
 var _ramp_scene: PackedScene
@@ -113,6 +114,7 @@ func build(p_rally_stage: bool = false, p_stage_index: int = 0) -> void:
 	_create_boost_shader()
 	_create_water_shader()
 	_sample_spline()
+	_prepare_stage_rivers()
 	_build_rolling_terrain()
 	_build_gravel_shoulder()
 	_build_road_mesh()
@@ -494,6 +496,30 @@ func query_boost_pad(world_pos: Vector3) -> Dictionary:
 			return { "hit": true, "dir": ptan, "pad": pad }
 	return { "hit": false }
 
+func _prepare_stage_rivers() -> void:
+	_river_defs.clear()
+	if not is_rally_stage:
+		return
+	var stage_cfg: Dictionary = STAGES[stage_index]
+	var raw_fracs: Array = stage_cfg.get("stream_fracs", [0.47, 0.74])
+	for sf in raw_fracs:
+		var s: float = float(sf) * total_length
+		var sp := sample_at_s(s)
+		var pos: Vector3 = sp["pos"]
+		_river_defs.append({
+			"s": s,
+			"pos": pos,
+			"tan": sp["tan"],
+			"normal": sp["normal"],
+			"river_z": pos.z,
+			"phase_x": pos.x,
+			"river_y": pos.y + ROAD_Y + 0.046,
+			"half_w": 4.4,
+		})
+
+func _river_center_z(rd: Dictionary, x: float) -> float:
+	return float(rd["river_z"]) + sin((x - float(rd["phase_x"])) * 0.022) * 5.5
+
 # Deterministic rolling Nordic hillside height function (continuous segment projection!)
 func _closest_track_dist_y(x: float, z: float) -> Dictionary:
 	var best_d2 := INF
@@ -538,7 +564,16 @@ func terrain_height(x: float, z: float) -> float:
 		var valley_wall: float = smoothstep(52.0, 118.0, absf(x)) * (18.0 + 7.0 * sin(z * 0.035))
 		var end_z: float = points[SAMPLE_COUNT - 1].z
 		var north_peak: float = (1.0 - smoothstep(end_z - 72.0, end_z - 8.0, z)) * (22.0 + 8.0 * cos(x * 0.045))
-		return base_y - 2.2 + (maxf(hills, 0.0) + valley_wall + north_peak + 2.0) * blend
+		var h_out: float = base_y - 2.2 + (maxf(hills, 0.0) + valley_wall + north_peak + 2.0) * blend
+		# Carve continuous river valley channels cleanly all the way across the map!
+		for rd: Dictionary in _river_defs:
+			var rcz: float = _river_center_z(rd, x)
+			var dz_r: float = absf(z - rcz)
+			if dz_r < 22.0:
+				var carve_t: float = 1.0 - smoothstep(3.8, 22.0, dz_r)
+				var bed_y: float = float(rd["river_y"]) - 1.35
+				h_out = lerpf(h_out, bed_y, carve_t * blend)
+		return h_out
 	# Dramatic scenic alpine ridge rising behind the north side of the GP track
 	var back_ridge: float = (1.0 - smoothstep(-108.0, -34.0, z)) * (16.5 + 7.5 * sin(x * 0.048 + 0.5))
 	var side_ridge: float = smoothstep(64.0, 128.0, absf(x)) * (9.5 + 4.0 * cos(z * 0.055))
@@ -671,20 +706,26 @@ func _build_gravel_shoulder() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var seg_n: int = (SAMPLE_COUNT - 1) if is_rally_stage else SAMPLE_COUNT
 
-	# Build each half independently so a tight inner pinch NEVER cuts away the outer side!
+	# Build each half independently & clamp inner offset to true corner radius (ZERO starburst fold!)
 	for side: float in [-1.0, 1.0]:
-		var last_out: Vector3 = points[0] + normals[0] * (side * outer_w) + Vector3(0, 0.032, 0)
+		var init_c: float = curvatures[0]
+		var init_w: float = minf(outer_w, 0.88 / maxf(absf(init_c), 0.001)) if (side * init_c > 0.005) else outer_w
+		var last_out: Vector3 = points[0] + normals[0] * (side * init_w) + Vector3(0, 0.032, 0)
 		for i in range(seg_n):
 			var j: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
 			var c0: Vector3 = points[i] + Vector3(0, 0.032, 0)
 			var c1: Vector3 = points[j] + Vector3(0, 0.032, 0)
-			var raw_o0: Vector3 = points[i] + normals[i] * (side * outer_w) + Vector3(0, 0.032, 0)
-			var raw_o1: Vector3 = points[j] + normals[j] * (side * outer_w) + Vector3(0, 0.032, 0)
+			var ci: float = curvatures[i]
+			var cj: float = curvatures[j]
+			var wi: float = minf(outer_w, 0.88 / maxf(absf(ci), 0.001)) if (side * ci > 0.005) else outer_w
+			var wj: float = minf(outer_w, 0.88 / maxf(absf(cj), 0.001)) if (side * cj > 0.005) else outer_w
+			var raw_o0: Vector3 = points[i] + normals[i] * (side * wi) + Vector3(0, 0.032, 0)
+			var raw_o1: Vector3 = points[j] + normals[j] * (side * wj) + Vector3(0, 0.032, 0)
 			var o0: Vector3 = last_out if i > 0 else raw_o0
 			var o1: Vector3 = raw_o1
 			# On tight inner apexes, clamp forward XZ cleanly while preserving true 3D elevation!
 			if (o1 - o0).dot(tangents[i]) < 0.02:
-				o1 = Vector3(o0.x, p1.y + 0.032, o0.z)
+				o1 = Vector3(o0.x, c1.y, o0.z)
 			last_out = o1
 
 			var v0: float = float(i) / float(SAMPLE_COUNT) * 36.0
@@ -913,10 +954,10 @@ func _build_smooth_curbs() -> void:
 			var n1: Vector3 = normals[j]
 			var stripe_col: Color = Color("#D93D26") if (i % 2 == 0) else Color("#F5EFE0")
 
-			var a: Vector3 = p0 + n0 * inner_off + Vector3(0, ROAD_Y + 0.025, 0)
-			var b: Vector3 = p0 + n0 * outer_off + Vector3(0, ROAD_Y + 0.16, 0)
-			var c: Vector3 = p1 + n1 * outer_off + Vector3(0, ROAD_Y + 0.16, 0)
-			var d: Vector3 = p1 + n1 * inner_off + Vector3(0, ROAD_Y + 0.025, 0)
+			var a: Vector3 = p0 + n0 * inner_off + Vector3(0, ROAD_Y + 0.045, 0)
+			var b: Vector3 = p0 + n0 * outer_off + Vector3(0, ROAD_Y + 0.19, 0)
+			var c: Vector3 = p1 + n1 * outer_off + Vector3(0, ROAD_Y + 0.19, 0)
+			var d: Vector3 = p1 + n1 * inner_off + Vector3(0, ROAD_Y + 0.045, 0)
 			# Skip cramped folded inner-apex curb segments
 			if (d - a).dot(tangents[i]) <= 0.08 or (c - b).dot(tangents[i]) <= 0.08:
 				continue
@@ -1424,28 +1465,42 @@ func _build_rally_water_features() -> void:
 	post_m.bottom_radius = 0.18
 	post_m.height = 1.65
 
-	for f: float in stream_fracs:
-		var s: float = f * total_length
-		var sp := sample_at_s(s)
-		var pos: Vector3 = sp["pos"]
-		var tang: Vector3 = sp["tan"]
-		var nor: Vector3 = sp["normal"]
-		var yaw: float = atan2(nor.x, nor.z)
+	for rd: Dictionary in _river_defs:
+		var s: float = float(rd["s"])
+		var pos: Vector3 = rd["pos"]
+		var tang: Vector3 = rd["tan"]
+		var nor: Vector3 = rd["normal"]
+		var r_y: float = float(rd["river_y"])
+		var r_hw: float = float(rd["half_w"])
 
-		var st_mesh := PlaneMesh.new()
-		st_mesh.size = Vector2(9.2, 86.0) # spans generously across road & into flanking hills!
-		var smi := MeshInstance3D.new()
-		smi.mesh = st_mesh
-		smi.material_override = stream_mat
-		smi.position = pos + Vector3(0, ROAD_Y + 0.052, 0)
-		var st_slp: float = float(sp.get("slope", 0.0))
-		var st_t3 := Vector3(tang.x, st_slp, tang.z).normalized()
-		var st_up := nor.cross(st_t3).normalized()
-		if st_up.y < 0.0:
-			st_up = -st_up
-		smi.basis = Basis(st_t3, st_up, nor)
-		smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(smi)
+		# Build continuous 560m-wide horizontal river sheet spanning horizon to horizon!
+		var rst := SurfaceTool.new()
+		rst.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var segs := 88
+		var x_start := -280.0
+		var x_end := 280.0
+		for si in range(segs):
+			var u0: float = float(si) / float(segs)
+			var u1: float = float(si + 1) / float(segs)
+			var x0: float = lerpf(x_start, x_end, u0)
+			var x1: float = lerpf(x_start, x_end, u1)
+			var z0: float = _river_center_z(rd, x0)
+			var z1: float = _river_center_z(rd, x1)
+			var p00 := Vector3(x0, r_y, z0 - r_hw)
+			var p01 := Vector3(x0, r_y, z0 + r_hw)
+			var p10 := Vector3(x1, r_y, z1 - r_hw)
+			var p11 := Vector3(x1, r_y, z1 + r_hw)
+			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(0.0, u0 * 24.0)); rst.add_vertex(p00)
+			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(1.0, u0 * 24.0)); rst.add_vertex(p01)
+			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(1.0, u1 * 24.0)); rst.add_vertex(p11)
+			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(0.0, u0 * 24.0)); rst.add_vertex(p00)
+			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(1.0, u1 * 24.0)); rst.add_vertex(p11)
+			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(0.0, u1 * 24.0)); rst.add_vertex(p10)
+		var rmi := MeshInstance3D.new()
+		rmi.mesh = rst.commit()
+		rmi.material_override = stream_mat
+		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(rmi)
 
 		# Scenic wooden ford depth marker posts & river bank stones
 		for side: float in [-1.0, 1.0]:
@@ -1456,7 +1511,7 @@ func _build_rally_water_features() -> void:
 				pm.position = pos + tang * bank_s + nor * (side * (ROAD_HALF_WIDTH + 1.2)) + Vector3(0, 0.82, 0)
 				add_child(pm)
 			if _rock_scene:
-				for rk_off: float in [14.0, 21.0, 29.0]:
+				for rk_off: float in [15.0, 22.0, 30.0]:
 					var rkp: Vector3 = pos + nor * (side * rk_off) + tang * randf_range(-4.0, 4.0)
 					var rk := _rock_scene.instantiate() as Node3D
 					rk.position = Vector3(rkp.x, terrain_height(rkp.x, rkp.z) - 0.35, rkp.z)
