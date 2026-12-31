@@ -9,6 +9,8 @@ signal start_race_pressed
 signal start_time_trial_pressed
 signal start_rally_pressed
 signal car_selected(index: int)
+signal ai_car_cycle_requested(slot: int)
+signal ai_cars_randomize_requested
 signal restart_pressed
 signal menu_pressed
 signal resume_pressed
@@ -31,6 +33,17 @@ var _car_kmh_lbl: Label
 var _car_stat_labels: Array[Label] = []
 var _car_stat_bars: Array[ProgressBar] = []
 var _car_stats_grid: GridContainer
+var _car_main_row: BoxContainer
+var _preview_svc: SubViewportContainer
+var _preview_vp: SubViewport
+var _preview_pivot: Node3D
+var _preview_car_holder: Node3D
+var _ai_panel: PanelContainer
+var _ai_hdr_lbl: Label
+var _ai_rand_btn: Button
+var _ai_row: BoxContainer
+var _ai_car_btns: Array[Button] = []
+var _ai_car_indices: Array[int] = [0, 2, 3]
 var _hud_root: Control
 var _pos_card: PanelContainer
 var _pos_big: Label
@@ -284,9 +297,19 @@ func _build_menu() -> void:
 	_car_panel.add_theme_stylebox_override("panel", cp_sb)
 	vb.add_child(_car_panel)
 
+	var cp_main_row := BoxContainer.new()
+	_car_main_row = cp_main_row
+	cp_main_row.add_theme_constant_override("separation", 14)
+	cp_main_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_car_panel.add_child(cp_main_row)
+
+	_build_car_preview(cp_main_row)
+
 	var cp_vb := VBoxContainer.new()
+	cp_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cp_vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cp_vb.add_theme_constant_override("separation", 8)
-	_car_panel.add_child(cp_vb)
+	cp_main_row.add_child(cp_vb)
 
 	var top_car_row := HBoxContainer.new()
 	top_car_row.add_theme_constant_override("separation", 10)
@@ -355,6 +378,49 @@ func _build_menu() -> void:
 		_car_stat_bars.append(sb_bar)
 
 	set_selected_car(_sel_car_idx)
+
+	# AI opponent selector strip (randomized by default, tap any chip to customize!)
+	_ai_panel = PanelContainer.new()
+	var ap_sb := BauhausPalette.make_stylebox(Color(1.0, 1.0, 1.0, 0.05), HAIRLINE, 1, Vector2.ZERO, 8)
+	ap_sb.content_margin_left = 12
+	ap_sb.content_margin_right = 12
+	ap_sb.content_margin_top = 8
+	ap_sb.content_margin_bottom = 8
+	_ai_panel.add_theme_stylebox_override("panel", ap_sb)
+	vb.add_child(_ai_panel)
+
+	var ap_vb := VBoxContainer.new()
+	ap_vb.add_theme_constant_override("separation", 6)
+	_ai_panel.add_child(ap_vb)
+
+	var ai_hdr := HBoxContainer.new()
+	ai_hdr.add_theme_constant_override("separation", 10)
+	ap_vb.add_child(ai_hdr)
+
+	_ai_hdr_lbl = _make_label("KI-GEGNER  ·  ANTIPPEN ZUM ÄNDERN", 11, Color(0.92, 0.88, 0.80, 0.78))
+	_ai_hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ai_hdr.add_child(_ai_hdr_lbl)
+
+	_ai_rand_btn = _make_button("ZUFALL", Color(0.22, 0.27, 0.34, 0.90), BauhausPalette.YELLOW, 12)
+	_ai_rand_btn.custom_minimum_size = Vector2(96, 30)
+	_ai_rand_btn.pressed.connect(func(): ai_cars_randomize_requested.emit())
+	ai_hdr.add_child(_ai_rand_btn)
+
+	_ai_row = BoxContainer.new()
+	_ai_row.add_theme_constant_override("separation", 8)
+	ap_vb.add_child(_ai_row)
+
+	_ai_car_btns.clear()
+	for slot_i in range(3):
+		var slot_cap: int = slot_i
+		var ab := _make_button("KI %d" % (slot_i + 1), Color(0.14, 0.16, 0.20, 0.92), BauhausPalette.CREAM, 12)
+		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ab.custom_minimum_size = Vector2(0, 34)
+		ab.pressed.connect(func(): ai_car_cycle_requested.emit(slot_cap))
+		_ai_row.add_child(ab)
+		_ai_car_btns.append(ab)
+
+	set_ai_cars(_ai_car_indices)
 
 	var btn_row := BoxContainer.new()
 	_menu_btn_row = btn_row
@@ -770,7 +836,112 @@ func _input(event: InputEvent) -> void:
 		active_list[cur_i].grab_focus()
 		get_viewport().set_input_as_handled()
 
+func _build_car_preview(parent: Control) -> void:
+	_preview_svc = SubViewportContainer.new()
+	_preview_svc.stretch = true
+	_preview_svc.custom_minimum_size = Vector2(182, 114)
+	_preview_svc.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_preview_svc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_preview_svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(_preview_svc)
+
+	_preview_vp = SubViewport.new()
+	_preview_vp.own_world_3d = true
+	_preview_vp.transparent_bg = true
+	_preview_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	_preview_vp.msaa_3d = Viewport.MSAA_DISABLED
+	_preview_vp.size = Vector2i(364, 228)
+	_preview_svc.add_child(_preview_vp)
+
+	var env := Environment.new()
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.92, 0.90, 0.86)
+	env.ambient_light_energy = 0.68
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var we := WorldEnvironment.new()
+	we.environment = env
+	_preview_vp.add_child(we)
+
+	var key_l := DirectionalLight3D.new()
+	key_l.light_color = Color("#FFE6BC")
+	key_l.light_energy = 1.65
+	key_l.rotation_degrees = Vector3(-40.0, -35.0, 0.0)
+	_preview_vp.add_child(key_l)
+
+	var fill_l := DirectionalLight3D.new()
+	fill_l.light_color = Color("#B8D4F5")
+	fill_l.light_energy = 0.72
+	fill_l.rotation_degrees = Vector3(-24.0, 145.0, 0.0)
+	_preview_vp.add_child(fill_l)
+
+	var pcam := Camera3D.new()
+	pcam.fov = 34.0
+	pcam.position = Vector3(3.3, 2.1, 4.25)
+	_preview_vp.add_child(pcam)
+	pcam.look_at(Vector3(0.0, 0.56, 0.0), Vector3.UP)
+
+	_preview_pivot = Node3D.new()
+	_preview_pivot.rotation.y = 0.45
+	_preview_vp.add_child(_preview_pivot)
+
+	# Sleek turntable disc beneath the preview car
+	var disc_m := CylinderMesh.new()
+	disc_m.top_radius = 2.45
+	disc_m.bottom_radius = 2.55
+	disc_m.height = 0.08
+	disc_m.radial_segments = 32
+	var disc_mat := StandardMaterial3D.new()
+	disc_mat.albedo_color = Color(0.14, 0.16, 0.20, 0.88)
+	disc_mat.roughness = 0.65
+	disc_mat.metallic = 0.18
+	disc_m.material = disc_mat
+	var disc_mi := MeshInstance3D.new()
+	disc_mi.mesh = disc_m
+	disc_mi.position = Vector3(0.0, -0.04, 0.0)
+	_preview_pivot.add_child(disc_mi)
+
+	_preview_car_holder = Node3D.new()
+	_preview_pivot.add_child(_preview_car_holder)
+
+func _rebuild_preview_car(spec: Dictionary) -> void:
+	if _preview_car_holder == null:
+		return
+	for ch in _preview_car_holder.get_children():
+		ch.queue_free()
+
+	var body_col: Color = spec.get("body", BauhausPalette.RED) as Color
+	var acc_col: Color = spec.get("accent", BauhausPalette.CREAM) as Color
+	var model_path: String = str(spec.get("model", "res://assets/models/car_body.glb"))
+	var body_scene := load(model_path) as PackedScene
+	if body_scene == null:
+		body_scene = load("res://assets/models/car_body.glb") as PackedScene
+	if body_scene:
+		var bi := body_scene.instantiate() as Node3D
+		BauhausPalette.recolor_car_model(bi, body_col, acc_col)
+		_preview_car_holder.add_child(bi)
+
+	var wheel_scene := load("res://assets/models/car_wheel.glb") as PackedScene
+	if wheel_scene:
+		var wx: float = float(spec.get("wheel_x", 0.96))
+		var fz: float = float(spec.get("front_z", -1.15))
+		var rz: float = float(spec.get("rear_z", 1.10))
+		var ws: float = float(spec.get("wheel_scale", 1.0))
+		var wpos: Array[Vector3] = [
+			Vector3(-wx, 0.35 * ws, fz),
+			Vector3( wx, 0.35 * ws, fz),
+			Vector3(-wx, 0.35 * ws, rz),
+			Vector3( wx, 0.35 * ws, rz),
+		]
+		for wp: Vector3 in wpos:
+			var wi := wheel_scene.instantiate() as Node3D
+			wi.position = wp
+			wi.scale = Vector3.ONE * ws
+			BauhausPalette.recolor_car_model(wi, body_col, acc_col)
+			_preview_car_holder.add_child(wi)
+
 func _process(delta: float) -> void:
+	if _menu_root and _menu_root.visible and _preview_pivot != null:
+		_preview_pivot.rotation.y += delta * 0.72
 	if _banner_timer > 0.0:
 		_banner_timer -= delta
 		if _banner_timer <= 0.0:
@@ -1011,6 +1182,22 @@ func set_selected_car(idx: int) -> void:
 		if fill_sb:
 			fill_sb.bg_color = tier_col
 
+	_rebuild_preview_car(spec)
+
+func set_ai_cars(indices: Array[int]) -> void:
+	_ai_car_indices = indices.duplicate()
+	for i in range(mini(_ai_car_btns.size(), indices.size())):
+		var spec: Dictionary = CarCatalogScript.get_car(indices[i])
+		var tier_col: Color = spec.get("tier_col", BauhausPalette.BLUE) as Color
+		var tier_str: String = str(spec.get("tier", "B"))
+		var short_name: String = str(spec.get("short", "AUTO"))
+		var ab := _ai_car_btns[i]
+		ab.text = "KI %d · [%s] %s" % [i + 1, tier_str, short_name]
+		var bg := Color(tier_col.r * 0.24 + 0.08, tier_col.g * 0.24 + 0.09, tier_col.b * 0.24 + 0.11, 0.92)
+		ab.add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(bg, tier_col, 2, Vector2.ZERO, 6))
+		ab.add_theme_stylebox_override("hover", BauhausPalette.make_stylebox(bg.lightened(0.14), BauhausPalette.CREAM, 2, Vector2.ZERO, 6))
+		ab.add_theme_stylebox_override("pressed", BauhausPalette.make_stylebox(bg.darkened(0.08), tier_col, 2, Vector2.ZERO, 6))
+
 func set_touch_ui_state(touch_on: bool) -> void:
 	_touch_ui_on = touch_on
 	if _touch_btn:
@@ -1059,7 +1246,7 @@ func _apply_responsive_layout() -> void:
 			_menu_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 			_menu_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 			_menu_box.offset_left = 48.0
-			_menu_box.offset_right = 760.0
+			_menu_box.offset_right = 900.0
 			_menu_box.offset_bottom = -44.0
 			_menu_box.offset_top = -44.0
 			if _menu_btn_row:
@@ -1079,12 +1266,26 @@ func _apply_responsive_layout() -> void:
 	if _car_next_btn:
 		_set_fs(_car_next_btn, 42 if is_port else (28 if is_mob else 20))
 		_car_next_btn.custom_minimum_size = Vector2(96.0, 96.0) if is_port else (Vector2(66.0, 64.0) if is_mob else Vector2(46.0, 46.0))
+	if _car_main_row:
+		_car_main_row.vertical = is_port
+	if _preview_svc:
+		var pv_sz := Vector2(460.0, 250.0) if is_port else (Vector2(236.0, 148.0) if is_mob else Vector2(182.0, 114.0))
+		_preview_svc.custom_minimum_size = pv_sz
 	if _car_stats_grid:
 		_car_stats_grid.columns = 2 if is_port else 4
 	for sl: Label in _car_stat_labels:
 		_set_fs(sl, 22 if is_port else (16 if is_mob else 10))
 	for sbar: ProgressBar in _car_stat_bars:
 		sbar.custom_minimum_size = Vector2(0.0, 18.0 if is_port else (12.0 if is_mob else 8.0))
+	_set_fs(_ai_hdr_lbl, 24 if is_port else (17 if is_mob else 11))
+	if _ai_rand_btn:
+		_set_fs(_ai_rand_btn, 28 if is_port else (19 if is_mob else 12))
+		_ai_rand_btn.custom_minimum_size = Vector2(190.0, 62.0) if is_port else (Vector2(130.0, 44.0) if is_mob else Vector2(96.0, 30.0))
+	if _ai_row:
+		_ai_row.vertical = is_port
+	for ab: Button in _ai_car_btns:
+		_set_fs(ab, 28 if is_port else (18 if is_mob else 12))
+		ab.custom_minimum_size = Vector2(0.0, 74.0 if is_port else (48.0 if is_mob else 34.0))
 	if _menu_ctrl_lbl:
 		if is_mob:
 			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Anbremsen = Drift  ·  Blauer Button: Vollbild & Querformat"

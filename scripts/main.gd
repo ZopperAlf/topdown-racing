@@ -29,6 +29,7 @@ const CarCatalogScript := preload("res://scripts/car_catalog.gd")
 var hud: HudManager
 var touch_controls: TouchControlsScript
 var selected_car_index: int = 1 # Default: Lancia Delta HF Integrale (Tier B)
+var ai_car_indices: Array[int] = [0, 2, 3]
 var ghost: GhostRecorder
 var camera: Camera3D
 var ambient_motes: CPUParticles3D
@@ -82,7 +83,10 @@ func _ready() -> void:
 	hud.start_time_trial_pressed.connect(_start_time_trial_mode)
 	hud.start_rally_pressed.connect(_start_rally_mode)
 	hud.car_selected.connect(_on_car_selected)
+	hud.ai_car_cycle_requested.connect(_on_ai_car_cycle)
+	hud.ai_cars_randomize_requested.connect(_on_ai_cars_randomize)
 	hud.restart_pressed.connect(_restart_current)
+	_randomize_ai_cars()
 	hud.menu_pressed.connect(_return_to_menu)
 	hud.resume_pressed.connect(_toggle_pause)
 	hud.mute_toggled.connect(_toggle_mute)
@@ -259,6 +263,35 @@ func _build_ghost_visual() -> void:
 		BauhausPalette.apply_ghost_material(bi)
 		ghost_body_node.add_child(bi)
 
+func _randomize_ai_cars() -> void:
+	var n: int = CarCatalogScript.count()
+	var pool: Array[int] = []
+	for k in range(n):
+		pool.append(k)
+	pool.shuffle()
+	ai_car_indices.clear()
+	for i in range(3):
+		ai_car_indices.append(pool[i % pool.size()])
+
+func _on_ai_cars_randomize() -> void:
+	_randomize_ai_cars()
+	sound.play_click()
+	if hud:
+		hud.set_ai_cars(ai_car_indices)
+	if state == GameState.MENU:
+		_spawn_cars(true)
+
+func _on_ai_car_cycle(slot: int) -> void:
+	if slot < 0 or slot >= ai_car_indices.size():
+		return
+	var n: int = CarCatalogScript.count()
+	ai_car_indices[slot] = (ai_car_indices[slot] + 1) % n
+	sound.play_click()
+	if hud:
+		hud.set_ai_cars(ai_car_indices)
+	if state == GameState.MENU:
+		_spawn_cars(true)
+
 func _on_car_selected(idx: int) -> void:
 	selected_car_index = ((idx % CarCatalogScript.count()) + CarCatalogScript.count()) % CarCatalogScript.count()
 	sound.play_click()
@@ -279,15 +312,11 @@ func _spawn_cars(attract: bool) -> void:
 	_clear_cars()
 	var solo: bool = (not attract and (mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY))
 	var count := 1 if solo else 4
-	var ai_pool: Array[int] = []
-	for k in range(CarCatalogScript.count()):
-		if k != selected_car_index:
-			ai_pool.append(k)
 	for i in range(count):
 		var c := CarController.new()
 		var is_p := (not attract and i == 0)
 		var is_ai := (attract or i > 0)
-		var spec_idx: int = selected_car_index if i == 0 else ai_pool[(i - 1) % ai_pool.size()]
+		var spec_idx: int = selected_car_index if i == 0 else ai_car_indices[(i - 1) % ai_car_indices.size()]
 		var spec: Dictionary = CarCatalogScript.get_car(spec_idx)
 		add_child(c)
 		c.setup(i, track, skidmarks, is_p, is_ai, TOTAL_LAPS, spec)
@@ -318,6 +347,7 @@ func _enter_attract_menu() -> void:
 	_rebuild_track(false)
 	_spawn_cars(true)
 	hud.set_selected_car(selected_car_index)
+	hud.set_ai_cars(ai_car_indices)
 	hud.show_menu(ghost.best_time)
 
 func _start_race_mode() -> void:
