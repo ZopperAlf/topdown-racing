@@ -76,6 +76,10 @@ var shake_amount: float = 0.0
 var race_elapsed: float = 0.0
 var best_rally_times: Dictionary = {}
 var best_rally_time: float = INF
+var selected_endurance_diff: int = 1 # 0=LEICHT, 1=MITTEL, 2=SCHWER
+var active_endurance_seed: int = 0
+var active_endurance_cp_bonus: float = ENDURANCE_CP_BONUS
+var best_endurance_by_diff: Dictionary = {}
 var best_endurance_distance: float = 0.0
 var best_endurance_cps: int = 0
 var endurance_time_left: float = ENDURANCE_START_TIME
@@ -124,6 +128,7 @@ func _ready() -> void:
 	hud.start_time_trial_pressed.connect(_start_time_trial_mode)
 	hud.start_rally_pressed.connect(_start_rally_mode)
 	hud.start_endurance_pressed.connect(_start_endurance_mode)
+	hud.endurance_diff_selected.connect(_on_endurance_diff_selected)
 	hud.stage_selected.connect(_on_stage_selected)
 	hud.car_selected.connect(_on_car_selected)
 	hud.ai_car_cycle_requested.connect(_on_ai_car_cycle)
@@ -231,6 +236,7 @@ func _save_rally_best(t: float) -> bool:
 	return false
 
 func _load_endurance_best() -> void:
+	best_endurance_by_diff.clear()
 	best_endurance_distance = 0.0
 	best_endurance_cps = 0
 	if not FileAccess.file_exists(ENDURANCE_SAVE_PATH):
@@ -241,16 +247,38 @@ func _load_endurance_best() -> void:
 	var parsed = JSON.parse_string(f.get_as_text())
 	f.close()
 	if typeof(parsed) == TYPE_DICTIONARY:
-		best_endurance_distance = float(parsed.get("best_distance", 0.0))
+		if parsed.has("best_by_diff") and typeof(parsed["best_by_diff"]) == TYPE_DICTIONARY:
+			var bd: Dictionary = parsed["best_by_diff"]
+			for k in bd.keys():
+				best_endurance_by_diff[str(k)] = float(bd[k])
+		elif parsed.has("best_distance"):
+			best_endurance_by_diff["1"] = float(parsed.get("best_distance", 0.0))
 		best_endurance_cps = int(parsed.get("best_cps", 0))
+		_sync_active_endurance_best()
+
+func _sync_active_endurance_best() -> void:
+	var key := str(selected_endurance_diff)
+	best_endurance_distance = float(best_endurance_by_diff[key]) if best_endurance_by_diff.has(key) else 0.0
+
+func _on_endurance_diff_selected(diff_idx: int) -> void:
+	selected_endurance_diff = clampi(diff_idx, 0, TrackBuilder.ENDURANCE_DIFFICULTIES.size() - 1)
+	_sync_active_endurance_best()
+	sound.play_click()
 
 func _save_endurance_best(dist_m: float, cps: int) -> bool:
-	if dist_m > best_endurance_distance:
+	var key := str(selected_endurance_diff)
+	var prev: float = float(best_endurance_by_diff[key]) if best_endurance_by_diff.has(key) else 0.0
+	if dist_m > prev:
+		best_endurance_by_diff[key] = dist_m
 		best_endurance_distance = dist_m
 		best_endurance_cps = maxi(best_endurance_cps, cps)
 		var f := FileAccess.open(ENDURANCE_SAVE_PATH, FileAccess.WRITE)
 		if f != null:
-			f.store_string(JSON.stringify({ "best_distance": best_endurance_distance, "best_cps": best_endurance_cps }))
+			f.store_string(JSON.stringify({
+				"best_by_diff": best_endurance_by_diff,
+				"best_distance": best_endurance_distance,
+				"best_cps": best_endurance_cps,
+			}))
 			f.close()
 		return true
 	return false
@@ -305,8 +333,9 @@ func _apply_graphics_quality(q: int, rebuild_active_track: bool = true) -> void:
 		_rebuild_track(want_r)
 
 func _rebuild_track(want_rally: bool) -> void:
-	var want_stage: int = TrackBuilder.ENDURANCE_STAGE_INDEX if mode == GameMode.ENDURANCE and want_rally else (selected_stage_index if want_rally else -1)
-	if current_track_is_rally == want_rally and current_track_stage_index == want_stage and track != null:
+	var want_end: bool = (mode == GameMode.ENDURANCE and want_rally)
+	var want_stage: int = TrackBuilder.ENDURANCE_STAGE_INDEX if want_end else (selected_stage_index if want_rally else -1)
+	if not want_end and current_track_is_rally == want_rally and current_track_stage_index == want_stage and track != null:
 		return
 	current_track_is_rally = want_rally
 	current_track_stage_index = want_stage
@@ -315,11 +344,12 @@ func _rebuild_track(want_rally: bool) -> void:
 	track = TrackBuilder.new()
 	add_child(track)
 	move_child(track, 0)
-	track.build(want_rally, want_stage if want_rally else selected_stage_index)
+	track.build(want_rally, want_stage if want_rally else selected_stage_index, selected_endurance_diff, active_endurance_seed)
 
 func _rebuild_track_async(want_rally: bool, title_txt: String) -> void:
-	var want_stage: int = TrackBuilder.ENDURANCE_STAGE_INDEX if mode == GameMode.ENDURANCE and want_rally else (selected_stage_index if want_rally else -1)
-	if current_track_is_rally == want_rally and current_track_stage_index == want_stage and track != null:
+	var want_end: bool = (mode == GameMode.ENDURANCE and want_rally)
+	var want_stage: int = TrackBuilder.ENDURANCE_STAGE_INDEX if want_end else (selected_stage_index if want_rally else -1)
+	if not want_end and current_track_is_rally == want_rally and current_track_stage_index == want_stage and track != null:
 		return
 	_is_loading = true
 	hud.show_loading(title_txt, "Strecke wird vorbereitet…")
@@ -332,7 +362,7 @@ func _rebuild_track_async(want_rally: bool, title_txt: String) -> void:
 	track = TrackBuilder.new()
 	add_child(track)
 	move_child(track, 0)
-	track.build_begin(want_rally, want_stage if want_rally else selected_stage_index)
+	track.build_begin(want_rally, want_stage if want_rally else selected_stage_index, selected_endurance_diff, active_endurance_seed)
 	for step_i in range(8):
 		var st_info: Dictionary = track.build_step(step_i)
 		hud.update_loading(float(st_info["progress"]), str(st_info["label"]))
@@ -821,6 +851,8 @@ func _start_endurance_mode() -> void:
 		return
 	sound.play_click()
 	mode = GameMode.ENDURANCE
+	active_endurance_seed = randi_range(1000, 9999)
+	_sync_active_endurance_best()
 	_begin_session_async()
 
 func _restart_current() -> void:
@@ -839,17 +871,24 @@ func _return_to_menu() -> void:
 func _begin_session_async() -> void:
 	get_tree().paused = false
 	var want_rally: bool = (mode == GameMode.RALLY or mode == GameMode.ENDURANCE)
-	var load_title: String = "AUSDAUER" if mode == GameMode.ENDURANCE else (str(TrackBuilder.STAGES[selected_stage_index]["short"]) if mode == GameMode.RALLY else ("ZEITFAHREN" if mode == GameMode.TIME_TRIAL else "GP-RENNEN"))
+	if mode == GameMode.ENDURANCE and active_endurance_seed <= 0:
+		active_endurance_seed = randi_range(1000, 9999)
+	var e_lbl: String = str(TrackBuilder.ENDURANCE_DIFFICULTIES[selected_endurance_diff]["label"])
+	var load_title: String = ("AUSDAUER · %s · #%d" % [e_lbl, active_endurance_seed]) if mode == GameMode.ENDURANCE else (str(TrackBuilder.STAGES[selected_stage_index]["short"]) if mode == GameMode.RALLY else ("ZEITFAHREN" if mode == GameMode.TIME_TRIAL else "GP-RENNEN"))
 	await _rebuild_track_async(want_rally, load_title)
 	_begin_session_after_track()
 
 func _begin_session() -> void:
 	get_tree().paused = false
+	if mode == GameMode.ENDURANCE and active_endurance_seed <= 0:
+		active_endurance_seed = randi_range(1000, 9999)
 	_rebuild_track(mode == GameMode.RALLY or mode == GameMode.ENDURANCE)
 	_begin_session_after_track()
 
 func _begin_session_after_track() -> void:
-	endurance_time_left = ENDURANCE_START_TIME
+	var e_cfg: Dictionary = TrackBuilder.ENDURANCE_DIFFICULTIES[selected_endurance_diff]
+	endurance_time_left = float(e_cfg["start_time"])
+	active_endurance_cp_bonus = float(e_cfg["cp_bonus"])
 	if track.is_rally_stage:
 		track.update_checkpoint_visuals(0)
 	_spawn_cars(false)
@@ -1094,7 +1133,7 @@ func _process(delta: float) -> void:
 						endurance_time_left = 0.0
 						_on_endurance_timeout()
 						return
-				hud.update_endurance_hud(endurance_time_left, player_car.current_s, best_endurance_distance, player_car.next_checkpoint, track.checkpoints.size())
+				hud.update_endurance_hud(endurance_time_left, player_car.current_s, best_endurance_distance, player_car.next_checkpoint, track.checkpoints.size(), active_endurance_seed)
 			if mode == GameMode.RALLY or mode == GameMode.ENDURANCE:
 				hud.update_pacenote(track.query_upcoming_pacenote(player_car.current_s, player_car.speed))
 			else:
@@ -1279,8 +1318,8 @@ func _on_player_checkpoint(_car: CarController, cp_idx: int, total_cps: int, spl
 		return
 	sound.play_checkpoint()
 	if mode == GameMode.ENDURANCE:
-		endurance_time_left += ENDURANCE_CP_BONUS
-		hud.show_time_bonus(ENDURANCE_CP_BONUS)
+		endurance_time_left += active_endurance_cp_bonus
+		hud.show_time_bonus(active_endurance_cp_bonus)
 	else:
 		hud.show_banner("CHECKPOINT %d / %d  ·  %s" % [cp_idx, total_cps, hud.format_time(split_time)], BauhausPalette.YELLOW, 1.35)
 

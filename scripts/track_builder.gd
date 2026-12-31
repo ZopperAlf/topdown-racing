@@ -69,9 +69,50 @@ const STAGES: Array[Dictionary] = [
 ]
 
 const ENDURANCE_STAGE_INDEX := 99
+const ENDURANCE_DIFFICULTIES: Array[Dictionary] = [
+	{
+		"id": "easy",
+		"label": "LEICHT",
+		"col": Color("#38A882"),
+		"segments": 19,
+		"z_min": 40.0, "z_max": 50.0,
+		"x_amp": 34.0,
+		"y_max": 14.0, "y_step": 5.0,
+		"cp_spacing": 118.0,
+		"start_time": 35.0, "cp_bonus": 16.0,
+		"streams": 1, "puddles": 5, "boulders": 3, "props": 12,
+	},
+	{
+		"id": "medium",
+		"label": "MITTEL",
+		"col": Color("#E09F26"),
+		"segments": 23,
+		"z_min": 38.0, "z_max": 47.0,
+		"x_amp": 46.0,
+		"y_max": 22.0, "y_step": 7.5,
+		"cp_spacing": 112.0,
+		"start_time": 30.0, "cp_bonus": 14.0,
+		"streams": 2, "puddles": 7, "boulders": 7, "props": 18,
+	},
+	{
+		"id": "hard",
+		"label": "SCHWER",
+		"col": Color("#D9422C"),
+		"segments": 27,
+		"z_min": 36.0, "z_max": 44.0,
+		"x_amp": 56.0,
+		"y_max": 30.0, "y_step": 10.0,
+		"cp_spacing": 110.0,
+		"start_time": 26.0, "cp_bonus": 12.0,
+		"streams": 2, "puddles": 8, "boulders": 12, "props": 24,
+	},
+]
 
 var is_rally_stage: bool = false
 var is_endurance_stage: bool = false
+var endurance_difficulty: int = 1
+var endurance_seed: int = 0
+var _endurance_stream_fracs: Array[float] = [0.35, 0.70]
 var stage_index: int = 0
 
 var points: Array[Vector3] = []
@@ -161,9 +202,11 @@ func _build_spline_grid() -> void:
 				arr.append(i)
 				_spline_grid[key] = arr
 
-func build_begin(p_rally_stage: bool = false, p_stage_index: int = 0) -> void:
+func build_begin(p_rally_stage: bool = false, p_stage_index: int = 0, p_endurance_diff: int = 1, p_endurance_seed: int = 0) -> void:
 	is_rally_stage = p_rally_stage
 	is_endurance_stage = (p_rally_stage and p_stage_index == ENDURANCE_STAGE_INDEX)
+	endurance_difficulty = clampi(p_endurance_diff, 0, ENDURANCE_DIFFICULTIES.size() - 1)
+	endurance_seed = p_endurance_seed if p_endurance_seed > 0 else randi_range(1000, 9999)
 	stage_index = 0 if is_endurance_stage else clampi(p_stage_index, 0, STAGES.size() - 1)
 	_arch_scene    = _load_cached_scene("res://assets/models/prop_arch.glb")
 	_ramp_scene    = _load_cached_scene("res://assets/models/prop_ramp.glb")
@@ -216,8 +259,8 @@ func build_step(step_idx: int) -> Dictionary:
 			_place_scenic_props()
 			return { "label": "Vegetation (MultiMesh)…", "progress": 1.0, "done": true }
 
-func build(p_rally_stage: bool = false, p_stage_index: int = 0) -> void:
-	build_begin(p_rally_stage, p_stage_index)
+func build(p_rally_stage: bool = false, p_stage_index: int = 0, p_endurance_diff: int = 1, p_endurance_seed: int = 0) -> void:
+	build_begin(p_rally_stage, p_stage_index, p_endurance_diff, p_endurance_seed)
 	for s in range(8):
 		build_step(s)
 
@@ -256,33 +299,7 @@ func _physics_process(delta: float) -> void:
 
 func _control_points() -> Array[Vector3]:
 	if is_endurance_stage:
-		# Extra-long scenic Endurance marathon (~2x normal Rallye length, 2 rivers, ridges & hairpins!)
-		return [
-			Vector3( -6.0,  0.0,   84.0),
-			Vector3( -6.0,  2.0,   42.0),
-			Vector3( 26.0,  8.5,   14.0),
-			Vector3( 42.0, 15.0,  -22.0),
-			Vector3(  8.0, 20.5,  -48.0),
-			Vector3(-34.0, 16.0,  -72.0),
-			Vector3(-48.0,  8.0, -110.0),
-			Vector3(-12.0,  2.5, -138.0),
-			Vector3( 36.0,  0.0, -162.0), # River ford 1
-			Vector3( 48.0,  7.0, -206.0),
-			Vector3( 12.0, 15.5, -236.0),
-			Vector3(-38.0, 22.0, -262.0),
-			Vector3(-52.0, 18.0, -308.0),
-			Vector3(-10.0, 10.0, -338.0),
-			Vector3( 40.0,  4.0, -366.0),
-			Vector3( 52.0,  0.0, -412.0), # River ford 2
-			Vector3( 16.0,  9.5, -448.0),
-			Vector3(-34.0, 19.0, -476.0),
-			Vector3(-48.0, 26.0, -522.0),
-			Vector3( -4.0, 22.0, -558.0),
-			Vector3( 38.0, 14.0, -594.0),
-			Vector3( 22.0,  8.5, -640.0),
-			Vector3(-14.0,  6.0, -682.0),
-			Vector3(  0.0,  4.0, -724.0),
-		]
+		return _generate_endurance_control_points()
 	if is_rally_stage:
 		match stage_index:
 			1: # PINE RIDGE (Mittel — unmistakable climbing forest ridge +26m & plunging descent!)
@@ -608,12 +625,81 @@ func query_boost_pad(world_pos: Vector3) -> Dictionary:
 			return { "hit": true, "dir": ptan, "pad": pad }
 	return { "hit": false }
 
+func _generate_endurance_control_points() -> Array[Vector3]:
+	var cfg: Dictionary = ENDURANCE_DIFFICULTIES[endurance_difficulty]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = endurance_seed * 97 + endurance_difficulty * 131 + 17
+	var seg_count: int = int(cfg["segments"])
+	var z_min: float = float(cfg["z_min"])
+	var z_max: float = float(cfg["z_max"])
+	var x_amp: float = float(cfg["x_amp"])
+	var y_max: float = float(cfg["y_max"])
+	var y_step: float = float(cfg["y_step"])
+
+	var pts: Array[Vector3] = []
+	var cur_x: float = rng.randf_range(-6.0, 6.0)
+	var cur_y: float = 0.0
+	var cur_z: float = 84.0
+	var side_sign: float = 1.0 if rng.randf() < 0.5 else -1.0
+
+	# Clean straight launch grid & approach
+	pts.append(Vector3(cur_x, 0.0, cur_z))
+	cur_z -= 42.0
+	pts.append(Vector3(cur_x, 1.0, cur_z))
+
+	for i in range(2, seg_count):
+		var dz: float = rng.randf_range(z_min, z_max)
+		cur_z -= dz
+		var is_finish: bool = (i >= seg_count - 1)
+		if is_finish:
+			cur_x = lerpf(cur_x, 0.0, 0.45)
+			cur_y = lerpf(cur_y, 2.0, 0.4)
+		else:
+			# Alternate gently left/right for sweeping flowing rally rhythm (zero self-intersections!)
+			if i % 2 == 0 or rng.randf() < 0.35:
+				side_sign = -side_sign
+			var target_x: float = side_sign * rng.randf_range(x_amp * 0.42, x_amp)
+			# Clamp max lateral swing relative to dz so walls/curbs never fold sharply
+			var max_dx: float = dz * (0.95 if endurance_difficulty == 0 else (1.12 if endurance_difficulty == 1 else 1.24))
+			cur_x = clampf(cur_x + clampf(target_x - cur_x, -max_dx, max_dx), -x_amp, x_amp)
+			cur_y = clampf(cur_y + rng.randf_range(-y_step, y_step), 0.0, y_max)
+		pts.append(Vector3(cur_x, cur_y, cur_z))
+
+	# Smooth middle heights slightly for organic rolling hills
+	for k in range(1, pts.size() - 1):
+		var sm_y: float = (pts[k - 1].y + pts[k].y * 2.0 + pts[k + 1].y) * 0.25
+		pts[k] = Vector3(pts[k].x, sm_y, pts[k].z)
+
+	# Choose river crossing fractions from mostly North-South segments (clean ford angles!)
+	var target_streams: int = int(cfg["streams"])
+	_endurance_stream_fracs.clear()
+	var cands: Array[float] = []
+	for i in range(3, pts.size() - 3):
+		var d_v: Vector3 = pts[i + 1] - pts[i - 1]
+		var ratio: float = absf(d_v.x) / maxf(absf(d_v.z), 0.001)
+		if ratio < 0.90:
+			cands.append(float(i) / float(pts.size() - 1))
+	for cand_f in cands:
+		if _endurance_stream_fracs.size() >= target_streams:
+			break
+		var too_close := false
+		for chosen_f in _endurance_stream_fracs:
+			if absf(cand_f - chosen_f) < 0.26:
+				too_close = true
+				break
+		if not too_close and cand_f >= 0.22 and cand_f <= 0.78:
+			_endurance_stream_fracs.append(cand_f)
+	if _endurance_stream_fracs.is_empty() and target_streams > 0:
+		_endurance_stream_fracs.append(0.45)
+
+	return pts
+
 func _prepare_stage_rivers() -> void:
 	_river_defs.clear()
 	if not is_rally_stage:
 		return
 	var stage_cfg: Dictionary = STAGES[stage_index]
-	var raw_fracs: Array = stage_cfg.get("stream_fracs", [0.47, 0.74])
+	var raw_fracs: Array = _endurance_stream_fracs if is_endurance_stage else stage_cfg.get("stream_fracs", [0.47, 0.74])
 	var river_targets: Array[Dictionary] = []
 	for sf in raw_fracs:
 		var s: float = float(sf) * total_length
@@ -1503,9 +1589,14 @@ void fragment() {
 
 func _build_rally_checkpoints() -> void:
 	checkpoints.clear()
-	var cp_fracs: Array[float]
+	var cp_fracs: Array[float] = []
 	if is_endurance_stage:
-		cp_fracs = [0.09, 0.18, 0.27, 0.36, 0.45, 0.54, 0.63, 0.72, 0.81, 0.90]
+		var cfg_e: Dictionary = ENDURANCE_DIFFICULTIES[endurance_difficulty]
+		var spacing: float = float(cfg_e["cp_spacing"])
+		var s_cur: float = spacing
+		while s_cur < total_length - 85.0:
+			cp_fracs.append(s_cur / maxf(total_length, 1.0))
+			s_cur += spacing
 	else:
 		cp_fracs = [0.16, 0.32, 0.48, 0.64, 0.78, 0.90]
 	var pillar_off: float = WALL_HALF_WIDTH - 0.55 # flush with outer retaining wall, inner face at 9.70m
@@ -1735,7 +1826,7 @@ func _build_rally_water_features() -> void:
 		{ "f": 0.81, "lat":  1.5, "r": 3.5, "sx": 0.95, "sz": 1.40, "rot":  0.30, "seed": 17.9 },
 		{ "f": 0.89, "lat": -1.8, "r": 2.0, "sx": 1.20, "sz": 1.10, "rot": -0.22, "seed": 21.3 },
 	]
-	var p_count: int = all_puddles.size() if is_endurance_stage else mini(int(stage_cfg.get("puddle_count", 6)), all_puddles.size())
+	var p_count: int = mini(int(ENDURANCE_DIFFICULTIES[endurance_difficulty]["puddles"]), all_puddles.size()) if is_endurance_stage else mini(int(stage_cfg.get("puddle_count", 6)), all_puddles.size())
 	var puddle_specs: Array[Dictionary] = []
 	for pi in range(p_count):
 		puddle_specs.append(all_puddles[pi])
@@ -1781,10 +1872,10 @@ func _build_rally_water_features() -> void:
 func _build_rally_obstacles() -> void:
 	# Deterministic stage-specific STATIC boulders + KNOCKABLE tire stacks & rally barrels!
 	var stage_cfg: Dictionary = STAGES[stage_index]
-	var boulder_n: int = int(stage_cfg.get("boulder_count", 2))
-	var prop_n: int = int(stage_cfg.get("prop_count", 10))
+	var boulder_n: int = int(ENDURANCE_DIFFICULTIES[endurance_difficulty]["boulders"]) if is_endurance_stage else int(stage_cfg.get("boulder_count", 2))
+	var prop_n: int = int(ENDURANCE_DIFFICULTIES[endurance_difficulty]["props"]) if is_endurance_stage else int(stage_cfg.get("prop_count", 10))
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 4201 + stage_index * 777
+	rng.seed = (4201 + endurance_seed * 37 + endurance_difficulty * 777) if is_endurance_stage else (4201 + stage_index * 777)
 
 	# Materials for knockable rally barrels & stacked tires
 	var mat_barrel_a := BauhausPalette.make_matte(Color("#D1452C"), 0.56, 0.16)

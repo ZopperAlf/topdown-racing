@@ -84,6 +84,12 @@
 - **Countdown & Checkpoint-Zeitbonus (`main.gd`):** Start mit **`30,0 s`**, jeder Checkpoint addiert **`+14,0 s`** (`+14 SEKUNDEN!`-Banner). Bei **`0,0 s`** endet das Rennen sofort (`ZEIT ABGELAUFEN` / `NEUER REKORD!`).
 - **Deutliche Restzeit-Anzeige & Bestdistanz (`hud_manager.gd`):** Restzeit oben rechts wechselt von Grün → Gelb (`≤ 10 s`) → pulsierendes Rot (`≤ 5 s`); weiteste Distanz wird dauerhaft in `user://bauhaus_gp_endurance.json` gespeichert.
 - **Startmenü-Button `AUSDAUER`** direkt in der sekundären Modus-Reihe (responsiv auf PC, Mobile quer & hochkant).
+- **Prozeduraler Ausdauer-Randomizer in 3 Schwierigkeitsgraden (`track_builder.gd`, `main.gd`, `hud_manager.gd`):**
+  - Neuer Umschalt-Button **`LEICHT` / `MITTEL` / `SCHWER`** direkt neben `AUSDAUER`. Jeder neue Lauf würfelt einen zufälligen Seed (`#1000–#9999`), angezeigt im Ladebildschirm und HUD.
+  - **`LEICHT`:** Start `35 s`, Bonus `+16 s`, `~987–1045 m`, `7–8` Checkpoints, 1 Bach, sanfte Kurven & Hügel.
+  - **`MITTEL`:** Start `30 s`, Bonus `+14 s`, `~1198–1271 m`, `9–10` Checkpoints, 2 Bäche, ausgewogene Kurven.
+  - **`SCHWER`:** Start `26 s`, Bonus `+12 s`, `~1499–1533 m`, `12–13` Checkpoints, 2 Bäche, enge Kehren & mehr Hindernisse.
+  - Streng monotones `-Z`-Layout (0 Selbstüberschneidungen in 15 getesteten Seeds), dynamischer Checkpoint-Abstand, Flüsse nur auf Nord–Süd-Abschnitten und getrennte Bestdistanz pro Schwierigkeitsgrad (`best_by_diff`).
 
 ### Audio, Pfützen & Wasserspritzer
 - **Natürliche, leisere Wassergeräusche mit Variation (`sound_manager.gd`):** Alle drei Wasser-SFX (`play_splash`, `play_water_enter`, `play_water_exit`) sind weicher doppelt gefiltert, spürbar leiser (`−8 dB` gegenüber vorher) und variieren leicht in Tonhöhe und Lautstärke.
