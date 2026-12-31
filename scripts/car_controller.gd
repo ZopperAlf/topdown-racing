@@ -30,6 +30,21 @@ const TIER1_TIME := 0.72
 const TIER2_TIME := 1.60
 
 var car_index: int = 0
+var car_id: String = "delta_s4"
+var car_model_path: String = "res://assets/models/car_body.glb"
+var car_max_speed: float = MAX_SPEED
+var car_accel: float = ACCEL
+var car_brake: float = BRAKE_FORCE
+var car_steer_rate: float = STEER_RATE
+var car_drift_steer_mult: float = DRIFT_STEER_MULT
+var car_offroad_grip: float = 1.0
+var car_boost_mult: float = 1.0
+var car_wheelspin_factor: float = 1.0
+var wheelspin: float = 0.0
+var car_wheel_x: float = 0.96
+var car_front_z: float = -1.15
+var car_rear_z: float = 1.10
+var car_wheel_scale: float = 1.0
 var racer_name: String = "DU"
 var racer_number: String = "01"
 var body_color: Color = BauhausPalette.RED
@@ -58,6 +73,8 @@ var drifting: bool = false
 var drift_dir: float = 0.0
 var drift_charge: float = 0.0
 var drift_tier: int = 0
+var brake_drift_hold: float = 0.0
+var drift_blend: float = 0.0
 var visual_slip: float = 0.0
 var boost_timer: float = 0.0
 var boost_power: float = 0.0
@@ -139,7 +156,7 @@ var _last_ramp_slope_vy: float = 0.0
 var _active_ramp: Dictionary = {}
 var _prev_pos_xz: Vector2 = Vector2.ZERO
 
-func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_player: bool, p_ai: bool, p_laps: int = 3) -> void:
+func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_player: bool, p_ai: bool, p_laps: int = 3, p_spec: Dictionary = {}) -> void:
 	car_index = p_index
 	track = p_track
 	skidmarks = p_skid
@@ -148,10 +165,29 @@ func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_playe
 	total_laps = p_laps
 
 	var cfg: Dictionary = BauhausPalette.RACER_CONFIGS[p_index % BauhausPalette.RACER_CONFIGS.size()]
-	racer_name = cfg["name"]
-	racer_number = cfg["number"]
-	body_color = cfg["body"]
-	accent_color = cfg["accent"]
+	racer_name = str(cfg["name"])
+	racer_number = str(cfg["number"])
+	body_color = cfg["body"] as Color
+	accent_color = cfg["accent"] as Color
+
+	if not p_spec.is_empty():
+		car_id = str(p_spec.get("id", "delta_s4"))
+		car_model_path = str(p_spec.get("model", "res://assets/models/car_body.glb"))
+		car_max_speed = float(p_spec.get("max_speed", MAX_SPEED))
+		car_accel = float(p_spec.get("accel", ACCEL))
+		car_brake = float(p_spec.get("brake", BRAKE_FORCE))
+		car_steer_rate = float(p_spec.get("steer_rate", STEER_RATE))
+		car_drift_steer_mult = float(p_spec.get("drift_steer_mult", DRIFT_STEER_MULT))
+		car_offroad_grip = float(p_spec.get("offroad_grip", 1.0))
+		car_boost_mult = float(p_spec.get("boost_mult", 1.0))
+		car_wheelspin_factor = float(p_spec.get("wheelspin", 1.0))
+		car_wheel_x = float(p_spec.get("wheel_x", 0.96))
+		car_front_z = float(p_spec.get("front_z", -1.15))
+		car_rear_z = float(p_spec.get("rear_z", 1.10))
+		car_wheel_scale = float(p_spec.get("wheel_scale", 1.0))
+		body_color = p_spec.get("body", body_color) as Color
+		accent_color = p_spec.get("accent", accent_color) as Color
+
 	ai_skill = [1.0, 0.96, 0.92, 0.88][p_index % 4]
 	ai_lane_offset = [-2.5, 2.2, -1.2, 1.8][p_index % 4]
 	ai_lane_target = ai_lane_offset
@@ -183,20 +219,21 @@ func _build_visuals() -> void:
 	_body_node = Node3D.new()
 	_visual_root.add_child(_body_node)
 
-	var body_scene := load("res://assets/models/car_body.glb") as PackedScene
+	var body_scene := load(car_model_path) as PackedScene
+	if body_scene == null:
+		body_scene = load("res://assets/models/car_body.glb") as PackedScene
 	if body_scene:
 		var binst := body_scene.instantiate() as Node3D
 		BauhausPalette.recolor_car_model(binst, body_color, accent_color)
 		_body_node.add_child(binst)
 
-	# 4 rotating wheels (front 2 inside steer pivots)
-	# Blender wheel positions (x=±0.96, y=±1.15/1.10, z=0.35) -> Godot (x=±0.96, y=0.35, z=-1.15/+1.10)
+	# 4 rotating wheels placed per-car model (front 2 inside steer pivots)
 	var wheel_scene := load("res://assets/models/car_wheel.glb") as PackedScene
-	var w_positions := [
-		Vector3(-0.96, 0.35, -1.15), # FL
-		Vector3( 0.96, 0.35, -1.15), # FR
-		Vector3(-0.96, 0.35,  1.10), # RL
-		Vector3( 0.96, 0.35,  1.10), # RR
+	var w_positions: Array[Vector3] = [
+		Vector3(-car_wheel_x, 0.35 * car_wheel_scale, car_front_z), # FL
+		Vector3( car_wheel_x, 0.35 * car_wheel_scale, car_front_z), # FR
+		Vector3(-car_wheel_x, 0.35 * car_wheel_scale, car_rear_z),  # RL
+		Vector3( car_wheel_x, 0.35 * car_wheel_scale, car_rear_z),  # RR
 	]
 	for i in range(4):
 		var pivot := Node3D.new()
@@ -206,6 +243,7 @@ func _build_visuals() -> void:
 			_front_pivots.append(pivot)
 		if wheel_scene:
 			var winst := wheel_scene.instantiate() as Node3D
+			winst.scale = Vector3.ONE * car_wheel_scale
 			BauhausPalette.recolor_car_model(winst, body_color, accent_color)
 			pivot.add_child(winst)
 			_wheels.append(winst)
@@ -361,6 +399,9 @@ func reset_to_grid(slot_index: int) -> void:
 	drift_dir = 0.0
 	drift_charge = 0.0
 	drift_tier = 0
+	brake_drift_hold = 0.0
+	drift_blend = 0.0
+	wheelspin = 0.0
 	visual_slip = 0.0
 	boost_timer = 0.0
 	boost_power = 0.0
@@ -426,6 +467,9 @@ func reset_to_track(silent: bool = false) -> void:
 	drifting = false
 	drift_charge = 0.0
 	drift_tier = 0
+	brake_drift_hold = 0.0
+	drift_blend = 0.0
+	wheelspin = 0.0
 	crashing = false
 	crash_timer = 0.0
 	crash_out_of_bounds = false
@@ -494,7 +538,6 @@ func _physics_process(delta: float) -> void:
 
 	var throttle := 0.0
 	var steer := 0.0
-	var want_drift := false
 	var want_brake := false
 
 	if controls_enabled and not finished:
@@ -504,13 +547,11 @@ func _physics_process(delta: float) -> void:
 				var ai_in := _compute_ai_input(delta)
 				throttle = ai_in["throttle"]
 				steer = ai_in["steer"]
-				want_drift = ai_in["drift"]
 				want_brake = ai_in["brake"]
 			elif is_player:
 				throttle = Input.get_action_strength("accelerate")
 				want_brake = Input.is_action_pressed("brake")
 				steer = Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
-				want_drift = Input.is_action_pressed("drift")
 	elif finished:
 		# Graceful coast & celebrate
 		throttle = 0.0
@@ -522,7 +563,7 @@ func _physics_process(delta: float) -> void:
 			reset_to_track(false)
 			return
 
-	_simulate(delta, throttle, want_brake, steer, want_drift)
+	_simulate(delta, throttle, want_brake, steer)
 	_update_progress(delta)
 	_update_visuals(delta)
 
@@ -547,24 +588,28 @@ func _compute_ai_input(delta: float) -> Dictionary:
 	var angle_err := wrapf(desired_heading - heading, -PI, PI)
 
 	var steer := clampf(angle_err * 2.4, -1.0, 1.0)
-	var want_drift := (curv > 0.036 or absf(angle_err) > 0.46) and speed > 18.0
 	var throttle := 1.0
 	var want_brake := false
 	if curv > 0.055 and speed > 29.0:
 		throttle = 0.65
+		want_brake = true
+	elif (curv > 0.038 or absf(angle_err) > 0.50) and speed > 21.0:
+		# Tap brake into sharp corners to trigger authentic sideways drift
+		want_brake = true
+		throttle = 0.85
 	elif absf(angle_err) > 0.95:
 		throttle = 0.4
 		want_brake = true
 
 	# Slight AI pace shaping via rubber_band
-	if speed > MAX_SPEED * ai_skill * ai_rubber_band and boost_timer <= 0.0:
+	if speed > car_max_speed * ai_skill * ai_rubber_band and boost_timer <= 0.0:
 		throttle = 0.35
 
-	return { "throttle": throttle, "steer": steer, "drift": want_drift, "brake": want_brake }
+	return { "throttle": throttle, "steer": steer, "brake": want_brake }
 
-func _simulate(delta: float, throttle: float, want_brake: bool, steer: float, want_drift: bool) -> void:
+func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) -> void:
 	braking_visual = want_brake
-	# Balanced steering inertia: responsive turn-in with just a touch of natural weight
+	# Balanced steering inertia: responsive turn-in with natural rally weight
 	steer_inertia = lerpf(steer_inertia, steer, clampf(delta * 9.5, 0.0, 1.0))
 	steer_visual = lerpf(steer_visual, steer_inertia, clampf(delta * 11.5, 0.0, 1.0))
 
@@ -574,46 +619,71 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float, wa
 	else:
 		boost_power = lerpf(boost_power, 0.0, delta * 5.0)
 
-	# Determine drift state
+	# Natural steering slides + PROGRESSIVE brake-initiated drift (no sudden sideways snap!)
 	var fwd := get_forward_vec()
 	var fwd_speed := velocity.dot(fwd)
-	var can_drift := not airborne and fwd_speed > 12.0 and (want_drift or (want_brake and absf(steer) > 0.55 and fwd_speed > 19.0))
-	if can_drift:
-		if not drifting:
-			if absf(steer) > 0.12:
-				drifting = true
-				drift_dir = signf(steer)
+	var lat_speed_now := absf(velocity.dot(get_right_vec()))
+	var steer_load := clampf((absf(steer_inertia) - 0.22) / 0.78, 0.0, 1.0) * clampf((fwd_speed - 9.5) / 16.0, 0.0, 1.0)
+
+	var braking_in_turn: bool = (not airborne and want_brake and absf(steer) > 0.28 and fwd_speed > 12.5)
+	if braking_in_turn:
+		brake_drift_hold = 0.36
+		drift_dir = signf(steer)
+		drift_blend = move_toward(drift_blend, 1.0, delta * 2.2)
+	elif brake_drift_hold > 0.0:
+		brake_drift_hold = maxf(brake_drift_hold - delta, 0.0)
+		if airborne or fwd_speed < 9.5:
+			brake_drift_hold = 0.0
+			drift_blend = move_toward(drift_blend, 0.0, delta * 3.5)
+		elif absf(steer) > 0.18:
+			# Gentle fade while still steering through the corner after releasing brake
+			drift_blend = move_toward(drift_blend, 0.65, delta * 1.1)
 		else:
-			drift_charge += delta * (0.85 + 0.55 * absf(steer))
-			var new_tier := 0
-			if drift_charge >= TIER2_TIME:
-				new_tier = 2
-			elif drift_charge >= TIER1_TIME:
-				new_tier = 1
-			if new_tier > drift_tier:
-				drift_tier = new_tier
-				drift_tier_reached.emit(self, drift_tier)
+			drift_blend = move_toward(drift_blend, 0.0, delta * 2.4)
+	else:
+		# Smoothly recover grip when off brake (unless still sliding hard from momentum)
+		var target_rec: float = 0.28 if (not airborne and fwd_speed > 13.0 and lat_speed_now > 5.5 and absf(steer) > 0.25) else 0.0
+		drift_blend = move_toward(drift_blend, target_rec, delta * 1.9)
+
+	var natural_slide: bool = (not airborne and fwd_speed > 11.5 and (lat_speed_now > 4.6 or steer_load > 0.62))
+	var keep_drift: bool = not airborne and fwd_speed > 10.0 and drift_blend > 0.34
+	if keep_drift:
+		if not drifting:
+			drifting = true
+			drift_dir = signf(steer) if absf(steer) > 0.1 else drift_dir
+		drift_charge += delta * (0.70 + 0.55 * absf(steer)) * drift_blend
+		var new_tier := 0
+		if drift_charge >= TIER2_TIME:
+			new_tier = 2
+		elif drift_charge >= TIER1_TIME:
+			new_tier = 1
+		if new_tier > drift_tier:
+			drift_tier = new_tier
+			drift_tier_reached.emit(self, drift_tier)
 	else:
 		if drifting:
-			# Release drift -> award crisp Arcade Drift Mini/Super Boost!
 			if drift_tier == 2:
-				trigger_boost(1.25, 1.48)
+				trigger_boost(1.05, 1.34 * car_boost_mult)
 			elif drift_tier == 1:
-				trigger_boost(0.80, 1.32)
+				trigger_boost(0.70, 1.22 * car_boost_mult)
 			drifting = false
-			drift_dir = 0.0
 			drift_charge = 0.0
 			drift_tier = 0
+		elif natural_slide:
+			drift_charge = minf(drift_charge + delta * 0.42, TIER1_TIME * 0.90)
+		else:
+			drift_charge = maxf(drift_charge - delta * 1.4, 0.0)
 
-	# Steering yaw update (+ weighty inertia + impact spin wobble!)
+	# Progressive steering yaw (ZERO instant forced sideways kick on a light brake tap!)
 	var speed_factor := clampf(absf(fwd_speed) / 16.0, 0.22, 1.0)
-	var turn_input := steer_inertia
-	if drifting:
-		turn_input = drift_dir * 0.60 + steer_inertia * 0.66
+	var drift_turn_target := drift_dir * 0.18 + steer_inertia * 0.88
+	var turn_input := lerpf(steer_inertia, drift_turn_target, drift_blend)
 	var rev_sign := -1.0 if fwd_speed < -1.0 else 1.0
-	var air_steer_mult := 0.22 if airborne else (DRIFT_STEER_MULT if drifting else 1.0)
+	var base_steer_mult := lerpf(1.0, 1.14, steer_load)
+	var peak_drift_mult := lerpf(1.0, car_drift_steer_mult, 0.72)
+	var air_steer_mult := 0.22 if airborne else lerpf(base_steer_mult, peak_drift_mult, drift_blend)
 	if not crashing:
-		heading += turn_input * STEER_RATE * speed_factor * air_steer_mult * rev_sign * delta
+		heading += turn_input * car_steer_rate * speed_factor * air_steer_mult * rev_sign * delta
 	heading += spin_vel * delta
 	spin_vel = lerpf(spin_vel, 0.0, clampf((2.2 if crashing else 6.2) * delta, 0.0, 1.0))
 
@@ -681,6 +751,11 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float, wa
 				water_exit_cd = 1.1
 				water_exited.emit(self, clampf(speed / 24.0, 0.40, 1.05))
 
+	# Per-car offroad capability (Impreza 22B shines on gravel/sand/mud/water; Escort slides wilder!)
+	if offtrack_level > 0:
+		target_grip_mult *= car_offroad_grip
+		target_spd_mult = minf(1.0, target_spd_mult * lerpf(1.0, car_offroad_grip, 0.28))
+
 	var blend_r: float = clampf(delta * 6.5, 0.0, 1.0)
 	smooth_speed_mult = lerpf(smooth_speed_mult, target_spd_mult, blend_r)
 	smooth_drag_add = lerpf(smooth_drag_add, target_drag_add, blend_r)
@@ -688,7 +763,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float, wa
 	smooth_accel_mult = lerpf(smooth_accel_mult, target_accel_mult, blend_r)
 
 	# Acceleration & top speed
-	var max_spd := MAX_SPEED * (ai_skill * ai_rubber_band if is_ai else 1.0)
+	var max_spd := car_max_speed * (ai_skill * ai_rubber_band if is_ai else 1.0)
 	if boost_timer > 0.0:
 		max_spd *= maxf(boost_power, 1.25)
 		smooth_speed_mult = maxf(smooth_speed_mult, 0.88)
@@ -696,30 +771,43 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float, wa
 		max_spd *= smooth_speed_mult
 
 	if not airborne:
-		var accel_val := ACCEL * (1.55 if boost_timer > 0.0 else 1.0) * smooth_accel_mult
+		var accel_val := car_accel * (1.55 if boost_timer > 0.0 else 1.0) * smooth_accel_mult
 		if throttle > 0.01:
 			velocity += fwd * (throttle * accel_val * delta)
 		if want_brake:
 			if fwd_speed > 2.5:
-				velocity -= fwd * (BRAKE_FORCE * delta)
+				# Smoothly ease braking force only as drift builds up (so short taps slow cleanly!)
+				var brk_mult := lerpf(1.0, 0.56, drift_blend)
+				velocity -= fwd * (car_brake * brk_mult * delta)
 			else:
-				velocity -= fwd * (ACCEL * 0.72 * delta)
+				velocity -= fwd * (car_accel * 0.72 * delta)
 		if boost_timer > 0.0:
-			velocity += fwd * (24.0 * delta)
+			velocity += fwd * (24.0 * car_boost_mult * delta)
 
-		# Lateral grip with smooth exponential decay (long sweeping rally slides!)
+		# Launch wheelspin (scaled per car: wild Escort RWD / Quattro turbo chirp vs grippy Impreza AWD!)
+		var target_ws := 0.0
+		if controls_enabled and not want_brake and throttle > 0.35 and fwd_speed < 14.0 and fwd_speed > -1.0:
+			var loose_mult := 1.38 if offtrack_level > 0 else 1.0
+			target_ws = clampf(1.0 - fwd_speed / 13.5, 0.0, 1.0) * throttle * car_wheelspin_factor * loose_mult
+		wheelspin = lerpf(wheelspin, target_ws, clampf(delta * 13.0, 0.0, 1.0))
+		if wheelspin > 0.35 and fwd_speed < 8.5 and car_wheelspin_factor >= 0.95 and not crashing:
+			spin_vel += sin(Time.get_ticks_msec() * 0.021 + float(car_index) * 1.9) * wheelspin * 0.95 * delta
+
+		# Smooth progressive grip curve (no abrupt snap from asphalt grip to deep slide!)
 		var lat_spd := velocity.dot(right)
-		var grip := (1.45 if drifting else 5.4) * smooth_grip_mult
+		var base_grip := lerpf(lerpf(5.0, 2.35, steer_load), 1.85, drift_blend)
+		var grip := base_grip * smooth_grip_mult
 		lat_spd *= exp(-grip * delta)
 		var cur_fwd := velocity.dot(fwd)
-		var drag := (0.42 if throttle > 0.01 else 1.85) + smooth_drag_add
-		if drifting:
-			drag += 0.24
+		var drag := (0.42 if throttle > 0.01 else 1.85) + smooth_drag_add + drift_blend * 0.14
+		if steer_load > 0.35 and drift_blend < 0.2:
+			drag += steer_load * 0.10
 		cur_fwd *= exp(-drag * delta)
 		cur_fwd = clampf(cur_fwd, -REVERSE_SPEED * smooth_speed_mult, max_spd)
 		velocity = fwd * cur_fwd + right * lat_spd
 	else:
 		# Subtle air control drag
+		wheelspin = lerpf(wheelspin, 0.0, clampf(delta * 10.0, 0.0, 1.0))
 		velocity = velocity.lerp(velocity * 0.99, delta)
 
 	# Integrate horizontal motion (remember exact previous XZ for deterministic ramp face checks!)
@@ -763,6 +851,37 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float, wa
 					drifting = false
 					drift_charge = 0.0
 					drift_tier = 0
+
+	# Solid checkpoint post collisions (exact world XZ matching TrackBuilder.collision_posts!)
+	if not over_wall and not track.collision_posts.is_empty():
+		var car_col_r: float = 1.08
+		for post_d: Dictionary in track.collision_posts:
+			var pp: Vector3 = post_d["pos"]
+			var pr: float = float(post_d["radius"])
+			var ph: float = float(post_d["height"])
+			if height_y > ph + 0.3:
+				continue
+			var dx_p: float = global_position.x - pp.x
+			var dz_p: float = global_position.z - pp.z
+			var min_d: float = car_col_r + pr
+			var dist_sq_p: float = dx_p * dx_p + dz_p * dz_p
+			if dist_sq_p < min_d * min_d:
+				var dist_p: float = sqrt(maxf(dist_sq_p, 0.0001))
+				var push_n := Vector3(dx_p / dist_p, 0.0, dz_p / dist_p)
+				global_position.x = pp.x + push_n.x * min_d
+				global_position.z = pp.z + push_n.z * min_d
+				var vn_p: float = velocity.dot(push_n)
+				if vn_p < 0.0:
+					var imp_p: float = -vn_p
+					velocity -= push_n * (vn_p * 1.48)
+					velocity *= clampf(0.86 - imp_p * 0.015, 0.45, 0.85)
+					if imp_p > 3.5 and wall_bump_cooldown <= 0.0:
+						var severe_p: bool = imp_p >= 14.0 and not crashing
+						apply_impact(push_n * minf(imp_p * 0.38, 8.0), clampf(imp_p / 11.0, 0.35, 1.45), severe_p, false)
+					if drifting and imp_p > 6.5:
+						drifting = false
+						drift_charge = 0.0
+						drift_tier = 0
 
 	# Boost pads (only inside the track!)
 	if not airborne and not over_wall and not crashing and boost_pad_cooldown <= 0.0:
@@ -972,13 +1091,12 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float, wa
 		tumble_roll_vel = lerpf(tumble_roll_vel, 0.0, clampf(delta * 2.1, 0.0, 1.0))
 		velocity *= clampf(1.0 - delta * 2.4, 0.0, 1.0)
 	else:
-		# Smoothly damped slip angle (deadzone + gentle gain prevents any visual twitching!)
+		# Smoothly damped slip angle scaling proportionally with real drift_blend (zero snap!)
 		var lat_v_vis: float = velocity.dot(get_right_vec())
 		var target_slip := 0.0
-		if absf(lat_v_vis) > 1.0:
-			target_slip = clampf(-lat_v_vis * 0.015, -0.34, 0.34)
-		if drifting:
-			target_slip = clampf(drift_dir * 0.30 + steer_inertia * 0.10, -0.44, 0.44)
+		if absf(lat_v_vis) > 0.75:
+			target_slip = clampf(-lat_v_vis * 0.020, -0.36, 0.36)
+		target_slip = clampf(target_slip + drift_dir * 0.14 * drift_blend, -0.42, 0.42)
 		visual_slip = lerpf(visual_slip, target_slip, 1.0 - exp(-6.8 * delta))
 
 		var target_pitch := 0.0
@@ -990,7 +1108,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float, wa
 			target_pitch = clampf(asin(clampf(slope_fwd_proj, -0.7, 0.7)), -0.35, 0.35)
 		else:
 			if throttle > 0.1 and not want_brake:
-				target_pitch = 0.064 if boost_timer > 0.0 else 0.036
+				target_pitch = 0.068 if boost_timer > 0.0 else (0.042 + wheelspin * 0.045)
 			elif want_brake:
 				target_pitch = -0.072
 		body_pitch = lerpf(body_pitch, target_pitch, clampf(delta * 7.8, 0.0, 1.0))
@@ -1094,20 +1212,22 @@ func _update_visuals(delta: float) -> void:
 		_label_marker.position.y = 3.25 + sin(Time.get_ticks_msec() * 0.006) * 0.25
 		_label_marker.rotation.y += delta * 2.4
 
-	# Wheel spin & front steering
-	wheel_spin -= (speed / 0.35) * delta
+	# Wheel spin & front steering (tires spin rapidly faster than road speed during launch wheelspin!)
+	var eff_spin_spd: float = speed + wheelspin * 22.0
+	wheel_spin -= (eff_spin_spd / 0.35) * delta
 	for i in range(_wheels.size()):
 		_wheels[i].rotation.x = wheel_spin
 	for p in _front_pivots:
 		p.rotation.y = steer_visual * 0.48
 
 	# Dedicated dust vs water spray emitters so water ONLY splashes inside water!
-	var in_water: bool = (offtrack_level == 4 or offtrack_level == 5) and not airborne and speed > 6.0
+	var in_water: bool = (offtrack_level == 4 or offtrack_level == 5) and not airborne and (speed > 5.0 or wheelspin > 0.25)
 	_splash_l.emitting = in_water
 	_splash_r.emitting = in_water
 
+	var is_spinning: bool = wheelspin > 0.16 and not airborne
 	var is_sliding: bool = drifting or absf(velocity.dot(get_right_vec())) > 3.6
-	var show_smoke := (is_sliding or (offtrack_level >= 1 and offtrack_level <= 3) or crashing) and (not in_water) and (not airborne or crashing) and speed > 6.5
+	var show_smoke := (is_sliding or is_spinning or (offtrack_level >= 1 and offtrack_level <= 3 and speed > 6.5) or crashing) and (not in_water) and (not airborne or crashing) and (speed > 6.5 or is_spinning)
 	_smoke_l.emitting = show_smoke
 	_smoke_r.emitting = show_smoke
 	var target_dust_col := Color(0.82, 0.81, 0.78, 0.42) # asphalt light tire smoke
@@ -1131,10 +1251,10 @@ func _update_visuals(delta: float) -> void:
 
 	_boost_flame.emitting = boost_timer > 0.0
 
-	# Persistent surface-colored tire marks (rubber / golden sand rut / dark mud track!)
-	if skidmarks != null and not airborne and (is_sliding or offtrack_level > 0 or (braking_visual and speed > 18.0)):
-		var rear_l := _visual_root.to_global(Vector3(-0.92, 0.0, 1.12))
-		var rear_r := _visual_root.to_global(Vector3( 0.92, 0.0, 1.12))
+	# Persistent surface-colored tire marks (burnout launch / rubber / golden sand rut / dark mud track!)
+	if skidmarks != null and not airborne and (is_sliding or wheelspin > 0.22 or offtrack_level > 0 or (braking_visual and speed > 18.0)):
+		var rear_l := _visual_root.to_global(Vector3(-car_wheel_x, 0.0, car_rear_z))
+		var rear_r := _visual_root.to_global(Vector3( car_wheel_x, 0.0, car_rear_z))
 		if _has_prev_rear:
 			var tint := Color(0.08, 0.08, 0.09, 0.44)
 			if offtrack_level == 1:

@@ -24,9 +24,11 @@ var track: TrackBuilder
 var skidmarks: SkidmarkManager
 var sound: SoundManager
 const TouchControlsScript := preload("res://scripts/touch_controls.gd")
+const CarCatalogScript := preload("res://scripts/car_catalog.gd")
 
 var hud: HudManager
 var touch_controls: TouchControlsScript
+var selected_car_index: int = 1 # Default: Lancia Delta HF Integrale (Tier B)
 var ghost: GhostRecorder
 var camera: Camera3D
 var ambient_motes: CPUParticles3D
@@ -45,6 +47,7 @@ var race_elapsed: float = 0.0
 var best_rally_time: float = INF
 var current_track_is_rally: bool = false
 var _rally_cam_target: Vector3 = Vector3.ZERO
+var _cam_zoom_smooth: float = 0.0
 
 func _ready() -> void:
 	is_lite_platform = (
@@ -78,6 +81,7 @@ func _ready() -> void:
 	hud.start_race_pressed.connect(_start_race_mode)
 	hud.start_time_trial_pressed.connect(_start_time_trial_mode)
 	hud.start_rally_pressed.connect(_start_rally_mode)
+	hud.car_selected.connect(_on_car_selected)
 	hud.restart_pressed.connect(_restart_current)
 	hud.menu_pressed.connect(_return_to_menu)
 	hud.resume_pressed.connect(_toggle_pause)
@@ -237,6 +241,8 @@ func _setup_ambient_motes() -> void:
 	ambient_motes = motes
 
 func _build_ghost_visual() -> void:
+	if ghost_visual != null:
+		ghost_visual.queue_free()
 	ghost_visual = Node3D.new()
 	ghost_visual.visible = false
 	add_child(ghost_visual)
@@ -244,11 +250,22 @@ func _build_ghost_visual() -> void:
 	ghost_body_node = Node3D.new()
 	ghost_visual.add_child(ghost_body_node)
 
-	var bs := load("res://assets/models/car_body.glb") as PackedScene
+	var spec: Dictionary = CarCatalogScript.get_car(selected_car_index)
+	var bs := load(str(spec.get("model", "res://assets/models/car_body.glb"))) as PackedScene
+	if bs == null:
+		bs = load("res://assets/models/car_body.glb") as PackedScene
 	if bs:
 		var bi := bs.instantiate() as Node3D
 		BauhausPalette.apply_ghost_material(bi)
 		ghost_body_node.add_child(bi)
+
+func _on_car_selected(idx: int) -> void:
+	selected_car_index = ((idx % CarCatalogScript.count()) + CarCatalogScript.count()) % CarCatalogScript.count()
+	sound.play_click()
+	hud.set_selected_car(selected_car_index)
+	_build_ghost_visual()
+	if state == GameState.MENU:
+		_spawn_cars(true)
 
 func _clear_cars() -> void:
 	for c in cars:
@@ -262,12 +279,18 @@ func _spawn_cars(attract: bool) -> void:
 	_clear_cars()
 	var solo: bool = (not attract and (mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY))
 	var count := 1 if solo else 4
+	var ai_pool: Array[int] = []
+	for k in range(CarCatalogScript.count()):
+		if k != selected_car_index:
+			ai_pool.append(k)
 	for i in range(count):
 		var c := CarController.new()
 		var is_p := (not attract and i == 0)
 		var is_ai := (attract or i > 0)
+		var spec_idx: int = selected_car_index if i == 0 else ai_pool[(i - 1) % ai_pool.size()]
+		var spec: Dictionary = CarCatalogScript.get_car(spec_idx)
 		add_child(c)
-		c.setup(i, track, skidmarks, is_p, is_ai, TOTAL_LAPS)
+		c.setup(i, track, skidmarks, is_p, is_ai, TOTAL_LAPS, spec)
 		c.controls_enabled = attract
 		if is_p:
 			player_car = c
@@ -294,6 +317,7 @@ func _enter_attract_menu() -> void:
 		touch_controls.set_active_allowed(false)
 	_rebuild_track(false)
 	_spawn_cars(true)
+	hud.set_selected_car(selected_car_index)
 	hud.show_menu(ghost.best_time)
 
 func _start_race_mode() -> void:
@@ -326,20 +350,25 @@ func _begin_session() -> void:
 	if track.is_rally_stage:
 		track.update_checkpoint_visuals(0)
 	_spawn_cars(false)
-	if mode == GameMode.RALLY and player_car != null:
+	_cam_zoom_smooth = 0.0
+	var vp_start: Vector2 = get_viewport().get_visible_rect().size
+	var start_port_follow: bool = (vp_start.y > vp_start.x * 1.02 and mode == GameMode.RACE)
+	if (mode == GameMode.RALLY or start_port_follow) and player_car != null:
 		var p_start: Vector3 = player_car.global_position
 		_rally_cam_target = Vector3(p_start.x, 0.0, p_start.z)
-		camera.position = _rally_cam_target + Vector3(0.0, 54.0, 44.0)
+		var init_off := Vector3(0.0, 62.0, 48.0) if start_port_follow else Vector3(0.0, 54.0, 44.0)
+		camera.position = _rally_cam_target + init_off
 		camera.look_at(_rally_cam_target, Vector3.UP)
 	else:
 		camera.position = BASE_CAM_POS
 		camera.look_at(BASE_CAM_TARGET, Vector3.UP)
 	ghost.reset_recording()
 	race_elapsed = 0.0
-	countdown_timer = 3.25
+	countdown_timer = 3.55
 	countdown_step = -1
 	state = GameState.COUNTDOWN
 	hud.show_hud(mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY)
+	hud.show_countdown_lights(0, false)
 	if touch_controls:
 		touch_controls.set_active_allowed(true)
 	for c in cars:
@@ -397,19 +426,21 @@ func _process(delta: float) -> void:
 
 	if state == GameState.COUNTDOWN:
 		countdown_timer -= delta
-		var step: int = int(ceilf(countdown_timer))
-		if step != countdown_step and step >= 1 and step <= 3:
-			countdown_step = step
-			var col := BauhausPalette.RED if step == 3 else (BauhausPalette.YELLOW if step == 2 else BauhausPalette.BLUE)
-			hud.show_countdown(str(step), col)
-			sound.play_beep()
-		elif countdown_timer <= 0.0:
+		# Authentic 5-lamp Rallye start light sequence (0.58s per red lamp + ~0.65s suspense hold!)
+		var elapsed_cd: float = 3.55 - countdown_timer
+		var lit: int = clampi(int(floorf(elapsed_cd / 0.58)) + 1, 1, 5)
+		if countdown_timer > 0.0:
+			if lit != countdown_step:
+				countdown_step = lit
+				hud.show_countdown_lights(lit, false)
+				sound.play_beep()
+		else:
 			state = GameState.RACING
-			hud.show_countdown("LOS!", BauhausPalette.TEAL)
+			hud.show_countdown_lights(5, true)
 			sound.play_go()
 			for c in cars:
 				c.controls_enabled = true
-			get_tree().create_timer(0.65).timeout.connect(func():
+			get_tree().create_timer(0.75).timeout.connect(func():
 				if state == GameState.RACING:
 					hud.hide_countdown()
 			)
@@ -427,7 +458,8 @@ func _process(delta: float) -> void:
 					ghost_body_node.rotation.x = float(gs["pitch"])
 					ghost_body_node.rotation.z = float(gs["roll"])
 		if player_car != null:
-			sound.update_car_audio(player_car.speed / CarController.MAX_SPEED, player_car.drifting, player_car.boost_timer > 0.0, player_car.airborne, true)
+			var audio_spd: float = maxf(player_car.speed, player_car.wheelspin * 12.0) / maxf(player_car.car_max_speed, 1.0)
+			sound.update_car_audio(audio_spd, player_car.drifting or player_car.wheelspin > 0.22, player_car.boost_timer > 0.0, player_car.airborne, true)
 			hud.update_hud(
 				_get_player_rank(),
 				cars.size(),
@@ -520,24 +552,35 @@ func _update_camera(delta: float) -> void:
 	shake_amount = lerpf(shake_amount, 0.0, clampf(delta * 9.0, 0.0, 1.0))
 	var shake := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * shake_amount
 
-	if mode == GameMode.RALLY and state != GameState.MENU and player_car != null:
-		# Calm, rock-steady scrolling telephoto camera (zero whip-panning on drifts/hairpins!)
+	var vp_sz: Vector2 = get_viewport().get_visible_rect().size
+	var is_portrait_view: bool = vp_sz.y > vp_sz.x * 1.02
+	var use_portrait_race_follow: bool = (is_portrait_view and mode == GameMode.RACE)
+	var use_follow_cam: bool = (state != GameState.MENU and player_car != null and (mode == GameMode.RALLY or use_portrait_race_follow))
+
+	if use_follow_cam:
+		# Calm, rock-steady scrolling telephoto camera (Rallye + Portrait-Mode Race!)
 		var car_xz := Vector3(player_car.global_position.x, 0.0, player_car.global_position.z)
 		var vel_xz := Vector3(player_car.velocity.x, 0.0, player_car.velocity.z)
 		var lead: Vector3 = vel_xz * 0.14
 		if lead.length() > 4.5:
 			lead = lead.normalized() * 4.5
 		var raw_target: Vector3 = car_xz + lead
-		_rally_cam_target = _rally_cam_target.lerp(raw_target, 1.0 - exp(-4.8 * delta))
-		var rally_offset := Vector3(0.0, 54.0, 44.0)
-		var desired_pos: Vector3 = _rally_cam_target + rally_offset + shake
+		_rally_cam_target = _rally_cam_target.lerp(raw_target, 1.0 - exp(-5.0 * delta))
+
+		# Minimal, ultra-smooth speed-based zoom out (no FOV warping!)
+		var target_zoom: float = clampf(player_car.speed / maxf(player_car.car_max_speed, 1.0), 0.0, 1.15)
+		_cam_zoom_smooth = lerpf(_cam_zoom_smooth, target_zoom, 1.0 - exp(-2.8 * delta))
+		var zoom_mult: float = 1.0 + _cam_zoom_smooth * 0.14
+
+		var base_off := Vector3(0.0, 62.0, 48.0) if use_portrait_race_follow else Vector3(0.0, 54.0, 44.0)
+		var desired_pos: Vector3 = _rally_cam_target + base_off * zoom_mult + shake
 		camera.position = camera.position.lerp(desired_pos, 1.0 - exp(-5.8 * delta))
 		camera.fov = BASE_CAM_FOV
 		camera.look_at(_rally_cam_target, Vector3.UP)
 		if ambient_motes:
 			ambient_motes.position = Vector3(_rally_cam_target.x, 8.0, _rally_cam_target.z)
 		if key_sun:
-			key_sun.directional_shadow_max_distance = 145.0
+			key_sun.directional_shadow_max_distance = 155.0
 		return
 
 	# GP Circuit whole-track telephoto overview (ultra-steady)

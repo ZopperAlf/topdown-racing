@@ -25,6 +25,7 @@ var total_length: float = 1.0
 var boost_pads: Array[Dictionary] = []
 var ramps: Array[Dictionary] = []
 var checkpoints: Array[Dictionary] = []
+var collision_posts: Array[Dictionary] = []
 var puddles: Array[Dictionary] = []
 var streams: Array[Dictionary] = []
 
@@ -58,6 +59,7 @@ func build(p_rally_stage: bool = false) -> void:
 	_build_smooth_curbs()
 	_build_rally_guardrails()
 	_build_start_finish_graphics()
+	collision_posts.clear()
 	if is_rally_stage:
 		_build_rally_checkpoints()
 		_build_rally_water_features()
@@ -1062,6 +1064,13 @@ void fragment() {
 func _build_rally_checkpoints() -> void:
 	checkpoints.clear()
 	var cp_fracs: Array[float] = [0.16, 0.32, 0.48, 0.64, 0.78, 0.90]
+	var pillar_off: float = WALL_HALF_WIDTH - 0.55 # flush with outer retaining wall, inner face at 9.70m
+	var pillar_w := 1.10
+	var pillar_h := 5.20
+	var pillar_d := 1.10
+	var mat_pillar := BauhausPalette.make_matte(BauhausPalette.CREAM, 0.5, 0.1)
+	var mat_plinth := BauhausPalette.make_matte(Color("#3D3B37"), 0.78, 0.12)
+
 	for idx in range(cp_fracs.size()):
 		var s: float = cp_fracs[idx] * total_length
 		var sp := sample_at_s(s)
@@ -1069,38 +1078,87 @@ func _build_rally_checkpoints() -> void:
 		var tang: Vector3 = sp["tan"]
 		var nor: Vector3 = sp["normal"]
 		var yaw: float = atan2(tang.x, tang.z)
+		var curv_here: float = absf(float(sp["curvature"]))
+		var has_curb: bool = curv_here >= 0.014
 
 		var gate := Node3D.new()
 		gate.position = pos
 		gate.rotation.y = yaw
 		add_child(gate)
 
-		# Sleek left/right checkpoint beacon pillars + glowing overhead bar
+		# Heavy wall-anchored checkpoint pillars (full collision!) + glowing overhead beam across ENTIRE corridor
 		var mat_bar := BauhausPalette.make_emissive(BauhausPalette.YELLOW, 1.8, 0.25)
 		var pillar_m := BoxMesh.new()
-		pillar_m.size = Vector3(0.55, 4.6, 0.55)
+		pillar_m.size = Vector3(pillar_w, pillar_h, pillar_d)
+		var plinth_m := BoxMesh.new()
+		plinth_m.size = Vector3(pillar_w + 0.18, 1.25, pillar_d + 0.18)
+
 		for side: float in [-1.0, 1.0]:
 			var pm := MeshInstance3D.new()
 			pm.mesh = pillar_m
-			pm.position = Vector3(side * (ROAD_HALF_WIDTH + 0.8), 2.3, 0.0)
-			pm.material_override = BauhausPalette.make_matte(BauhausPalette.CREAM, 0.5, 0.1)
+			pm.position = Vector3(side * pillar_off, pillar_h * 0.5, 0.0)
+			pm.material_override = mat_pillar
 			gate.add_child(pm)
 
+			var pl := MeshInstance3D.new()
+			pl.mesh = plinth_m
+			pl.position = Vector3(side * pillar_off, 0.625, 0.0)
+			pl.material_override = mat_plinth
+			gate.add_child(pl)
+
+			# Physics collider (Layer 1) for completeness + Jolt ray/shape queries
+			var sb := StaticBody3D.new()
+			sb.position = Vector3(side * pillar_off, pillar_h * 0.5, 0.0)
+			sb.collision_layer = 1
+			sb.collision_mask = 0
+			var cs := CollisionShape3D.new()
+			var bshape := BoxShape3D.new()
+			bshape.size = Vector3(pillar_w + 0.12, pillar_h, pillar_d + 0.12)
+			cs.shape = bshape
+			sb.add_child(cs)
+			gate.add_child(sb)
+
+			# Exact world-space collision post for CarController (rotation.y=yaw maps local +X to -nor!)
+			var p_world: Vector3 = pos + nor * (-side * pillar_off)
+			collision_posts.append({
+				"pos": p_world,
+				"radius": 0.62,
+				"height": pillar_h,
+			})
+
 		var beam_m := BoxMesh.new()
-		beam_m.size = Vector3((ROAD_HALF_WIDTH + 0.8) * 2.0 + 0.6, 0.62, 0.42)
+		beam_m.size = Vector3(WALL_HALF_WIDTH * 2.0 + 0.5, 0.68, 0.52)
 		var bm := MeshInstance3D.new()
 		bm.mesh = beam_m
-		bm.position = Vector3(0.0, 4.6, 0.0)
+		bm.position = Vector3(0.0, pillar_h - 0.18, 0.0)
 		bm.material_override = mat_bar
 		gate.add_child(bm)
 
-		# Subtle painted strip across the road under each checkpoint
-		var strip_m := PlaneMesh.new()
-		strip_m.size = Vector2(ROAD_HALF_WIDTH * 2.0, 1.15)
+		# Full wall-to-wall glowing ground strip spanning asphalt, curbs AND sand/gravel/earth shoulders!
+		var strip_st := SurfaceTool.new()
+		strip_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var curb_out_x: float = ROAD_HALF_WIDTH + CURB_WIDTH
+		var curb_in_x: float = ROAD_HALF_WIDTH - 0.08
+		var curb_y: float = ROAD_Y + 0.18 if has_curb else ROAD_Y + 0.052
+		var flat_y: float = ROAD_Y + 0.052
+		var xs: Array[float] = [-WALL_HALF_WIDTH, -curb_out_x, -curb_in_x, curb_in_x, curb_out_x, WALL_HALF_WIDTH]
+		var ys: Array[float] = [flat_y, curb_y, flat_y, flat_y, curb_y, flat_y]
+		var hd := 0.62
+		for bi in range(xs.size() - 1):
+			var xa: float = xs[bi]
+			var xb: float = xs[bi + 1]
+			var ya: float = ys[bi]
+			var yb: float = ys[bi + 1]
+			_add_quad_up(
+				strip_st,
+				Vector3(xa, ya, -hd),
+				Vector3(xa, ya,  hd),
+				Vector3(xb, yb,  hd),
+				Vector3(xb, yb, -hd)
+			)
+		strip_st.set_material(mat_bar)
 		var sm := MeshInstance3D.new()
-		sm.mesh = strip_m
-		sm.position = Vector3(0.0, ROAD_Y + 0.04, 0.0)
-		sm.material_override = mat_bar
+		sm.mesh = strip_st.commit()
 		sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		gate.add_child(sm)
 

@@ -75,7 +75,6 @@ var _is_portrait: bool = false
 var _pad_left: Panel
 var _pad_right: Panel
 var _pad_gas: Panel
-var _pad_drift: Panel
 var _pad_brake: Panel
 var _pad_reset: Panel
 var _pad_pause: Panel
@@ -192,8 +191,7 @@ func _build_ui() -> void:
 	_pad_left  = _create_pad("steer_left",  Color("#1D222B"), "",      "left")
 	_pad_right = _create_pad("steer_right", Color("#1D222B"), "",      "right")
 	_pad_gas   = _create_pad("accelerate",  Color("#2D6B59"), "GAS",   "",     28)
-	_pad_drift = _create_pad("drift",       Color("#D9941E"), "DRIFT", "",     22)
-	_pad_brake = _create_pad("brake",       Color("#9E3022"), "BRK",   "",     22)
+	_pad_brake = _create_pad("brake",       Color("#9E3022"), "BRK",   "",     24)
 	_pad_reset = _create_pad("_reset",      Color("#1D222B"), "",      "reset", 24, true)
 	_pad_pause = _create_pad("_pause",      Color("#1D222B"), "",      "pause", 24, true)
 	_pad_fs    = _create_pad("_fullscreen", Color("#2A5988"), "",      "fullscreen", 24, true)
@@ -204,7 +202,7 @@ func _layout_pads() -> void:
 	_is_portrait = vp.y > vp.x * 1.02
 
 	if _is_portrait:
-		# Extra-large Portrait thumb zones (scaled for 1600px-wide expand canvas on phones!)
+		# Extra-large single-row Portrait thumb zones: [ ◀ ] [ ▶ ]   [ BRK ] [ GAS ] (no Drift button!)
 		var w: float = vp.x
 		var gap: float = 18.0
 		var margin: float = 24.0
@@ -212,40 +210,35 @@ func _layout_pads() -> void:
 		var pad_h: float = clampf(vp.y * 0.12, 220.0, 420.0)
 		var bot: float = -36.0
 		var top: float = bot - pad_h
-		var upper_h: float = pad_h * 0.56
 
-		# Bottom row across full phone width: [ ◀ ] [ ▶ ]   [ DRIFT ] [ GAS ]
+		# Single super clean row across full width (zero upper row blocking the road!)
 		_set_pad_rect(_pad_left,  Control.PRESET_BOTTOM_LEFT,  margin,                        top, margin + half_w,                         bot)
 		_set_pad_rect(_pad_right, Control.PRESET_BOTTOM_LEFT,  margin + half_w + gap,         top, margin + half_w * 2.0 + gap,             bot)
-		_set_pad_rect(_pad_drift, Control.PRESET_BOTTOM_RIGHT, -(margin + half_w * 2.0 + gap), top, -(margin + half_w + gap),               bot)
+		_set_pad_rect(_pad_brake, Control.PRESET_BOTTOM_RIGHT, -(margin + half_w * 2.0 + gap), top, -(margin + half_w + gap),               bot)
 		_set_pad_rect(_pad_gas,   Control.PRESET_BOTTOM_RIGHT, -(margin + half_w),            top, -margin,                                 bot)
-		_set_pad_rect(_pad_brake, Control.PRESET_BOTTOM_RIGHT, -(margin + half_w),            top - gap - upper_h, -margin, top - gap)
 
 		# Large top-right utility buttons in Portrait (incl. Fullscreen + Landscape Lock on Web!)
 		var u_sz: float = clampf(w * 0.095, 112.0, 152.0)
-		var u_top: float = 152.0
+		var u_top: float = 204.0
 		_set_pad_rect(_pad_pause, Control.PRESET_TOP_RIGHT, -(margin + u_sz), u_top, -margin, u_top + u_sz)
 		_set_pad_rect(_pad_reset, Control.PRESET_TOP_RIGHT, -(margin + u_sz * 2.0 + gap), u_top, -(margin + u_sz + gap), u_top + u_sz)
 		_set_pad_rect(_pad_fs,    Control.PRESET_TOP_RIGHT, -(margin + u_sz * 3.0 + gap * 2.0), u_top, -(margin + u_sz * 2.0 + gap * 2.0), u_top + u_sz)
 
 		_set_pad_font_size(_pad_gas, 56)
-		_set_pad_font_size(_pad_drift, 42)
-		_set_pad_font_size(_pad_brake, 46)
+		_set_pad_font_size(_pad_brake, 48)
 		_set_all_corner_radius(30)
 	else:
-		# Sleek Landscape ergonomic layout
-		_set_pad_rect(_pad_left,  Control.PRESET_BOTTOM_LEFT,   28.0, -172.0, 168.0, -28.0)
-		_set_pad_rect(_pad_right, Control.PRESET_BOTTOM_LEFT,  186.0, -172.0, 326.0, -28.0)
-		_set_pad_rect(_pad_gas,   Control.PRESET_BOTTOM_RIGHT, -172.0, -182.0,  -28.0,  -28.0)
-		_set_pad_rect(_pad_drift, Control.PRESET_BOTTOM_RIGHT, -318.0, -162.0, -190.0,  -28.0)
-		_set_pad_rect(_pad_brake, Control.PRESET_BOTTOM_RIGHT, -172.0, -286.0,  -28.0, -198.0)
-		_set_pad_rect(_pad_pause, Control.PRESET_TOP_RIGHT,  -86.0, 132.0,  -24.0, 194.0)
-		_set_pad_rect(_pad_reset, Control.PRESET_TOP_RIGHT, -158.0, 132.0,  -96.0, 194.0)
-		_set_pad_rect(_pad_fs,    Control.PRESET_TOP_RIGHT, -230.0, 132.0, -168.0, 194.0)
+		# Clean Landscape ergonomic layout: [ ◀ ] [ ▶ ] on left, [ BRK ] [ GAS ] on right
+		_set_pad_rect(_pad_left,  Control.PRESET_BOTTOM_LEFT,   28.0, -178.0, 178.0, -28.0)
+		_set_pad_rect(_pad_right, Control.PRESET_BOTTOM_LEFT,  196.0, -178.0, 346.0, -28.0)
+		_set_pad_rect(_pad_gas,   Control.PRESET_BOTTOM_RIGHT, -180.0, -190.0,  -28.0, -28.0)
+		_set_pad_rect(_pad_brake, Control.PRESET_BOTTOM_RIGHT, -338.0, -172.0, -198.0, -28.0)
+		_set_pad_rect(_pad_pause, Control.PRESET_TOP_RIGHT,  -98.0, 174.0,  -28.0, 244.0)
+		_set_pad_rect(_pad_reset, Control.PRESET_TOP_RIGHT, -180.0, 174.0, -110.0, 244.0)
+		_set_pad_rect(_pad_fs,    Control.PRESET_TOP_RIGHT, -262.0, 174.0, -192.0, 244.0)
 
-		_set_pad_font_size(_pad_gas, 26)
-		_set_pad_font_size(_pad_drift, 20)
-		_set_pad_font_size(_pad_brake, 20)
+		_set_pad_font_size(_pad_gas, 28)
+		_set_pad_font_size(_pad_brake, 24)
 		_set_all_corner_radius(20)
 
 func _set_all_corner_radius(rad: int) -> void:

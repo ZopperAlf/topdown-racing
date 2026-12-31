@@ -8,14 +8,29 @@ extends CanvasLayer
 signal start_race_pressed
 signal start_time_trial_pressed
 signal start_rally_pressed
+signal car_selected(index: int)
 signal restart_pressed
 signal menu_pressed
 signal resume_pressed
 signal mute_toggled
 signal touch_toggled
 
+const CarCatalogScript := preload("res://scripts/car_catalog.gd")
+
 var _menu_root: Control
 var _menu_best_lbl: Label
+var _sel_car_idx: int = 1
+var _car_panel: PanelContainer
+var _car_prev_btn: Button
+var _car_next_btn: Button
+var _car_tier_panel: PanelContainer
+var _car_tier_lbl: Label
+var _car_name_lbl: Label
+var _car_tag_lbl: Label
+var _car_kmh_lbl: Label
+var _car_stat_labels: Array[Label] = []
+var _car_stat_bars: Array[ProgressBar] = []
+var _car_stats_grid: GridContainer
 var _hud_root: Control
 var _pos_card: PanelContainer
 var _pos_big: Label
@@ -50,7 +65,8 @@ class PaceNoteIcon extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var cx: float = size.x * 0.5
+		draw_set_transform(Vector2.ZERO, 0.0, size / Vector2(62.0, 54.0))
+		var cx: float = 31.0
 		if kind == "WATER":
 			for row in range(3):
 				var y: float = 15.0 + float(row) * 12.0
@@ -103,6 +119,45 @@ class PaceNoteIcon extends Control:
 		])
 		draw_colored_polygon(head, stroke_col)
 
+class RallyStartLights extends Control:
+	var lit_count: int = 0 # 0..5 red lamps lit sequentially
+	var is_go: bool = false
+
+	func set_state(p_lit: int, p_go: bool) -> void:
+		lit_count = clampi(p_lit, 0, 5)
+		is_go = p_go
+		queue_redraw()
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		# Recessed horizontal dark gantry housing with top visor stripe
+		draw_rect(Rect2(0.0, 0.0, w, h * 0.14), Color(0.06, 0.07, 0.085, 0.95), true)
+		var slot_w: float = w / 5.0
+		var r: float = minf(slot_w * 0.34, h * 0.34)
+		var cy: float = h * 0.56
+		for i in range(5):
+			var cx: float = slot_w * (float(i) + 0.5)
+			# Socket rim
+			draw_circle(Vector2(cx, cy), r * 1.18, Color(0.05, 0.055, 0.07, 1.0))
+			draw_arc(Vector2(cx, cy), r * 1.18, 0.0, TAU, 28, Color(1.0, 1.0, 1.0, 0.12), maxf(1.5, r * 0.07), true)
+			if is_go:
+				# Crisp bright emerald GO! glow
+				draw_circle(Vector2(cx, cy), r * 1.38, Color(0.18, 0.95, 0.48, 0.24))
+				draw_circle(Vector2(cx, cy), r, Color("#2BEA78"))
+				draw_circle(Vector2(cx - r * 0.26, cy - r * 0.28), r * 0.28, Color(0.84, 1.0, 0.90, 0.72))
+			elif i < lit_count:
+				# Classic blazing crimson rally start lamp!
+				draw_circle(Vector2(cx, cy), r * 1.42, Color(1.0, 0.18, 0.10, 0.28))
+				draw_circle(Vector2(cx, cy), r, Color("#FF2E1E"))
+				draw_circle(Vector2(cx - r * 0.26, cy - r * 0.28), r * 0.28, Color(1.0, 0.80, 0.72, 0.72))
+			else:
+				# Dark unlit ruby glass lens
+				draw_circle(Vector2(cx, cy), r, Color("#2A1515"))
+				draw_circle(Vector2(cx - r * 0.22, cy - r * 0.24), r * 0.20, Color(1.0, 1.0, 1.0, 0.07))
+
+var _countdown_center: CenterContainer
+var _countdown_lights: RallyStartLights
 var _countdown_lbl: Label
 var _countdown_anim: float = 0.0
 var _finish_root: Control
@@ -113,6 +168,20 @@ var _pause_root: Control
 var _mute_btn: Button
 var _touch_btn: Button
 var _touch_ui_on: bool = false
+var _menu_box: PanelContainer
+var _menu_kicker: Label
+var _menu_title: Label
+var _menu_btn_row: BoxContainer
+var _menu_ctrl_lbl: Label
+var _speed_unit_lbl: Label
+var _banner_center: CenterContainer
+var _wrong_way_center: CenterContainer
+var _wrong_way_lbl: Label
+var _pacenote_center: CenterContainer
+var _finish_card: PanelContainer
+var _pause_title_lbl: Label
+var _tr_box: VBoxContainer
+var _tl_box: HBoxContainer
 var _br_box: VBoxContainer
 var _bl_box: HBoxContainer
 var _menu_buttons: Array[Button] = []
@@ -137,7 +206,8 @@ func _ready() -> void:
 	_build_countdown()
 	_build_finish()
 	_build_pause()
-	get_viewport().size_changed.connect(_relayout_bottom_hud)
+	get_viewport().size_changed.connect(_apply_responsive_layout)
+	_apply_responsive_layout()
 	show_menu(INF)
 
 func _make_label(text: String, font_size: int, color: Color = BauhausPalette.CREAM, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
@@ -171,7 +241,9 @@ func _build_menu() -> void:
 
 	# Sleek understated title anchored bottom-left so the rolling sunlit circuit & cars breathe!
 	var box := PanelContainer.new()
+	_menu_box = box
 	box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	box.offset_left = 48
 	box.offset_bottom = -44
 	box.offset_top = -310
@@ -189,9 +261,11 @@ func _build_menu() -> void:
 	box.add_child(vb)
 
 	var kicker := _make_label("NORDIC GOLDEN HOUR  ·  3 RUNDEN", 12, BauhausPalette.YELLOW)
+	_menu_kicker = kicker
 	vb.add_child(kicker)
 
 	var title := _make_label("BAUHAUS GP", 48, BauhausPalette.CREAM)
+	_menu_title = title
 	vb.add_child(title)
 
 	var rule := ColorRect.new()
@@ -200,7 +274,90 @@ func _build_menu() -> void:
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	vb.add_child(rule)
 
-	var btn_row := HBoxContainer.new()
+	# Vehicle selector card with Tier badge, Name, km/h & 4 compact stat bars
+	_car_panel = PanelContainer.new()
+	var cp_sb := BauhausPalette.make_stylebox(Color(1.0, 1.0, 1.0, 0.06), HAIRLINE, 1, Vector2.ZERO, 8)
+	cp_sb.content_margin_left = 12
+	cp_sb.content_margin_right = 12
+	cp_sb.content_margin_top = 10
+	cp_sb.content_margin_bottom = 10
+	_car_panel.add_theme_stylebox_override("panel", cp_sb)
+	vb.add_child(_car_panel)
+
+	var cp_vb := VBoxContainer.new()
+	cp_vb.add_theme_constant_override("separation", 8)
+	_car_panel.add_child(cp_vb)
+
+	var top_car_row := HBoxContainer.new()
+	top_car_row.add_theme_constant_override("separation", 10)
+	top_car_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	cp_vb.add_child(top_car_row)
+
+	_car_prev_btn = _make_button("<", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 20)
+	_car_prev_btn.custom_minimum_size = Vector2(46, 46)
+	_car_prev_btn.pressed.connect(func(): car_selected.emit(_sel_car_idx - 1))
+	top_car_row.add_child(_car_prev_btn)
+
+	_car_tier_panel = PanelContainer.new()
+	_car_tier_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(BauhausPalette.BLUE, Color(1, 1, 1, 0.28), 1, Vector2.ZERO, 6))
+	_car_tier_lbl = _make_label("B", 18, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	_car_tier_lbl.custom_minimum_size = Vector2(36, 0)
+	_car_tier_panel.add_child(_car_tier_lbl)
+	top_car_row.add_child(_car_tier_panel)
+
+	var name_vb := VBoxContainer.new()
+	name_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_vb.add_theme_constant_override("separation", 0)
+	top_car_row.add_child(name_vb)
+	_car_name_lbl = _make_label("Lancia Delta HF Integrale", 18, BauhausPalette.CREAM)
+	_car_tag_lbl = _make_label("Gruppe A · Präziser Allrounder", 11, Color(0.92, 0.88, 0.80, 0.72))
+	name_vb.add_child(_car_name_lbl)
+	name_vb.add_child(_car_tag_lbl)
+
+	_car_kmh_lbl = _make_label("172 KM/H", 13, BauhausPalette.YELLOW, HORIZONTAL_ALIGNMENT_RIGHT)
+	top_car_row.add_child(_car_kmh_lbl)
+
+	_car_next_btn = _make_button(">", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 20)
+	_car_next_btn.custom_minimum_size = Vector2(46, 46)
+	_car_next_btn.pressed.connect(func(): car_selected.emit(_sel_car_idx + 1))
+	top_car_row.add_child(_car_next_btn)
+
+	_car_stats_grid = GridContainer.new()
+	_car_stats_grid.columns = 4
+	_car_stats_grid.add_theme_constant_override("h_separation", 12)
+	_car_stats_grid.add_theme_constant_override("v_separation", 4)
+	cp_vb.add_child(_car_stats_grid)
+
+	_car_stat_labels.clear()
+	_car_stat_bars.clear()
+	var stat_names: Array[String] = ["SPEED", "BESCHL.", "GRIP", "OFFROAD"]
+	for sn: String in stat_names:
+		var svb := VBoxContainer.new()
+		svb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		svb.add_theme_constant_override("separation", 3)
+		var sl := _make_label(sn, 10, Color(0.92, 0.88, 0.80, 0.72))
+		var sb_bar := ProgressBar.new()
+		sb_bar.max_value = 100.0
+		sb_bar.show_percentage = false
+		sb_bar.custom_minimum_size = Vector2(0.0, 8.0)
+		var bg_st := StyleBoxFlat.new()
+		bg_st.bg_color = Color(0.06, 0.07, 0.09, 0.78)
+		bg_st.set_corner_radius_all(4)
+		var fg_st := StyleBoxFlat.new()
+		fg_st.bg_color = BauhausPalette.YELLOW
+		fg_st.set_corner_radius_all(4)
+		sb_bar.add_theme_stylebox_override("background", bg_st)
+		sb_bar.add_theme_stylebox_override("fill", fg_st)
+		svb.add_child(sl)
+		svb.add_child(sb_bar)
+		_car_stats_grid.add_child(svb)
+		_car_stat_labels.append(sl)
+		_car_stat_bars.append(sb_bar)
+
+	set_selected_car(_sel_car_idx)
+
+	var btn_row := BoxContainer.new()
+	_menu_btn_row = btn_row
 	btn_row.add_theme_constant_override("separation", 12)
 	vb.add_child(btn_row)
 
@@ -231,7 +388,8 @@ func _build_menu() -> void:
 	_menu_best_lbl = _make_label("REKORD  --:--.--", 13, Color(0.92, 0.88, 0.80, 0.78))
 	vb.add_child(_menu_best_lbl)
 
-	var ctrl_lbl := _make_label("WASD / Pfeile  Fahren   ·   Space / Shift  Drift & Boost   ·   R  Reset   ·   Esc  Pause", 12, Color(0.92, 0.88, 0.80, 0.58))
+	var ctrl_lbl := _make_label("WASD / Pfeile  Fahren & Driften   ·   Anbremsen = Drift   ·   Q / E  Auto   ·   R  Reset   ·   Esc  Pause", 12, Color(0.92, 0.88, 0.80, 0.58))
+	_menu_ctrl_lbl = ctrl_lbl
 	vb.add_child(ctrl_lbl)
 
 func _build_hud() -> void:
@@ -242,6 +400,7 @@ func _build_hud() -> void:
 
 	# TOP-LEFT: Position + Lap
 	var tl := HBoxContainer.new()
+	_tl_box = tl
 	tl.position = Vector2(28, 24)
 	tl.add_theme_constant_override("separation", 10)
 	_hud_root.add_child(tl)
@@ -266,6 +425,7 @@ func _build_hud() -> void:
 
 	# TOP-RIGHT: Timer + Best
 	var tr_box := VBoxContainer.new()
+	_tr_box = tr_box
 	tr_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	tr_box.offset_left = -246
 	tr_box.offset_right = -28
@@ -317,6 +477,7 @@ func _build_hud() -> void:
 	_surface_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_speed_lbl = _make_label("000", 34, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 	var unit := _make_label("KM/H", 12, BauhausPalette.YELLOW)
+	_speed_unit_lbl = unit
 	unit.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	sh.add_child(_surface_lbl)
 	sh.add_child(_speed_lbl)
@@ -363,6 +524,7 @@ func _build_hud() -> void:
 
 	# TOP-CENTER: Transient event banner
 	var bc := CenterContainer.new()
+	_banner_center = bc
 	bc.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	bc.offset_top = 24
 	bc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -376,18 +538,21 @@ func _build_hud() -> void:
 
 	# Wrong way indicator
 	var wc := CenterContainer.new()
+	_wrong_way_center = wc
 	wc.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	wc.offset_top = 80
 	wc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_root.add_child(wc)
 	_wrong_way_panel = PanelContainer.new()
 	_wrong_way_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(BauhausPalette.RED, HAIRLINE, 1, Vector2(0, 6), 6))
-	_wrong_way_panel.add_child(_make_label("← FALSCHE RICHTUNG →", 18, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER))
+	_wrong_way_lbl = _make_label("← FALSCHE RICHTUNG →", 18, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	_wrong_way_panel.add_child(_wrong_way_lbl)
 	_wrong_way_panel.visible = false
 	wc.add_child(_wrong_way_panel)
 
 	# Rally Co-Driver Pace-Note Card (authentic WRC / Art of Rally turn callout!)
 	var pc := CenterContainer.new()
+	_pacenote_center = pc
 	pc.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	pc.offset_top = 84
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -421,16 +586,31 @@ func _build_hud() -> void:
 
 func _build_countdown() -> void:
 	var cc := CenterContainer.new()
-	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_countdown_center = cc
+	cc.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	cc.offset_top = 128
 	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(cc)
 	_countdown_panel = PanelContainer.new()
-	_countdown_panel.pivot_offset = Vector2(96, 68)
-	_countdown_panel.custom_minimum_size = Vector2(192, 136)
-	_countdown_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(BauhausPalette.RED, HAIRLINE, 1, Vector2(0, 12), 12))
-	_countdown_lbl = _make_label("3", 78, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-	_countdown_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_countdown_panel.add_child(_countdown_lbl)
+	var gsb := BauhausPalette.make_stylebox(Color(0.08, 0.09, 0.11, 0.94), Color(1, 1, 1, 0.20), 2, Vector2(0, 12), 14)
+	gsb.content_margin_left = 20
+	gsb.content_margin_right = 20
+	gsb.content_margin_top = 16
+	gsb.content_margin_bottom = 14
+	_countdown_panel.add_theme_stylebox_override("panel", gsb)
+
+	var gvb := VBoxContainer.new()
+	gvb.add_theme_constant_override("separation", 8)
+	gvb.alignment = BoxContainer.ALIGNMENT_CENTER
+	_countdown_panel.add_child(gvb)
+
+	_countdown_lights = RallyStartLights.new()
+	_countdown_lights.custom_minimum_size = Vector2(440, 102)
+	gvb.add_child(_countdown_lights)
+
+	_countdown_lbl = _make_label("BEREIT", 20, Color(0.95, 0.90, 0.80, 0.85), HORIZONTAL_ALIGNMENT_CENTER)
+	gvb.add_child(_countdown_lbl)
+
 	_countdown_panel.visible = false
 	cc.add_child(_countdown_panel)
 
@@ -450,6 +630,7 @@ func _build_finish() -> void:
 	_finish_root.add_child(cc)
 
 	var card := PanelContainer.new()
+	_finish_card = card
 	var sb := BauhausPalette.make_stylebox(Color(0.09, 0.105, 0.13, 0.88), HAIRLINE, 1, Vector2(0, 14), 10)
 	sb.content_margin_left = 38
 	sb.content_margin_right = 38
@@ -517,7 +698,8 @@ func _build_pause() -> void:
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 12)
 	card.add_child(vb)
-	vb.add_child(_make_label("PAUSE", 34, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER))
+	_pause_title_lbl = _make_label("PAUSE", 34, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	vb.add_child(_pause_title_lbl)
 
 	var b_res := _make_button("WEITER", BauhausPalette.TEAL, BauhausPalette.CREAM, 17)
 	b_res.pressed.connect(func(): resume_pressed.emit())
@@ -551,6 +733,16 @@ func _input(event: InputEvent) -> void:
 	var ke := event as InputEventKey
 	if not ke.pressed or ke.echo:
 		return
+
+	if _menu_root.visible:
+		if ke.keycode == KEY_Q:
+			car_selected.emit(_sel_car_idx - 1)
+			get_viewport().set_input_as_handled()
+			return
+		elif ke.keycode == KEY_E:
+			car_selected.emit(_sel_car_idx + 1)
+			get_viewport().set_input_as_handled()
+			return
 
 	var move_dir := 0
 	if ke.keycode == KEY_A or ke.keycode == KEY_LEFT or ke.keycode == KEY_W or ke.keycode == KEY_UP:
@@ -661,13 +853,22 @@ func show_hud(is_time_trial: bool) -> void:
 	_pause_root.visible = false
 	_pos_card.visible = not is_time_trial
 
-func show_countdown(text: String, bg: Color) -> void:
+func show_countdown_lights(lit_count: int, is_go: bool) -> void:
 	_countdown_panel.visible = true
-	_countdown_lbl.text = text
-	var fg := BauhausPalette.INK if bg == BauhausPalette.YELLOW else BauhausPalette.CREAM
-	_countdown_lbl.add_theme_color_override("font_color", fg)
-	_countdown_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(bg, HAIRLINE, 1, Vector2(0, 12), 12))
-	_countdown_anim = 1.0
+	if _countdown_lights:
+		_countdown_lights.set_state(lit_count, is_go)
+	if is_go:
+		_countdown_lbl.text = "LOS!"
+		_countdown_lbl.add_theme_color_override("font_color", Color("#2BEA78"))
+	else:
+		_countdown_lbl.text = "BEREIT" if lit_count >= 5 else "STARTSEQUENZ"
+		_countdown_lbl.add_theme_color_override("font_color", Color("#FF7566") if lit_count >= 4 else Color(0.95, 0.90, 0.80, 0.85))
+	_countdown_panel.pivot_offset = _countdown_panel.size * 0.5
+	_countdown_anim = 1.0 if is_go else 0.35
+
+func show_countdown(text: String, bg: Color) -> void:
+	var is_go: bool = (text == "LOS!" or bg == BauhausPalette.TEAL)
+	show_countdown_lights(5 if is_go else 3, is_go)
 
 func hide_countdown() -> void:
 	_countdown_panel.visible = false
@@ -730,6 +931,13 @@ func show_finish(title: String, subtitle: String, standings: Array[Dictionary], 
 	for c in _finish_rows.get_children():
 		c.queue_free()
 
+	var vp_f: Vector2 = get_viewport().get_visible_rect().size
+	var is_port_f: bool = vp_f.y > vp_f.x * 1.02
+	var is_mob_f: bool = _is_mobile_mode()
+	var row_font_sz: int = 38 if is_port_f else (28 if is_mob_f else 18)
+	var sw_sz := Vector2(20, 44) if is_port_f else (Vector2(16, 34) if is_mob_f else Vector2(12, 24))
+	var rank_w: float = (300.0 if is_tt else 72.0) if is_port_f else ((230.0 if is_tt else 56.0) if is_mob_f else (170.0 if is_tt else 40.0))
+
 	for idx in range(standings.size()):
 		var row_d: Dictionary = standings[idx]
 		var is_p: bool = row_d.get("is_player", false)
@@ -737,20 +945,20 @@ func show_finish(title: String, subtitle: String, standings: Array[Dictionary], 
 		var bg := Color(BauhausPalette.RED.r, BauhausPalette.RED.g, BauhausPalette.RED.b, 0.85) if is_p else Color(1, 1, 1, 0.08)
 		rp.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(bg, HAIRLINE, 1, Vector2.ZERO, 6))
 		var hb := HBoxContainer.new()
-		hb.add_theme_constant_override("separation", 14)
+		hb.add_theme_constant_override("separation", 18 if is_mob_f else 14)
 		rp.add_child(hb)
 
 		var swatch := ColorRect.new()
 		swatch.color = row_d.get("color", BauhausPalette.RED)
-		swatch.custom_minimum_size = Vector2(12, 24)
+		swatch.custom_minimum_size = sw_sz
 		hb.add_child(swatch)
 
-		var lbl_rank := _make_label(row_d.get("label", str(idx + 1) + "."), 18, BauhausPalette.CREAM)
-		lbl_rank.custom_minimum_size = Vector2(170 if is_tt else 40, 0)
+		var lbl_rank := _make_label(row_d.get("label", str(idx + 1) + "."), row_font_sz, BauhausPalette.CREAM)
+		lbl_rank.custom_minimum_size = Vector2(rank_w, 0)
 		hb.add_child(lbl_rank)
 
 		if not is_tt:
-			var lbl_name := _make_label(row_d.get("name", ""), 18, BauhausPalette.CREAM)
+			var lbl_name := _make_label(row_d.get("name", ""), row_font_sz, BauhausPalette.CREAM)
 			lbl_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			hb.add_child(lbl_name)
 		else:
@@ -758,7 +966,7 @@ func show_finish(title: String, subtitle: String, standings: Array[Dictionary], 
 			spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			hb.add_child(spacer)
 
-		var lbl_time := _make_label(row_d.get("time_str", "--:--.--"), 18, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
+		var lbl_time := _make_label(row_d.get("time_str", "--:--.--"), row_font_sz, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 		hb.add_child(lbl_time)
 		_finish_rows.add_child(rp)
 	if not _finish_buttons.is_empty():
@@ -773,38 +981,223 @@ func set_muted(m: bool) -> void:
 	_is_muted = m
 	_mute_btn.text = "TON: AUS" if m else "TON: AN"
 
+func set_selected_car(idx: int) -> void:
+	_sel_car_idx = ((idx % CarCatalogScript.count()) + CarCatalogScript.count()) % CarCatalogScript.count()
+	var spec: Dictionary = CarCatalogScript.get_car(_sel_car_idx)
+	var tier_col: Color = spec.get("tier_col", BauhausPalette.BLUE) as Color
+	if _car_tier_lbl:
+		_car_tier_lbl.text = str(spec.get("tier", "B"))
+	if _car_tier_panel:
+		_car_tier_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(tier_col, Color(1, 1, 1, 0.30), 1, Vector2.ZERO, 6))
+	if _car_name_lbl:
+		_car_name_lbl.text = str(spec.get("name", ""))
+	if _car_tag_lbl:
+		_car_tag_lbl.text = str(spec.get("tag", ""))
+	if _car_kmh_lbl:
+		var kmh: int = int(roundf(float(spec.get("max_speed", 36.2)) * 4.9))
+		_car_kmh_lbl.text = "%d KM/H" % kmh
+
+	var ratios: Dictionary = CarCatalogScript.stat_ratios(spec)
+	var vals: Array[float] = [
+		float(ratios["speed"]),
+		float(ratios["accel"]),
+		float(ratios["grip"]),
+		float(ratios["offroad"]),
+	]
+	for i in range(mini(vals.size(), _car_stat_bars.size())):
+		var pb := _car_stat_bars[i]
+		pb.value = vals[i] * 100.0
+		var fill_sb := pb.get_theme_stylebox("fill") as StyleBoxFlat
+		if fill_sb:
+			fill_sb.bg_color = tier_col
+
 func set_touch_ui_state(touch_on: bool) -> void:
 	_touch_ui_on = touch_on
 	if _touch_btn:
 		_touch_btn.text = "TOUCH: AN" if touch_on else "TOUCH: AUS"
+	_apply_responsive_layout()
+
+func _is_mobile_mode() -> bool:
+	return (
+		_touch_ui_on
+		or DisplayServer.is_touchscreen_available()
+		or OS.has_feature("android")
+		or OS.has_feature("ios")
+		or OS.has_feature("mobile")
+	)
+
+func _set_fs(node: Control, sz: int) -> void:
+	if node:
+		node.add_theme_font_size_override("font_size", sz)
+
+func _apply_responsive_layout() -> void:
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var is_port: bool = vp.y > vp.x * 1.02
+	var is_mob: bool = _is_mobile_mode() or is_port
+
+	# 1. Menu typography & layout
+	if _menu_box:
+		if is_port:
+			_menu_box.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+			_menu_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+			_menu_box.offset_left = 36.0
+			_menu_box.offset_right = -36.0
+			_menu_box.offset_bottom = -48.0
+			_menu_box.offset_top = -48.0
+			if _menu_btn_row:
+				_menu_btn_row.vertical = true
+		elif is_mob:
+			_menu_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+			_menu_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+			_menu_box.offset_left = 36.0
+			_menu_box.offset_right = 1140.0
+			_menu_box.offset_bottom = -32.0
+			_menu_box.offset_top = -32.0
+			if _menu_btn_row:
+				_menu_btn_row.vertical = false
+		else:
+			_menu_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+			_menu_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+			_menu_box.offset_left = 48.0
+			_menu_box.offset_right = 760.0
+			_menu_box.offset_bottom = -44.0
+			_menu_box.offset_top = -44.0
+			if _menu_btn_row:
+				_menu_btn_row.vertical = false
+
+	_set_fs(_menu_kicker, 30 if is_port else (20 if is_mob else 12))
+	_set_fs(_menu_title, 84 if is_port else (66 if is_mob else 48))
+	_set_fs(_menu_best_lbl, 34 if is_port else (22 if is_mob else 13))
+	_set_fs(_menu_ctrl_lbl, 28 if is_port else (19 if is_mob else 12))
+	_set_fs(_car_tier_lbl, 34 if is_port else (24 if is_mob else 18))
+	_set_fs(_car_name_lbl, 34 if is_port else (25 if is_mob else 18))
+	_set_fs(_car_tag_lbl, 22 if is_port else (16 if is_mob else 11))
+	_set_fs(_car_kmh_lbl, 28 if is_port else (20 if is_mob else 13))
+	if _car_prev_btn:
+		_set_fs(_car_prev_btn, 42 if is_port else (28 if is_mob else 20))
+		_car_prev_btn.custom_minimum_size = Vector2(96.0, 96.0) if is_port else (Vector2(66.0, 64.0) if is_mob else Vector2(46.0, 46.0))
+	if _car_next_btn:
+		_set_fs(_car_next_btn, 42 if is_port else (28 if is_mob else 20))
+		_car_next_btn.custom_minimum_size = Vector2(96.0, 96.0) if is_port else (Vector2(66.0, 64.0) if is_mob else Vector2(46.0, 46.0))
+	if _car_stats_grid:
+		_car_stats_grid.columns = 2 if is_port else 4
+	for sl: Label in _car_stat_labels:
+		_set_fs(sl, 22 if is_port else (16 if is_mob else 10))
+	for sbar: ProgressBar in _car_stat_bars:
+		sbar.custom_minimum_size = Vector2(0.0, 18.0 if is_port else (12.0 if is_mob else 8.0))
+	if _menu_ctrl_lbl:
+		if is_mob:
+			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Anbremsen = Drift  ·  Blauer Button: Vollbild & Querformat"
+		else:
+			_menu_ctrl_lbl.text = "WASD / Pfeile  Fahren & Driften   ·   Anbremsen = Drift   ·   Q / E  Auto   ·   R  Reset   ·   Esc  Pause"
+		_menu_ctrl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+	var m_btn_font: int = 44 if is_port else (26 if is_mob else 16)
+	var m_btn_h: float = 118.0 if is_port else (76.0 if is_mob else 48.0)
+	var m_widths: Array[float] = [204.0, 182.0, 210.0]
+	for i in range(_menu_buttons.size()):
+		var mb := _menu_buttons[i]
+		_set_fs(mb, m_btn_font)
+		if is_port:
+			mb.custom_minimum_size = Vector2(0.0, m_btn_h)
+		elif is_mob:
+			mb.custom_minimum_size = Vector2(m_widths[i] * 1.48, m_btn_h)
+		else:
+			mb.custom_minimum_size = Vector2(m_widths[i], m_btn_h)
+
+	# 2. Active HUD typography
+	_set_fs(_pos_big, 64 if is_port else (48 if is_mob else 34))
+	_set_fs(_pos_sub, 34 if is_port else (24 if is_mob else 16))
+	_set_fs(_lap_lbl, 40 if is_port else (28 if is_mob else 17))
+	_set_fs(_time_lbl, 52 if is_port else (40 if is_mob else 28))
+	_set_fs(_best_lbl, 28 if is_port else (20 if is_mob else 12))
+	_set_fs(_delta_lbl, 28 if is_port else (20 if is_mob else 12))
+	_set_fs(_surface_lbl, 28 if is_port else (20 if is_mob else 11))
+	_set_fs(_speed_lbl, 66 if is_port else (50 if is_mob else 34))
+	_set_fs(_speed_unit_lbl, 28 if is_port else (20 if is_mob else 12))
+	_set_fs(_boost_tag, 26 if is_port else (19 if is_mob else 11))
+	if _boost_bar:
+		_boost_bar.custom_minimum_size = Vector2(0.0, 22.0 if is_port else (16.0 if is_mob else 10.0))
+
+	if _tr_box:
+		_tr_box.offset_left = -520.0 if is_port else (-390.0 if is_mob else -246.0)
+	if _br_box:
+		_br_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		_br_box.offset_left = -500.0 if is_port else (-380.0 if is_mob else -238.0)
+
+	var pill_font: int = 30 if is_port else (20 if is_mob else 12)
+	var pill_h: float = 82.0 if is_port else (56.0 if is_mob else 36.0)
+	if _mute_btn:
+		_set_fs(_mute_btn, pill_font)
+		_mute_btn.custom_minimum_size = Vector2(210.0 if is_port else (146.0 if is_mob else 96.0), pill_h)
+	if _touch_btn:
+		_set_fs(_touch_btn, pill_font)
+		_touch_btn.custom_minimum_size = Vector2(250.0 if is_port else (176.0 if is_mob else 114.0), pill_h)
+
+	# 3. Banner, Wrong Way, Pace-Note & Countdown
+	_set_fs(_banner_lbl, 40 if is_port else (28 if is_mob else 18))
+	_set_fs(_wrong_way_lbl, 40 if is_port else (28 if is_mob else 18))
+	if _wrong_way_center:
+		_wrong_way_center.offset_top = 385.0 if is_port else (112.0 if is_mob else 80.0)
+	if _pacenote_center:
+		_pacenote_center.offset_top = 390.0 if is_port else (112.0 if is_mob else 84.0)
+	if _pacenote_icon:
+		_pacenote_icon.custom_minimum_size = Vector2(114.0, 100.0) if is_port else (Vector2(86.0, 75.0) if is_mob else Vector2(62.0, 54.0))
+	_set_fs(_pacenote_grade, 54 if is_port else (40 if is_mob else 28))
+	_set_fs(_pacenote_dist, 32 if is_port else (22 if is_mob else 13))
+	if _countdown_center:
+		_countdown_center.offset_top = 388.0 if is_port else (142.0 if is_mob else 128.0)
+	_set_fs(_countdown_lbl, 40 if is_port else (30 if is_mob else 20))
+	if _countdown_lights:
+		_countdown_lights.custom_minimum_size = Vector2(900.0, 198.0) if is_port else (Vector2(620.0, 138.0) if is_mob else Vector2(440.0, 102.0))
+	if _countdown_panel:
+		_countdown_panel.pivot_offset = _countdown_panel.size * 0.5
+
+	# 4. Finish & Pause overlays
+	if _finish_card:
+		_finish_card.custom_minimum_size = Vector2(1340.0, 0.0) if is_port else (Vector2(820.0, 0.0) if is_mob else Vector2(540.0, 0.0))
+	_set_fs(_finish_title, 68 if is_port else (52 if is_mob else 38))
+	_set_fs(_finish_sub, 34 if is_port else (24 if is_mob else 14))
+	for fb: Button in _finish_buttons:
+		_set_fs(fb, 42 if is_port else (27 if is_mob else 17))
+		fb.custom_minimum_size = Vector2(500.0, 112.0) if is_port else (Vector2(300.0, 74.0) if is_mob else Vector2(200.0, 48.0))
+
+	_set_fs(_pause_title_lbl, 66 if is_port else (50 if is_mob else 34))
+	for pb: Button in _pause_buttons:
+		_set_fs(pb, 44 if is_port else (28 if is_mob else 17))
+		pb.custom_minimum_size = Vector2(640.0, 114.0) if is_port else (Vector2(380.0, 78.0) if is_mob else Vector2(240.0, 52.0))
+
 	_relayout_bottom_hud()
 
 func _relayout_bottom_hud() -> void:
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	var is_portrait: bool = vp.y > vp.x * 1.02
+	var is_port: bool = vp.y > vp.x * 1.02
+	var is_mob: bool = _is_mobile_mode() or is_port
+	var br_h: float = 160.0 if is_port else (126.0 if is_mob else 90.0)
+	var bl_h: float = 82.0 if is_port else (56.0 if is_mob else 36.0)
 	if _touch_ui_on:
-		if is_portrait:
-			# Clear extra room above the enlarged Portrait thumb pads!
+		if is_port:
+			# Single clean row of enlarged Portrait buttons — speedometer sits comfortably right above!
 			var pad_h: float = clampf(vp.y * 0.12, 220.0, 420.0)
 			if _br_box:
-				var br_bot: float = -(36.0 + pad_h + 18.0 + pad_h * 0.56 + 24.0)
-				_br_box.offset_top = br_bot - 90.0
+				var br_bot: float = -(36.0 + pad_h + 24.0)
+				_br_box.offset_top = br_bot - br_h
 				_br_box.offset_bottom = br_bot
 			if _bl_box:
 				var bl_bot: float = -(36.0 + pad_h + 24.0)
-				_bl_box.offset_top = bl_bot - 36.0
+				_bl_box.offset_top = bl_bot - bl_h
 				_bl_box.offset_bottom = bl_bot
 		else:
 			if _br_box:
-				_br_box.offset_top = -396.0
-				_br_box.offset_bottom = -306.0
+				_br_box.offset_top = -208.0 - br_h
+				_br_box.offset_bottom = -208.0
 			if _bl_box:
-				_bl_box.offset_top = -224.0
-				_bl_box.offset_bottom = -188.0
+				_bl_box.offset_top = -196.0 - bl_h
+				_bl_box.offset_bottom = -196.0
 	else:
 		if _br_box:
-			_br_box.offset_top = -114.0
+			_br_box.offset_top = -24.0 - br_h
 			_br_box.offset_bottom = -24.0
 		if _bl_box:
-			_bl_box.offset_top = -60.0
+			_bl_box.offset_top = -24.0 - bl_h
 			_bl_box.offset_bottom = -24.0
