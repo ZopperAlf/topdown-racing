@@ -815,6 +815,12 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		wheelspin = lerpf(wheelspin, 0.0, clampf(delta * 10.0, 0.0, 1.0))
 		velocity = velocity.lerp(velocity * 0.99, delta)
 
+	# Hold car rock-solid on the start line (wait/lights) so it NEVER rolls backward on hills!
+	if not controls_enabled and not finished and not crashing and not airborne:
+		velocity = Vector3.ZERO
+		speed = 0.0
+		wheelspin = lerpf(wheelspin, 0.0, clampf(delta * 10.0, 0.0, 1.0))
+
 	# Integrate horizontal motion (remember exact previous XZ for deterministic ramp face checks!)
 	_prev_pos_xz = Vector2(global_position.x, global_position.z)
 	global_position.x += velocity.x * delta
@@ -831,10 +837,16 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	var wall_top_y := q_pos.y + 1.15
 
 	# Subtle natural gravity pull uphill / acceleration boost downhill on 3D Rallye slopes!
-	if not airborne and not crashing and absf(q_slope) > 0.004:
+	# Never roll away at the start or while parked off-throttle (only minimal creep on steep grades).
+	if controls_enabled and not finished and not airborne and not crashing and absf(q_slope) > 0.004:
 		var fwd_dir := get_forward_vec()
 		var aligned_slope: float = q_slope * fwd_dir.dot(q["tan"] as Vector3)
-		velocity -= fwd_dir * (aligned_slope * 13.5 * delta)
+		if throttle > 0.01 or speed > 2.2:
+			velocity -= fwd_dir * (aligned_slope * 11.5 * delta)
+		elif absf(aligned_slope) > 0.16:
+			velocity -= fwd_dir * (aligned_slope * 2.2 * delta)
+		else:
+			velocity *= exp(-8.0 * delta)
 
 	if absf(q_lat) > TrackBuilder.WALL_HALF_WIDTH + 0.35:
 		over_wall = true

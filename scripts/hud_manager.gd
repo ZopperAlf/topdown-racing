@@ -39,6 +39,7 @@ var _preview_svc: SubViewportContainer
 var _preview_vp: SubViewport
 var _preview_pivot: Node3D
 var _preview_car_holder: Node3D
+var _preview_car_id: String = ""
 var _ai_panel: PanelContainer
 var _ai_hdr_lbl: Label
 var _ai_rand_btn: Button
@@ -1161,7 +1162,12 @@ func _build_car_preview(parent: Control) -> void:
 func _rebuild_preview_car(spec: Dictionary) -> void:
 	if _preview_car_holder == null:
 		return
+	var next_id: String = str(spec.get("id", ""))
+	if next_id != "" and next_id == _preview_car_id and _preview_car_holder.get_child_count() > 0:
+		return
+	_preview_car_id = next_id
 	for ch in _preview_car_holder.get_children():
+		_preview_car_holder.remove_child(ch)
 		ch.queue_free()
 
 	var body_col: Color = spec.get("body", BauhausPalette.RED) as Color
