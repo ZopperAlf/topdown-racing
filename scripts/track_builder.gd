@@ -592,14 +592,14 @@ func terrain_height(x: float, z: float) -> float:
 		var end_z: float = points[SAMPLE_COUNT - 1].z
 		var north_peak: float = (1.0 - smoothstep(end_z - 72.0, end_z - 8.0, z)) * (22.0 + 8.0 * cos(x * 0.045))
 		var h_out: float = base_y - 2.2 + (maxf(hills, 0.0) + valley_wall + north_peak + 2.0) * blend
-		# Carve continuous river valley channels cleanly all the way across the map!
+		# Carve continuous river valley channels cleanly all the way across the map (zero hills blocking the river!)
 		for rd: Dictionary in _river_defs:
 			var rcz: float = _river_center_z(rd, x)
 			var dz_r: float = absf(z - rcz)
-			if dz_r < 22.0:
-				var carve_t: float = 1.0 - smoothstep(4.8, 22.0, dz_r)
-				var bed_y: float = float(rd["river_y"]) - 1.35
-				h_out = lerpf(h_out, bed_y, carve_t * blend)
+			if dz_r < 28.0:
+				var carve_t: float = 1.0 - smoothstep(8.0, 28.0, dz_r)
+				var bed_y: float = float(rd["river_y"]) - 1.65
+				h_out = lerpf(h_out, bed_y, carve_t)
 		return h_out
 	# Dramatic scenic alpine ridge rising behind the north side of the GP track
 	var back_ridge: float = (1.0 - smoothstep(-108.0, -34.0, z)) * (16.5 + 7.5 * sin(x * 0.048 + 0.5))
@@ -988,6 +988,15 @@ func _build_smooth_curbs() -> void:
 			# Skip cramped folded inner-apex curb segments
 			if (d - a).dot(tangents[i]) <= 0.08 or (c - b).dot(tangents[i]) <= 0.08:
 				continue
+			# Never let raised red/white curb blocks float above a river crossing!
+			var mid_curb: Vector3 = (a + b + c + d) * 0.25
+			var in_river := false
+			for rd: Dictionary in _river_defs:
+				if absf(mid_curb.z - _river_center_z(rd, mid_curb.x)) < float(rd["half_w"]) + 0.65:
+					in_river = true
+					break
+			if in_river:
+				continue
 			st.set_color(stripe_col)
 			_add_quad_up(st, a, b, c, d)
 
@@ -1356,6 +1365,11 @@ func _build_rally_checkpoints() -> void:
 
 	for idx in range(cp_fracs.size()):
 		var s: float = cp_fracs[idx] * total_length
+		# Keep checkpoint gantries cleanly out of river fords!
+		for rd: Dictionary in _river_defs:
+			var rs: float = float(rd["s"])
+			if absf(s - rs) < 18.0:
+				s = clampf(rs + (22.0 if s >= rs else -22.0), 25.0, total_length - 25.0)
 		var sp := sample_at_s(s)
 		var pos: Vector3 = sp["pos"]
 		var tang: Vector3 = sp["tan"]
@@ -1529,19 +1543,28 @@ func _build_rally_water_features() -> void:
 		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(rmi)
 
-		# Scenic wooden ford depth marker posts & river bank stones
+		# Scenic wooden ford depth marker posts anchored to the ACTUAL visible riverbanks!
+		var tz_safe: float = tang.z if absf(tang.z) >= 0.35 else (0.35 if tang.z >= 0.0 else -0.35)
 		for side: float in [-1.0, 1.0]:
-			for bank_s: float in [-4.5, 4.5]:
+			var bank_base: Vector3 = pos + nor * (side * (ROAD_HALF_WIDTH + 1.15))
+			var bank_rcz: float = _river_center_z(rd, bank_base.x)
+			for z_sign: float in [-1.0, 1.0]:
+				var target_z: float = bank_rcz + z_sign * (r_hw + 0.25)
+				var t_shift: float = clampf((target_z - bank_base.z) / tz_safe, -16.0, 16.0)
+				var post_p: Vector3 = bank_base + tang * t_shift
 				var pm := MeshInstance3D.new()
 				pm.mesh = post_m
 				pm.material_override = post_mat
-				pm.position = pos + tang * bank_s + nor * (side * (ROAD_HALF_WIDTH + 1.2)) + Vector3(0, 0.82, 0)
+				pm.position = Vector3(post_p.x, pos.y + 0.82, post_p.z)
 				add_child(pm)
 			if _rock_scene:
-				for rk_off: float in [15.0, 22.0, 30.0]:
-					var rkp: Vector3 = pos + nor * (side * rk_off) + tang * randf_range(-4.0, 4.0)
+				for rk_off: float in [16.0, 24.0, 34.0]:
+					var rkp: Vector3 = pos + nor * (side * rk_off)
+					var rk_rcz: float = _river_center_z(rd, rkp.x)
+					var bank_side_z: float = 1.0 if randf() < 0.5 else -1.0
+					var rk_z: float = rk_rcz + bank_side_z * (r_hw + randf_range(1.6, 4.2))
 					var rk := _rock_scene.instantiate() as Node3D
-					rk.position = Vector3(rkp.x, terrain_height(rkp.x, rkp.z) - 0.35, rkp.z)
+					rk.position = Vector3(rkp.x, terrain_height(rkp.x, rk_z) - 0.35, rk_z)
 					rk.rotation.y = randf() * TAU
 					var sc: float = randf_range(0.95, 1.85)
 					rk.scale = Vector3(sc, sc * 0.72, sc)
