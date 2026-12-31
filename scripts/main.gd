@@ -51,6 +51,8 @@ var _launch_timeout: float = 0.0
 var _launch_evaluated: bool = false
 var _launch_sweet_min: float = 0.68
 var _launch_sweet_max: float = 0.86
+var _waiting_for_start_press: bool = false
+var _start_press_guard: float = 0.0
 var shake_amount: float = 0.0
 var race_elapsed: float = 0.0
 var best_rally_time: float = INF
@@ -450,14 +452,16 @@ func _begin_session() -> void:
 	_waiting_for_fresh_gas = false
 	_launch_timeout = 0.0
 	_launch_evaluated = false
+	_waiting_for_start_press = true
+	_start_press_guard = 0.22
 	state = GameState.COUNTDOWN
 	var spec_p: Dictionary = CarCatalogScript.get_car(selected_car_index)
 	_launch_sweet_min = float(spec_p.get("sweet_min", 0.66))
 	_launch_sweet_max = float(spec_p.get("sweet_max", 0.85))
 	hud.set_launch_rpm_style(str(spec_p.get("gauge_style", "analog_italy")))
 	hud.show_hud(mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY)
-	hud.show_countdown_lights(0, false)
-	hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max)
+	hud.show_countdown_lights(0, false, "BEREIT")
+	hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "BELIEBIGE TASTE / TIPPEN", BauhausPalette.CREAM)
 	if touch_controls:
 		touch_controls.set_active_allowed(true)
 	for c in cars:
@@ -498,6 +502,29 @@ func _toggle_mute() -> void:
 	if not sound.muted:
 		sound.play_click()
 
+func _input(event: InputEvent) -> void:
+	if state != GameState.COUNTDOWN or not _waiting_for_start_press or _start_press_guard > 0.0:
+		return
+	if event.is_action_pressed("pause_game"):
+		return
+	var triggered := false
+	if event is InputEventKey:
+		var ke := event as InputEventKey
+		triggered = ke.pressed and not ke.echo and ke.keycode != KEY_ESCAPE
+	elif event is InputEventJoypadButton:
+		var jb := event as InputEventJoypadButton
+		triggered = jb.pressed and jb.button_index != JOY_BUTTON_START
+	elif event is InputEventScreenTouch:
+		triggered = (event as InputEventScreenTouch).pressed
+	elif event is InputEventMouseButton:
+		triggered = (event as InputEventMouseButton).pressed
+	if triggered:
+		_waiting_for_start_press = false
+		countdown_timer = countdown_duration
+		countdown_step = -1
+		sound.play_click()
+		hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause_game"):
 		if state == GameState.RACING or state == GameState.COUNTDOWN or state == GameState.PAUSED:
@@ -514,6 +541,12 @@ func _process(delta: float) -> void:
 		return
 
 	if state == GameState.COUNTDOWN:
+		if _waiting_for_start_press:
+			_start_press_guard = maxf(_start_press_guard - delta, 0.0)
+			if player_car != null:
+				sound.update_car_audio(0.10, false, false, false, true)
+			hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "BELIEBIGE TASTE / TIPPEN", BauhausPalette.CREAM)
+			return
 		countdown_timer -= delta
 		# Start RPM mini-game: HOLD forward to rev up, TAP repeatedly to keep needle in Sweet Spot!
 		var thr_cd: float = Input.get_action_strength("accelerate")
@@ -574,18 +607,18 @@ func _process(delta: float) -> void:
 				player_car.controls_enabled = true
 				var score_rpm: float = maxf(_launch_rpm_at_go, _launch_rpm)
 				if score_rpm >= _launch_sweet_min and score_rpm <= _launch_sweet_max:
-					player_car.trigger_boost(0.95, 1.34)
-					player_car.wheelspin = maxf(player_car.wheelspin, 1.28)
+					player_car.trigger_boost(0.45, 1.14, 3.2)
+					player_car.wheelspin = maxf(player_car.wheelspin, 1.10)
 					hud.show_countdown_lights(3, true, "PERFEKT!")
 					hud.update_launch_rpm(score_rpm, _launch_sweet_min, _launch_sweet_max, "OPTIMALER START!", Color("#27EE7A"))
-					hud.show_banner("PERFEKT-START!", BauhausPalette.YELLOW, 1.2)
+					hud.show_banner("PERFEKT-START!", BauhausPalette.YELLOW, 1.1)
 				elif score_rpm > _launch_sweet_max:
-					player_car.wheelspin = maxf(player_car.wheelspin, 1.48)
+					player_car.wheelspin = maxf(player_car.wheelspin, 1.38)
 					hud.show_countdown_lights(3, true, "ÜBERDREHT!")
 					hud.update_launch_rpm(score_rpm, _launch_sweet_min, _launch_sweet_max, "STARKER WHEELSPIN!", Color("#FF7566"))
 				elif score_rpm >= 0.48:
-					player_car.trigger_boost(0.55, 1.18)
-					player_car.wheelspin = maxf(player_car.wheelspin, 0.92)
+					player_car.trigger_boost(0.28, 1.07, 1.6)
+					player_car.wheelspin = maxf(player_car.wheelspin, 0.85)
 					hud.show_countdown_lights(3, true, "GUT!")
 					hud.update_launch_rpm(score_rpm, _launch_sweet_min, _launch_sweet_max, "GUTER START!", Color("#27EE7A"))
 				else:

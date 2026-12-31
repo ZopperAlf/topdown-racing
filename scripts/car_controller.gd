@@ -1137,10 +1137,10 @@ func set_revving_at_line(throttle_amt: float, delta: float) -> void:
 			_smoke_l.color = Color(0.84, 0.82, 0.78, 0.32 * thr)
 			_smoke_r.color = Color(0.84, 0.82, 0.78, 0.32 * thr)
 
-func trigger_boost(duration: float, power: float) -> void:
+func trigger_boost(duration: float, power: float, impulse_kick: float = 8.5) -> void:
 	boost_timer = maxf(boost_timer, duration)
 	boost_power = maxf(boost_power, power)
-	velocity += get_forward_vec() * 8.5
+	velocity += get_forward_vec() * impulse_kick
 	squash_y = 0.88
 	boosted.emit(self, power)
 
