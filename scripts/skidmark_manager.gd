@@ -36,15 +36,19 @@ func _ready() -> void:
 
 func add_mark(from_pos: Vector3, to_pos: Vector3, tint: Color = Color(0.05, 0.055, 0.07, 0.58), width: float = 0.30) -> void:
 	var delta := to_pos - from_pos
-	delta.y = 0.0
 	var length := delta.length()
 	if length < 0.08 or length > 5.0:
 		return
 	var mid := (from_pos + to_pos) * 0.5
-	mid.y = 0.105
-	var dir := delta / length
-	var yaw := atan2(dir.x, dir.z)
-	var b := Basis(Vector3.UP, yaw).scaled(Vector3(width / 0.30, 1.0, length + 0.12))
+	mid.y += 0.024
+	var fwd := delta / length
+	var right := Vector3.UP.cross(fwd)
+	if right.length_squared() < 0.0001:
+		right = Vector3.RIGHT
+	else:
+		right = right.normalized()
+	var up := fwd.cross(right).normalized()
+	var b := Basis(right * (width / 0.30), up, fwd * (length + 0.12))
 	var xf := Transform3D(b, mid)
 	multimesh.set_instance_transform(_next_idx, xf)
 	multimesh.set_instance_color(_next_idx, tint)

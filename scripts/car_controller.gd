@@ -156,6 +156,8 @@ var _last_ramp_slope_vy: float = 0.0
 var _active_ramp: Dictionary = {}
 var _prev_pos_xz: Vector2 = Vector2.ZERO
 var _shadow_slope_pitch: float = 0.0
+var _road_pitch: float = 0.0
+var _road_roll: float = 0.0
 const ROAD_SURFACE_OFFSET := TrackBuilder.ROAD_Y + 0.022 # Exact top face of asphalt mesh!
 
 func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_player: bool, p_ai: bool, p_laps: int = 3, p_spec: Dictionary = {}) -> void:
@@ -217,6 +219,7 @@ func _build_visuals() -> void:
 	add_child(_shadow_disc)
 
 	_visual_root = Node3D.new()
+	_visual_root.rotation_order = EULER_ORDER_YXZ
 	add_child(_visual_root)
 
 	_body_node = Node3D.new()
@@ -388,9 +391,14 @@ func reset_to_grid(slot_index: int) -> void:
 	heading = float(slot["yaw"])
 	velocity = Vector3.ZERO
 	speed = 0.0
-	height_y = pos.y + ROAD_SURFACE_OFFSET
-	ground_y = pos.y + ROAD_SURFACE_OFFSET
-	_shadow_slope_pitch = 0.0
+	var gp_start := _sample_ground_plane(pos, heading, false)
+	var sy: float = float(gp_start["y"])
+	global_position = Vector3(pos.x, sy, pos.z)
+	height_y = sy
+	ground_y = sy
+	_road_pitch = float(gp_start["pitch"])
+	_road_roll = float(gp_start["roll"])
+	_shadow_slope_pitch = _road_pitch
 	vert_vel = 0.0
 	airborne = false
 	on_ramp_prev = false
@@ -458,9 +466,14 @@ func reset_to_track(silent: bool = false) -> void:
 	heading = atan2(-(sp["tan"] as Vector3).x, -(sp["tan"] as Vector3).z)
 	velocity = Vector3.ZERO
 	speed = 0.0
-	height_y = pos.y + ROAD_SURFACE_OFFSET
-	ground_y = pos.y + ROAD_SURFACE_OFFSET
-	_shadow_slope_pitch = 0.0
+	var gp_rst := _sample_ground_plane(pos, heading, false)
+	var ry: float = float(gp_rst["y"])
+	global_position = Vector3(pos.x, ry, pos.z)
+	height_y = ry
+	ground_y = ry
+	_road_pitch = float(gp_rst["pitch"])
+	_road_roll = float(gp_rst["roll"])
+	_shadow_slope_pitch = _road_pitch
 	vert_vel = 0.0
 	airborne = false
 	on_ramp_prev = false
@@ -518,6 +531,32 @@ func apply_impact(impulse_vec: Vector3, intensity: float, trigger_tumble: bool, 
 	elif wall_bump_cooldown <= 0.0:
 		wall_bump_cooldown = 0.20
 		crashed.emit(self, clamped_i * 0.55, false)
+
+func _sample_ground_plane(pos_xz: Vector3, yaw: float, use_terrain: bool) -> Dictionary:
+	var fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+	var f_off: float = absf(car_front_z)
+	var r_off: float = absf(car_rear_z)
+	var wx: float = car_wheel_x
+	var p_fl := Vector3(pos_xz.x + fwd.x * f_off - right.x * wx, 0.0, pos_xz.z + fwd.z * f_off - right.z * wx)
+	var p_fr := Vector3(pos_xz.x + fwd.x * f_off + right.x * wx, 0.0, pos_xz.z + fwd.z * f_off + right.z * wx)
+	var p_rl := Vector3(pos_xz.x - fwd.x * r_off - right.x * wx, 0.0, pos_xz.z - fwd.z * r_off - right.z * wx)
+	var p_rr := Vector3(pos_xz.x - fwd.x * r_off + right.x * wx, 0.0, pos_xz.z - fwd.z * r_off + right.z * wx)
+	var h_fl: float = track.terrain_height(p_fl.x, p_fl.z) if use_terrain else ((track.query_closest(p_fl)["pos"] as Vector3).y + ROAD_SURFACE_OFFSET)
+	var h_fr: float = track.terrain_height(p_fr.x, p_fr.z) if use_terrain else ((track.query_closest(p_fr)["pos"] as Vector3).y + ROAD_SURFACE_OFFSET)
+	var h_rl: float = track.terrain_height(p_rl.x, p_rl.z) if use_terrain else ((track.query_closest(p_rl)["pos"] as Vector3).y + ROAD_SURFACE_OFFSET)
+	var h_rr: float = track.terrain_height(p_rr.x, p_rr.z) if use_terrain else ((track.query_closest(p_rr)["pos"] as Vector3).y + ROAD_SURFACE_OFFSET)
+	var front_avg: float = (h_fl + h_fr) * 0.5
+	var rear_avg: float = (h_rl + h_rr) * 0.5
+	var left_avg: float = (h_fl + h_rl) * 0.5
+	var right_avg: float = (h_fr + h_rr) * 0.5
+	var wb: float = maxf(f_off + r_off, 0.5)
+	var tw: float = maxf(wx * 2.0, 0.5)
+	return {
+		"y": (h_fl + h_fr + h_rl + h_rr) * 0.25,
+		"pitch": clampf(atan2(front_avg - rear_avg, wb), -0.55, 0.55),
+		"roll": clampf(atan2(right_avg - left_avg, tw), -0.45, 0.45),
+	}
 
 func get_forward_vec() -> Vector3:
 	return Vector3(-sin(heading), 0.0, -cos(heading))
@@ -942,10 +981,17 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	# Uses exact analytical previous->current ramp-local coordinates (zero jitter/snags!)
 	# synced millimeter-exact with the Jolt 3D StaticBody3D concave mesh on Layer 2.
 	# ==========================================================================
-	var road_elev: float = q_pos.y + ROAD_SURFACE_OFFSET
-	var terrain_floor: float = track.terrain_height(global_position.x, global_position.z) if over_wall else road_elev
-	var raw_sh_pitch: float = atan(clampf(q_slope * get_forward_vec().dot(q["tan"] as Vector3), -0.35, 0.35))
-	_shadow_slope_pitch = lerpf(_shadow_slope_pitch, raw_sh_pitch, 1.0 - exp(-12.0 * delta))
+	# Sample EXACT 4-wheel ground plane so pitch, roll & height match EVERY slope, crest, dip & drift!
+	var gp_now := _sample_ground_plane(global_position, heading + visual_slip, over_wall)
+	var terrain_floor: float = float(gp_now["y"])
+	var gp_blend: float = 1.0 - exp(-18.0 * delta)
+	_shadow_slope_pitch = lerpf(_shadow_slope_pitch, float(gp_now["pitch"]), gp_blend)
+	if not airborne:
+		_road_pitch = lerpf(_road_pitch, float(gp_now["pitch"]), gp_blend)
+		_road_roll = lerpf(_road_roll, float(gp_now["roll"]), gp_blend)
+	else:
+		_road_pitch = lerpf(_road_pitch, 0.0, 1.0 - exp(-4.0 * delta))
+		_road_roll = lerpf(_road_roll, 0.0, 1.0 - exp(-4.0 * delta))
 	var on_deck_now := false
 	var deck_y_now: float = terrain_floor
 	var deck_normal_now: Vector3 = Vector3.UP
@@ -1157,14 +1203,10 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 			target_pitch = clampf(asin(clampf(slope_fwd_proj, -0.7, 0.7)), -0.35, 0.35)
 		else:
 			if throttle > 0.1 and not want_brake:
-				target_pitch = 0.055 if boost_timer > 0.0 else (0.032 + wheelspin * 0.035)
+				target_pitch = 0.048 if boost_timer > 0.0 else (0.026 + wheelspin * 0.028)
 			elif want_brake:
-				target_pitch = -0.058
-			# Subtle, realistic slope pitch (zero exaggerated tilt when parked or on mild bends!)
-			if absf(q_slope) > 0.035:
-				var road_pitch: float = clampf(atan(q_slope * get_forward_vec().dot(q["tan"] as Vector3)) * 0.45, -0.11, 0.11)
-				target_pitch = clampf(target_pitch + road_pitch, -0.15, 0.15)
-		body_pitch = lerpf(body_pitch, target_pitch, 1.0 - exp(-6.0 * delta))
+				target_pitch = -0.048
+		body_pitch = lerpf(body_pitch, target_pitch, 1.0 - exp(-8.0 * delta))
 
 		var target_roll := clampf(-turn_input * (speed / MAX_SPEED) * 0.165, -0.18, 0.18)
 		if airborne:
@@ -1266,16 +1308,16 @@ func _update_visuals(delta: float) -> void:
 	else:
 		_visual_root.visible = true
 
-	_visual_root.rotation.y = heading + visual_slip
+	_visual_root.rotation = Vector3(_road_pitch, heading + visual_slip, _road_roll)
 	_body_node.rotation.x = body_pitch
 	_body_node.rotation.z = body_roll
 	var inv_sq := 1.0 / sqrt(maxf(squash_y, 0.5))
 	_body_node.scale = Vector3(inv_sq, squash_y, inv_sq)
 
-	# Keep shadow FULLY grounded & aligned to true 3D road slope beneath car!
+	# Keep shadow FULLY grounded & aligned to true 3D road slope plane beneath all 4 wheels!
 	var air_h := maxf(height_y - ground_y, 0.0)
-	_shadow_disc.global_position = Vector3(global_position.x, ground_y + 0.028, global_position.z)
-	_shadow_disc.rotation = Vector3(_shadow_slope_pitch, heading + visual_slip, 0.0)
+	_shadow_disc.global_position = Vector3(global_position.x, ground_y + 0.026, global_position.z)
+	_shadow_disc.rotation = Vector3(_shadow_slope_pitch, heading + visual_slip, _road_roll)
 	var sh_scale := clampf(1.0 - air_h * 0.08, 0.55, 1.0)
 	_shadow_disc.scale = Vector3(0.98 * sh_scale, 1.0, 1.62 * sh_scale)
 

@@ -425,6 +425,10 @@ var _pacenote_dist: Label
 var _last_pacenote_key: String = ""
 
 var _is_muted := false
+var _joy_nav_cd: float = 0.0
+var _joy_nav_dir: Vector2 = Vector2.ZERO
+var _joy_r2_held: bool = false
+var _menu_input_guard: float = 0.0
 
 const GLASS_DARK := Color(0.09, 0.105, 0.13, 0.74)
 const GLASS_CREAM := Color(0.94, 0.90, 0.83, 0.92)
@@ -788,17 +792,10 @@ func _build_menu() -> void:
 
 	set_selected_car(_sel_car_idx)
 
-	# Rallye is index 0 -> auto-focused first on Menu open!
+	# Clear focus chain (spatial D-Pad / Stick / Arrow / WASD navigation handles ALL layouts automatically!)
 	_menu_buttons = [b_rally, b_race, b_tt]
-	for i in range(_menu_buttons.size()):
-		var prev_b := _menu_buttons[(i - 1 + _menu_buttons.size()) % _menu_buttons.size()]
-		var next_b := _menu_buttons[(i + 1) % _menu_buttons.size()]
-		_menu_buttons[i].focus_neighbor_left = prev_b.get_path()
-		_menu_buttons[i].focus_neighbor_right = next_b.get_path()
-		_menu_buttons[i].focus_previous = prev_b.get_path()
-		_menu_buttons[i].focus_next = next_b.get_path()
 
-	var ctrl_lbl := _make_label("WASD / Pfeile  Fahren & Driften   ·   Anbremsen = Drift   ·   Q / E  Auto   ·   R  Reset   ·   Esc  Pause", 11, Color(0.92, 0.88, 0.80, 0.56))
+	var ctrl_lbl := _make_label("WASD / Pfeile / Stick / D-Pad  ·  Enter / A / R2  OK  ·  Q/E / L1/R1  Auto  ·  R  Reset", 11, Color(0.92, 0.88, 0.80, 0.56))
 	_menu_ctrl_lbl = ctrl_lbl
 	outer_vb.add_child(ctrl_lbl)
 
@@ -1141,58 +1138,186 @@ func _build_pause() -> void:
 		_pause_buttons[i].focus_neighbor_top = prev_p.get_path()
 		_pause_buttons[i].focus_neighbor_bottom = next_p.get_path()
 
+func _get_active_nav_buttons() -> Array[Button]:
+	var out: Array[Button] = []
+	if _pause_root and _pause_root.visible:
+		for pb: Button in _pause_buttons:
+			if pb != null and pb.is_visible_in_tree():
+				out.append(pb)
+	elif _finish_root and _finish_root.visible:
+		for fb: Button in _finish_buttons:
+			if fb != null and fb.is_visible_in_tree():
+				out.append(fb)
+	elif _menu_root and _menu_root.visible:
+		for b: Button in [_stage_prev_btn, _stage_next_btn, _rally_cta_btn, _race_btn, _ai_toggle_btn, _tt_btn, _car_prev_btn, _car_next_btn]:
+			if b != null and b.is_visible_in_tree():
+				out.append(b)
+		if _ai_expanded:
+			if _ai_rand_btn != null and _ai_rand_btn.is_visible_in_tree():
+				out.append(_ai_rand_btn)
+			for ab: Button in _ai_car_btns:
+				if ab != null and ab.is_visible_in_tree():
+					out.append(ab)
+	return out
+
+func _move_focus_dir(dir: Vector2) -> void:
+	var btns := _get_active_nav_buttons()
+	if btns.is_empty():
+		return
+	var focused := get_viewport().gui_get_focus_owner() as Button
+	if focused == null or not btns.has(focused):
+		btns[0].grab_focus()
+		return
+	var cur_c: Vector2 = focused.get_global_rect().get_center()
+	var nd: Vector2 = dir.normalized()
+	var perp := Vector2(-nd.y, nd.x)
+	var best_b: Button = null
+	var best_score := INF
+	var wrap_b: Button = null
+	var wrap_score := -INF
+
+	for b: Button in btns:
+		if b == focused:
+			continue
+		var delta_v: Vector2 = b.get_global_rect().get_center() - cur_c
+		var fwd: float = delta_v.dot(nd)
+		var side: float = absf(delta_v.dot(perp))
+		if fwd > 8.0:
+			var score: float = fwd + side * 2.2
+			if score < best_score:
+				best_score = score
+				best_b = b
+		else:
+			var w_sc: float = -fwd - side * 0.5
+			if w_sc > wrap_score:
+				wrap_score = w_sc
+				wrap_b = b
+
+	var target: Button = best_b if best_b != null else wrap_b
+	if target != null:
+		target.grab_focus()
+
+func _confirm_focused() -> void:
+	if _menu_input_guard > 0.0:
+		return
+	var btns := _get_active_nav_buttons()
+	if btns.is_empty():
+		return
+	var focused := get_viewport().gui_get_focus_owner() as Button
+	if focused != null and btns.has(focused):
+		focused.pressed.emit()
+	else:
+		btns[0].grab_focus()
+
+func _is_any_r2_pressed() -> bool:
+	for dev: int in Input.get_connected_joypads():
+		if Input.get_joy_axis(dev, JOY_AXIS_TRIGGER_RIGHT) > 0.25:
+			return true
+	return false
+
+func _handle_menu_back() -> void:
+	if _menu_input_guard > 0.0:
+		return
+	if _pause_root and _pause_root.visible:
+		resume_pressed.emit()
+	elif _finish_root and _finish_root.visible:
+		menu_pressed.emit()
+	elif _menu_root and _menu_root.visible:
+		if _ai_expanded:
+			_toggle_ai_drawer()
+			if _ai_toggle_btn:
+				_ai_toggle_btn.grab_focus()
+
 func _input(event: InputEvent) -> void:
-	# Allow full WASD + Arrow keys + Enter/Space navigation across Menu, Pause & Finish screens!
-	var active_list: Array[Button] = []
-	if _menu_root.visible:
-		active_list = _menu_buttons
-	elif _pause_root.visible:
-		active_list = _pause_buttons
-	elif _finish_root.visible:
-		active_list = _finish_buttons
+	# Full Keyboard (WASD/Arrows/Q/E/Enter) + Controller (D-Pad/Stick/L1/R1/A-Cross/R2-Gas/B-Circle)!
+	var active_list := _get_active_nav_buttons()
 	if active_list.is_empty():
 		return
-	if not (event is InputEventKey):
-		return
-	var ke := event as InputEventKey
-	if not ke.pressed or ke.echo:
-		return
 
-	if _menu_root.visible:
-		if ke.keycode == KEY_Q:
-			car_selected.emit(_sel_car_idx - 1)
-			get_viewport().set_input_as_handled()
+	if event is InputEventKey:
+		var ke := event as InputEventKey
+		if not ke.pressed or ke.echo:
 			return
-		elif ke.keycode == KEY_E:
-			car_selected.emit(_sel_car_idx + 1)
-			get_viewport().set_input_as_handled()
-			return
-
-	var move_dir := 0
-	if ke.keycode == KEY_A or ke.keycode == KEY_LEFT or ke.keycode == KEY_W or ke.keycode == KEY_UP:
-		move_dir = -1
-	elif ke.keycode == KEY_D or ke.keycode == KEY_RIGHT or ke.keycode == KEY_S or ke.keycode == KEY_DOWN:
-		move_dir = 1
-	elif ke.keycode == KEY_ENTER or ke.keycode == KEY_KP_ENTER or ke.keycode == KEY_SPACE:
-		var focused := get_viewport().gui_get_focus_owner() as Button
-		if focused != null and active_list.has(focused):
-			focused.pressed.emit()
-			get_viewport().set_input_as_handled()
+		if _menu_root.visible:
+			if ke.keycode == KEY_Q:
+				car_selected.emit(_sel_car_idx - 1)
+				get_viewport().set_input_as_handled()
+				return
+			elif ke.keycode == KEY_E:
+				car_selected.emit(_sel_car_idx + 1)
+				get_viewport().set_input_as_handled()
+				return
+		if ke.keycode == KEY_A or ke.keycode == KEY_LEFT:
+			_move_focus_dir(Vector2.LEFT); get_viewport().set_input_as_handled()
+		elif ke.keycode == KEY_D or ke.keycode == KEY_RIGHT:
+			_move_focus_dir(Vector2.RIGHT); get_viewport().set_input_as_handled()
+		elif ke.keycode == KEY_W or ke.keycode == KEY_UP:
+			_move_focus_dir(Vector2.UP); get_viewport().set_input_as_handled()
+		elif ke.keycode == KEY_S or ke.keycode == KEY_DOWN:
+			_move_focus_dir(Vector2.DOWN); get_viewport().set_input_as_handled()
+		elif ke.keycode == KEY_ENTER or ke.keycode == KEY_KP_ENTER or ke.keycode == KEY_SPACE:
+			_confirm_focused(); get_viewport().set_input_as_handled()
+		elif ke.keycode == KEY_ESCAPE and _menu_root.visible and _ai_expanded:
+			_handle_menu_back(); get_viewport().set_input_as_handled()
 		return
 
-	if move_dir != 0:
-		var cur_i := -1
-		var focused := get_viewport().gui_get_focus_owner() as Button
-		for i in range(active_list.size()):
-			if active_list[i] == focused:
-				cur_i = i
-				break
-		if cur_i == -1:
-			cur_i = 0 if move_dir > 0 else active_list.size() - 1
-		else:
-			cur_i = (cur_i + move_dir + active_list.size()) % active_list.size()
-		active_list[cur_i].grab_focus()
-		get_viewport().set_input_as_handled()
+	if event is InputEventJoypadButton:
+		var jb := event as InputEventJoypadButton
+		if not jb.pressed:
+			return
+		if _menu_root.visible:
+			if jb.button_index == JOY_BUTTON_LEFT_SHOULDER:
+				car_selected.emit(_sel_car_idx - 1)
+				get_viewport().set_input_as_handled()
+				return
+			elif jb.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+				car_selected.emit(_sel_car_idx + 1)
+				get_viewport().set_input_as_handled()
+				return
+		match jb.button_index:
+			JOY_BUTTON_DPAD_LEFT:
+				_move_focus_dir(Vector2.LEFT); get_viewport().set_input_as_handled()
+			JOY_BUTTON_DPAD_RIGHT:
+				_move_focus_dir(Vector2.RIGHT); get_viewport().set_input_as_handled()
+			JOY_BUTTON_DPAD_UP:
+				_move_focus_dir(Vector2.UP); get_viewport().set_input_as_handled()
+			JOY_BUTTON_DPAD_DOWN:
+				_move_focus_dir(Vector2.DOWN); get_viewport().set_input_as_handled()
+			JOY_BUTTON_A: # PlayStation Cross (X) / Xbox A
+				_confirm_focused(); get_viewport().set_input_as_handled()
+			JOY_BUTTON_B: # PlayStation Circle / Xbox B
+				_handle_menu_back(); get_viewport().set_input_as_handled()
+		return
+
+	if event is InputEventJoypadMotion:
+		var jm := event as InputEventJoypadMotion
+		# Confirm with Gas trigger (R2 / RT) on fresh press only!
+		if jm.axis == JOY_AXIS_TRIGGER_RIGHT:
+			if jm.axis_value >= 0.62 and not _joy_r2_held:
+				_joy_r2_held = true
+				_confirm_focused()
+				get_viewport().set_input_as_handled()
+			elif jm.axis_value < 0.25:
+				_joy_r2_held = false
+			return
+		# Left analog stick ("Knob") menu navigation with deadzone + clean repeat in _process()!
+		if jm.axis == JOY_AXIS_LEFT_X or jm.axis == JOY_AXIS_LEFT_Y:
+			var sx: float = Input.get_joy_axis(jm.device, JOY_AXIS_LEFT_X)
+			var sy: float = Input.get_joy_axis(jm.device, JOY_AXIS_LEFT_Y)
+			var new_dir := Vector2.ZERO
+			if absf(sx) > 0.52 or absf(sy) > 0.52:
+				if absf(sx) >= absf(sy):
+					new_dir = Vector2.RIGHT if sx > 0.0 else Vector2.LEFT
+				else:
+					new_dir = Vector2.DOWN if sy > 0.0 else Vector2.UP
+			if new_dir != _joy_nav_dir:
+				_joy_nav_dir = new_dir
+				if new_dir != Vector2.ZERO:
+					_move_focus_dir(new_dir)
+					_joy_nav_cd = 0.32
+					get_viewport().set_input_as_handled()
+				else:
+					_joy_nav_cd = 0.0
 
 func _build_car_preview(parent: Control) -> void:
 	_preview_svc = SubViewportContainer.new()
@@ -1303,6 +1428,13 @@ func _rebuild_preview_car(spec: Dictionary) -> void:
 			_preview_car_holder.add_child(wi)
 
 func _process(delta: float) -> void:
+	if _menu_input_guard > 0.0:
+		_menu_input_guard = maxf(_menu_input_guard - delta, 0.0)
+	if _joy_nav_dir != Vector2.ZERO and not _get_active_nav_buttons().is_empty():
+		_joy_nav_cd -= delta
+		if _joy_nav_cd <= 0.0:
+			_move_focus_dir(_joy_nav_dir)
+			_joy_nav_cd = 0.18
 	if _menu_root and _menu_root.visible and _preview_pivot != null:
 		_preview_pivot.rotation.y += delta * 0.72
 	if _banner_timer > 0.0:
@@ -1338,6 +1470,9 @@ func show_menu(best_time: float) -> void:
 	_countdown_panel.visible = false
 	_pacenote_panel.visible = false
 	_last_pacenote_key = ""
+	_menu_input_guard = 0.30
+	_joy_r2_held = _is_any_r2_pressed()
+	_joy_nav_dir = Vector2.ZERO
 	_menu_best_lbl.text = "ZEITFAHREN-BEST  ·  " + format_time(best_time)
 	if not _menu_buttons.is_empty():
 		_menu_buttons[0].call_deferred("grab_focus")
@@ -1551,13 +1686,20 @@ func show_finish(title: String, subtitle: String, standings: Array[Dictionary], 
 		var lbl_time := _make_label(row_d.get("time_str", "--:--.--"), row_font_sz, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 		hb.add_child(lbl_time)
 		_finish_rows.add_child(rp)
+	_menu_input_guard = 0.32
+	_joy_r2_held = _is_any_r2_pressed() # only block if player is still holding R2 across finish!
+	_joy_nav_dir = Vector2.ZERO
 	if not _finish_buttons.is_empty():
 		_finish_buttons[0].call_deferred("grab_focus")
 
 func set_paused(paused: bool) -> void:
 	_pause_root.visible = paused
-	if paused and not _pause_buttons.is_empty():
-		_pause_buttons[0].call_deferred("grab_focus")
+	if paused:
+		_menu_input_guard = 0.25
+		_joy_r2_held = _is_any_r2_pressed()
+		_joy_nav_dir = Vector2.ZERO
+		if not _pause_buttons.is_empty():
+			_pause_buttons[0].call_deferred("grab_focus")
 
 func set_muted(m: bool) -> void:
 	_is_muted = m
@@ -1749,7 +1891,7 @@ func _apply_responsive_layout() -> void:
 		if is_mob:
 			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Anbremsen = Drift  ·  Oben rechts: Vollbild & Querformat"
 		else:
-			_menu_ctrl_lbl.text = "WASD / Pfeile  Fahren & Driften   ·   Anbremsen = Drift   ·   Q / E  Auto   ·   R  Reset   ·   Esc  Pause"
+			_menu_ctrl_lbl.text = "WASD / Pfeile / Stick / D-Pad  ·  Enter / A / R2  OK  ·  Q/E / L1/R1  Auto  ·  R  Reset"
 		_menu_ctrl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	# 2. Active HUD typography
