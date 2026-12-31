@@ -1,0 +1,710 @@
+class_name GameMain
+extends Node3D
+
+## Root orchestrator for BAUHAUS GP (Art of Rally Golden-Hour Edition).
+## Telephoto compressed diorama camera, Scandinavian sunset sky, distance haze,
+## floating pollen dust motes, attract mode, Race vs. Time Trial (with Ghost).
+
+enum GameState { MENU, COUNTDOWN, RACING, FINISHED, PAUSED }
+enum GameMode { RACE, TIME_TRIAL, RALLY }
+
+const RALLY_SAVE_PATH := "user://bauhaus_gp_rally.json"
+
+const TOTAL_LAPS := 3
+# Telephoto Art-of-Rally lens: tight FOV compresses distance & turns the whole track into cinema!
+const BASE_CAM_POS := Vector3(0.0, 92.0, 102.0)
+const BASE_CAM_TARGET := Vector3(0.0, 0.0, -3.0)
+const BASE_CAM_FOV := 33.5
+
+var state: GameState = GameState.MENU
+var mode: GameMode = GameMode.RACE
+var pre_pause_state: GameState = GameState.RACING
+
+var track: TrackBuilder
+var skidmarks: SkidmarkManager
+var sound: SoundManager
+const TouchControlsScript := preload("res://scripts/touch_controls.gd")
+
+var hud: HudManager
+var touch_controls: TouchControlsScript
+var ghost: GhostRecorder
+var camera: Camera3D
+var ambient_motes: CPUParticles3D
+var key_sun: DirectionalLight3D
+var is_lite_platform: bool = false
+
+var cars: Array[CarController] = []
+var player_car: CarController
+var ghost_visual: Node3D
+var ghost_body_node: Node3D
+
+var countdown_timer: float = 0.0
+var countdown_step: int = -1
+var shake_amount: float = 0.0
+var race_elapsed: float = 0.0
+var best_rally_time: float = INF
+var current_track_is_rally: bool = false
+var _rally_cam_target: Vector3 = Vector3.ZERO
+
+func _ready() -> void:
+	is_lite_platform = (
+		OS.has_feature("web")
+		or OS.has_feature("mobile")
+		or OS.has_feature("android")
+		or OS.has_feature("ios")
+	)
+	_setup_environment()
+	_setup_camera()
+	_setup_ambient_motes()
+
+	sound = SoundManager.new()
+	add_child(sound)
+
+	ghost = GhostRecorder.new()
+	ghost.load_best()
+	_load_rally_best()
+
+	track = TrackBuilder.new()
+	add_child(track)
+	track.build(false)
+
+	skidmarks = SkidmarkManager.new()
+	add_child(skidmarks)
+
+	_build_ghost_visual()
+
+	hud = HudManager.new()
+	add_child(hud)
+	hud.start_race_pressed.connect(_start_race_mode)
+	hud.start_time_trial_pressed.connect(_start_time_trial_mode)
+	hud.start_rally_pressed.connect(_start_rally_mode)
+	hud.restart_pressed.connect(_restart_current)
+	hud.menu_pressed.connect(_return_to_menu)
+	hud.resume_pressed.connect(_toggle_pause)
+	hud.mute_toggled.connect(_toggle_mute)
+	hud.touch_toggled.connect(_toggle_touch_controls)
+
+	touch_controls = TouchControlsScript.new()
+	add_child(touch_controls)
+	touch_controls.pause_pressed.connect(_toggle_pause)
+	touch_controls.reset_pressed.connect(_on_touch_reset)
+	hud.set_touch_ui_state(touch_controls.force_enabled)
+
+	_enter_attract_menu()
+
+func _load_rally_best() -> void:
+	if not FileAccess.file_exists(RALLY_SAVE_PATH):
+		return
+	var f := FileAccess.open(RALLY_SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) == TYPE_DICTIONARY:
+		var bt: float = float(parsed.get("best_time", -1.0))
+		best_rally_time = bt if bt > 0.0 else INF
+
+func _save_rally_best(t: float) -> bool:
+	if t < best_rally_time:
+		best_rally_time = t
+		var f := FileAccess.open(RALLY_SAVE_PATH, FileAccess.WRITE)
+		if f != null:
+			f.store_string(JSON.stringify({ "best_time": best_rally_time }))
+			f.close()
+		return true
+	return false
+
+func _rebuild_track(want_rally: bool) -> void:
+	if current_track_is_rally == want_rally and track != null:
+		return
+	current_track_is_rally = want_rally
+	if track != null:
+		track.queue_free()
+	track = TrackBuilder.new()
+	add_child(track)
+	move_child(track, 0)
+	track.build(want_rally)
+
+func _setup_environment() -> void:
+	var we := WorldEnvironment.new()
+	var env := Environment.new()
+
+	# Warm Nordic Golden-Hour Sky Gradient
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color("#5A7FA6")
+	sky_mat.sky_horizon_color = Color("#E8C49E")
+	sky_mat.ground_horizon_color = Color("#CFAF8A")
+	sky_mat.ground_bottom_color = Color("#4B5742")
+	sky_mat.sun_angle_max = 18.0
+	sky_mat.sun_curve = 0.14
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.sky = sky
+	env.background_mode = Environment.BG_SKY
+
+	# Cool slate-blue shadow ambient balanced against warm golden raking sun!
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color("#7E9EC4")
+	env.ambient_light_energy = 0.42 if is_lite_platform else 0.28
+	env.ambient_light_sky_contribution = 0.40
+
+	# Dreamy Art-of-Rally atmospheric distance haze
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = Color("#DFC4A6")
+	env.fog_light_energy = 0.85
+	env.fog_density = 0.0022
+	env.fog_aerial_perspective = 0.55 if not is_lite_platform else 0.25
+	env.fog_sky_affect = 0.35
+
+	# Cinematic filmic tonemapping (heavy post-processing auto-disabled on Web/Mobile for smooth 60 FPS!)
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 0.96 if is_lite_platform else 0.90
+	env.glow_enabled = not is_lite_platform
+	env.glow_intensity = 0.26
+	env.glow_bloom = 0.12
+	env.glow_hdr_threshold = 1.25
+	env.ssao_enabled = not is_lite_platform
+	env.ssao_radius = 2.4
+	env.ssao_intensity = 1.85
+	env.ssil_enabled = not is_lite_platform
+	env.ssil_radius = 5.0
+	env.ssil_intensity = 0.65
+	env.adjustment_enabled = not is_lite_platform
+	env.adjustment_contrast = 1.09
+	env.adjustment_saturation = 1.12
+
+	we.environment = env
+	add_child(we)
+
+	# Low raking golden-hour key sunlight casting long poetic shadows!
+	var sun := DirectionalLight3D.new()
+	sun.light_color = Color("#FFDCA8")
+	sun.light_energy = 1.75 if is_lite_platform else 1.65
+	sun.rotation_degrees = Vector3(-28.0, -38.0, 0.0)
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.04
+	sun.shadow_normal_bias = 1.2
+	sun.shadow_opacity = 0.88
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 195.0
+	add_child(sun)
+	key_sun = sun
+
+	# Gentle sky-colored counter bounce so shadowed sides stay sculpted & readable
+	var bounce := DirectionalLight3D.new()
+	bounce.light_color = Color("#8EB2DE")
+	bounce.light_energy = 0.32
+	bounce.rotation_degrees = Vector3(-42.0, 140.0, 0.0)
+	bounce.shadow_enabled = false
+	add_child(bounce)
+
+func _setup_camera() -> void:
+	camera = Camera3D.new()
+	camera.position = BASE_CAM_POS
+	camera.fov = BASE_CAM_FOV
+	camera.near = 1.0
+	camera.far = 520.0
+	add_child(camera)
+	camera.look_at(BASE_CAM_TARGET, Vector3.UP)
+
+func _setup_ambient_motes() -> void:
+	# Soft drifting golden pollen/dust motes across the sunlit valley
+	var motes := CPUParticles3D.new()
+	motes.position = Vector3(0.0, 8.0, 0.0)
+	motes.amount = 36 if is_lite_platform else 110
+	motes.lifetime = 8.0
+	motes.preprocess = 4.0
+	motes.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	motes.emission_box_extents = Vector3(78.0, 10.0, 48.0)
+	motes.direction = Vector3(1.0, 0.08, 0.25)
+	motes.spread = 22.0
+	motes.initial_velocity_min = 1.0
+	motes.initial_velocity_max = 2.6
+	motes.gravity = Vector3.ZERO
+	var q := SphereMesh.new()
+	q.radius = 0.16
+	q.height = 0.32
+	q.radial_segments = 6
+	q.rings = 4
+	var qm := StandardMaterial3D.new()
+	qm.albedo_color = Color(1.0, 0.90, 0.70, 0.42)
+	qm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	qm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	q.material = qm
+	motes.mesh = q
+	add_child(motes)
+	ambient_motes = motes
+
+func _build_ghost_visual() -> void:
+	ghost_visual = Node3D.new()
+	ghost_visual.visible = false
+	add_child(ghost_visual)
+
+	ghost_body_node = Node3D.new()
+	ghost_visual.add_child(ghost_body_node)
+
+	var bs := load("res://assets/models/car_body.glb") as PackedScene
+	if bs:
+		var bi := bs.instantiate() as Node3D
+		BauhausPalette.apply_ghost_material(bi)
+		ghost_body_node.add_child(bi)
+
+func _clear_cars() -> void:
+	for c in cars:
+		c.queue_free()
+	cars.clear()
+	player_car = null
+	skidmarks.clear_all()
+	ghost_visual.visible = false
+
+func _spawn_cars(attract: bool) -> void:
+	_clear_cars()
+	var solo: bool = (not attract and (mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY))
+	var count := 1 if solo else 4
+	for i in range(count):
+		var c := CarController.new()
+		var is_p := (not attract and i == 0)
+		var is_ai := (attract or i > 0)
+		add_child(c)
+		c.setup(i, track, skidmarks, is_p, is_ai, TOTAL_LAPS)
+		c.controls_enabled = attract
+		if is_p:
+			player_car = c
+			c.boosted.connect(_on_player_boosted)
+			c.jumped.connect(_on_player_jumped)
+			c.landed.connect(_on_player_landed)
+			c.drift_tier_reached.connect(_on_player_drift_tier)
+			c.lap_completed.connect(_on_player_lap)
+			c.finished_race.connect(_on_player_finished)
+			c.crashed.connect(_on_player_crashed)
+			c.respawned.connect(_on_player_respawned)
+			c.checkpoint_passed.connect(_on_player_checkpoint)
+			c.water_splashed.connect(_on_player_splashed)
+			c.water_entered.connect(_on_player_water_entered)
+			c.water_exited.connect(_on_player_water_exited)
+		elif not attract:
+			c.finished_race.connect(_on_ai_finished)
+		cars.append(c)
+
+func _enter_attract_menu() -> void:
+	state = GameState.MENU
+	sound.stop_loops()
+	if touch_controls:
+		touch_controls.set_active_allowed(false)
+	_rebuild_track(false)
+	_spawn_cars(true)
+	hud.show_menu(ghost.best_time)
+
+func _start_race_mode() -> void:
+	sound.play_click()
+	mode = GameMode.RACE
+	_begin_session()
+
+func _start_time_trial_mode() -> void:
+	sound.play_click()
+	mode = GameMode.TIME_TRIAL
+	_begin_session()
+
+func _start_rally_mode() -> void:
+	sound.play_click()
+	mode = GameMode.RALLY
+	_begin_session()
+
+func _restart_current() -> void:
+	sound.play_click()
+	_begin_session()
+
+func _return_to_menu() -> void:
+	sound.play_click()
+	get_tree().paused = false
+	_enter_attract_menu()
+
+func _begin_session() -> void:
+	get_tree().paused = false
+	_rebuild_track(mode == GameMode.RALLY)
+	if track.is_rally_stage:
+		track.update_checkpoint_visuals(0)
+	_spawn_cars(false)
+	if mode == GameMode.RALLY and player_car != null:
+		var p_start: Vector3 = player_car.global_position
+		_rally_cam_target = Vector3(p_start.x, 0.0, p_start.z)
+		camera.position = _rally_cam_target + Vector3(0.0, 54.0, 44.0)
+		camera.look_at(_rally_cam_target, Vector3.UP)
+	else:
+		camera.position = BASE_CAM_POS
+		camera.look_at(BASE_CAM_TARGET, Vector3.UP)
+	ghost.reset_recording()
+	race_elapsed = 0.0
+	countdown_timer = 3.25
+	countdown_step = -1
+	state = GameState.COUNTDOWN
+	hud.show_hud(mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY)
+	if touch_controls:
+		touch_controls.set_active_allowed(true)
+	for c in cars:
+		c.controls_enabled = false
+
+func _toggle_pause() -> void:
+	if state == GameState.RACING or state == GameState.COUNTDOWN:
+		pre_pause_state = state
+		state = GameState.PAUSED
+		sound.stop_loops()
+		if touch_controls:
+			touch_controls.set_active_allowed(false)
+		hud.set_paused(true)
+		sound.play_click()
+	elif state == GameState.PAUSED:
+		state = pre_pause_state
+		if touch_controls:
+			touch_controls.set_active_allowed(true)
+		hud.set_paused(false)
+		sound.play_click()
+
+func _toggle_touch_controls() -> void:
+	if touch_controls == null:
+		return
+	var next_state: bool = not touch_controls.force_enabled
+	touch_controls.set_force_enabled(next_state)
+	hud.set_touch_ui_state(next_state)
+	sound.play_click()
+
+func _on_touch_reset() -> void:
+	if state == GameState.RACING and player_car != null:
+		player_car.reset_to_track()
+		sound.play_click()
+
+func _toggle_mute() -> void:
+	sound.muted = not sound.muted
+	hud.set_muted(sound.muted)
+	if not sound.muted:
+		sound.play_click()
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause_game"):
+		if state == GameState.RACING or state == GameState.COUNTDOWN or state == GameState.PAUSED:
+			_toggle_pause()
+	elif event.is_action_pressed("reset_car"):
+		if state == GameState.RACING and player_car != null:
+			player_car.reset_to_track()
+			sound.play_click()
+		elif state == GameState.FINISHED:
+			_restart_current()
+
+func _process(delta: float) -> void:
+	if state == GameState.PAUSED:
+		return
+
+	if state == GameState.COUNTDOWN:
+		countdown_timer -= delta
+		var step: int = int(ceilf(countdown_timer))
+		if step != countdown_step and step >= 1 and step <= 3:
+			countdown_step = step
+			var col := BauhausPalette.RED if step == 3 else (BauhausPalette.YELLOW if step == 2 else BauhausPalette.BLUE)
+			hud.show_countdown(str(step), col)
+			sound.play_beep()
+		elif countdown_timer <= 0.0:
+			state = GameState.RACING
+			hud.show_countdown("LOS!", BauhausPalette.TEAL)
+			sound.play_go()
+			for c in cars:
+				c.controls_enabled = true
+			get_tree().create_timer(0.65).timeout.connect(func():
+				if state == GameState.RACING:
+					hud.hide_countdown()
+			)
+
+	elif state == GameState.RACING:
+		race_elapsed += delta
+		if player_car != null and mode == GameMode.TIME_TRIAL:
+			ghost.record_sample(player_car.race_time, player_car.global_position, player_car.heading + player_car.visual_slip, player_car.body_pitch, player_car.body_roll, delta)
+			if ghost.has_ghost():
+				var gs := ghost.sample_ghost(player_car.race_time)
+				if gs["valid"]:
+					ghost_visual.visible = true
+					ghost_visual.global_position = gs["pos"]
+					ghost_visual.rotation.y = float(gs["yaw"])
+					ghost_body_node.rotation.x = float(gs["pitch"])
+					ghost_body_node.rotation.z = float(gs["roll"])
+		if player_car != null:
+			sound.update_car_audio(player_car.speed / CarController.MAX_SPEED, player_car.drifting, player_car.boost_timer > 0.0, player_car.airborne, true)
+			hud.update_hud(
+				_get_player_rank(),
+				cars.size(),
+				player_car.lap,
+				TOTAL_LAPS,
+				player_car.race_time,
+				player_car.best_lap_time,
+				player_car.get_speed_kmh(),
+				player_car.drift_charge,
+				player_car.drift_tier,
+				player_car.boost_timer > 0.0,
+				player_car.wrong_way,
+				mode == GameMode.TIME_TRIAL,
+				best_rally_time if mode == GameMode.RALLY else ghost.best_time,
+				player_car.offtrack_level,
+				mode == GameMode.RALLY,
+				player_car.next_checkpoint,
+				track.checkpoints.size()
+			)
+			if mode == GameMode.RALLY:
+				hud.update_pacenote(track.query_upcoming_pacenote(player_car.current_s, player_car.speed))
+			else:
+				hud.update_pacenote({ "active": false })
+
+	elif state == GameState.FINISHED:
+		sound.update_car_audio(0.0, false, false, false, false)
+
+func _physics_process(delta: float) -> void:
+	if state == GameState.PAUSED:
+		for c in cars:
+			c.set_physics_process(false)
+		return
+	for c in cars:
+		c.set_physics_process(true)
+
+	if state == GameState.MENU:
+		for c in cars:
+			if c.finished:
+				c.finished = false
+				c.lap = 1
+				c.max_sector_reached = 0
+
+	var n: int = cars.size()
+	for i in range(n):
+		for j in range(i + 1, n):
+			var a: CarController = cars[i]
+			var b: CarController = cars[j]
+			if a.respawn_blink_timer > 0.0 or b.respawn_blink_timer > 0.0:
+				continue
+			if absf(a.global_position.y - b.global_position.y) > 1.8:
+				continue
+			var d: Vector3 = b.global_position - a.global_position
+			d.y = 0.0
+			var dist: float = d.length()
+			var min_d: float = CarController.CAR_RADIUS * 2.0
+			if dist > 0.001 and dist < min_d:
+				var dir: Vector3 = d / dist
+				var pen: float = (min_d - dist) * 0.5
+				a.global_position -= dir * pen
+				b.global_position += dir * pen
+				var rel_v: float = (b.velocity - a.velocity).dot(dir)
+				if rel_v < 0.0:
+					var closing: float = -rel_v
+					var imp: float = closing * 0.78
+					var heavy: bool = closing > 19.0
+					a.apply_impact(-dir * imp, clampf(closing / 16.0, 0.2, 1.2), heavy and a.is_ai, false)
+					b.apply_impact( dir * imp, clampf(closing / 16.0, 0.2, 1.2), heavy and b.is_ai, false)
+					if a.is_player or b.is_player:
+						shake_amount = maxf(shake_amount, clampf(closing * 0.032, 0.12, 0.52))
+						if closing > 10.0:
+							sound.play_crash(closing / 20.0)
+						else:
+							sound.play_bump(closing / 12.0)
+
+	if mode == GameMode.RACE and state == GameState.RACING and player_car != null:
+		for c in cars:
+			if c.is_ai:
+				var gap: float = player_car.total_progress - c.total_progress
+				if gap > 28.0:
+					c.ai_rubber_band = lerpf(c.ai_rubber_band, 1.12, delta * 1.5)
+				elif gap < -34.0:
+					c.ai_rubber_band = lerpf(c.ai_rubber_band, 0.90, delta * 1.5)
+				else:
+					c.ai_rubber_band = lerpf(c.ai_rubber_band, 1.0, delta * 1.5)
+
+	# Keep camera synced to the exact physics tick rate -> ZERO micro-stutter / zuckeln!
+	_update_camera(delta)
+
+func _update_camera(delta: float) -> void:
+	shake_amount = lerpf(shake_amount, 0.0, clampf(delta * 9.0, 0.0, 1.0))
+	var shake := Vector3(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0), 0.0) * shake_amount
+
+	if mode == GameMode.RALLY and state != GameState.MENU and player_car != null:
+		# Calm, rock-steady scrolling telephoto camera (zero whip-panning on drifts/hairpins!)
+		var car_xz := Vector3(player_car.global_position.x, 0.0, player_car.global_position.z)
+		var vel_xz := Vector3(player_car.velocity.x, 0.0, player_car.velocity.z)
+		var lead: Vector3 = vel_xz * 0.14
+		if lead.length() > 4.5:
+			lead = lead.normalized() * 4.5
+		var raw_target: Vector3 = car_xz + lead
+		_rally_cam_target = _rally_cam_target.lerp(raw_target, 1.0 - exp(-4.8 * delta))
+		var rally_offset := Vector3(0.0, 54.0, 44.0)
+		var desired_pos: Vector3 = _rally_cam_target + rally_offset + shake
+		camera.position = camera.position.lerp(desired_pos, 1.0 - exp(-5.8 * delta))
+		camera.fov = BASE_CAM_FOV
+		camera.look_at(_rally_cam_target, Vector3.UP)
+		if ambient_motes:
+			ambient_motes.position = Vector3(_rally_cam_target.x, 8.0, _rally_cam_target.z)
+		if key_sun:
+			key_sun.directional_shadow_max_distance = 145.0
+		return
+
+	# GP Circuit whole-track telephoto overview (ultra-steady)
+	var bias := Vector3.ZERO
+	if state == GameState.MENU:
+		var t: float = Time.get_ticks_msec() * 0.00018
+		bias = Vector3(sin(t) * 3.5, sin(t * 0.7) * 1.2, cos(t) * 2.0)
+	elif player_car != null:
+		bias = Vector3(player_car.global_position.x * 0.025, 0.0, player_car.global_position.z * 0.02)
+
+	var target_pos: Vector3 = BASE_CAM_POS + bias + shake
+	camera.position = camera.position.lerp(target_pos, clampf(delta * 6.5, 0.0, 1.0))
+	camera.fov = BASE_CAM_FOV
+	camera.look_at(BASE_CAM_TARGET + bias * 0.5, Vector3.UP)
+	if ambient_motes:
+		ambient_motes.position = Vector3(0.0, 8.0, 0.0)
+	if key_sun:
+		key_sun.directional_shadow_max_distance = 195.0
+
+func _get_player_rank() -> int:
+	if player_car == null:
+		return 1
+	var rank := 1
+	for c in cars:
+		if c == player_car:
+			continue
+		if c.finished and not player_car.finished:
+			rank += 1
+		elif not c.finished and player_car.finished:
+			continue
+		elif c.finished and player_car.finished:
+			if c.race_time < player_car.race_time:
+				rank += 1
+		elif c.total_progress > player_car.total_progress:
+			rank += 1
+	return rank
+
+func _on_player_boosted(_car: CarController, power: float) -> void:
+	if state != GameState.RACING:
+		return
+	sound.play_boost(power)
+	shake_amount = maxf(shake_amount, 0.16)
+
+func _on_player_jumped(_car: CarController) -> void:
+	if state == GameState.RACING:
+		sound.play_jump()
+
+func _on_player_landed(_car: CarController, strength: float) -> void:
+	if state != GameState.RACING:
+		return
+	sound.play_land()
+	shake_amount = maxf(shake_amount, 0.24 + strength * 0.40)
+
+func _on_player_drift_tier(_car: CarController, tier: int) -> void:
+	if state == GameState.RACING:
+		sound.play_drift_tier(tier)
+
+func _on_player_crashed(_car: CarController, intensity: float, out_of_bounds: bool) -> void:
+	if state != GameState.RACING:
+		return
+	sound.play_crash(intensity)
+	shake_amount = maxf(shake_amount, clampf(0.28 + intensity * 0.42, 0.25, 0.85))
+	if out_of_bounds:
+		hud.show_banner("ABFLUG  ·  RESPAWN", BauhausPalette.RED, 1.1)
+	elif intensity >= 0.95:
+		hud.show_banner("UNFALL!", BauhausPalette.ORANGE, 0.95)
+
+func _on_player_respawned(_car: CarController) -> void:
+	if state == GameState.RACING:
+		sound.play_respawn()
+
+func _on_player_checkpoint(_car: CarController, cp_idx: int, total_cps: int, split_time: float) -> void:
+	if state != GameState.RACING:
+		return
+	sound.play_checkpoint()
+	hud.show_banner("CHECKPOINT %d / %d  ·  %s" % [cp_idx, total_cps, hud.format_time(split_time)], BauhausPalette.YELLOW, 1.35)
+
+func _on_player_splashed(_car: CarController, intensity: float) -> void:
+	if state == GameState.RACING:
+		sound.play_splash(intensity)
+
+func _on_player_water_entered(_car: CarController, intensity: float) -> void:
+	if state == GameState.RACING:
+		sound.play_water_enter(intensity)
+
+func _on_player_water_exited(_car: CarController, intensity: float) -> void:
+	if state == GameState.RACING:
+		sound.play_water_exit(intensity)
+
+func _on_player_lap(_car: CarController, new_lap: int, lap_time: float) -> void:
+	if state != GameState.RACING:
+		return
+	sound.play_lap()
+	if new_lap == TOTAL_LAPS:
+		hud.show_banner("LETZTE RUNDE  ·  " + hud.format_time(lap_time), BauhausPalette.RED, 2.0)
+	else:
+		hud.show_banner("RUNDE %d  ·  %s" % [new_lap, hud.format_time(lap_time)], BauhausPalette.BLUE, 1.8)
+
+func _on_ai_finished(_car: CarController, _t: float) -> void:
+	pass
+
+func _on_player_finished(car: CarController, total_time: float) -> void:
+	state = GameState.FINISHED
+	if touch_controls:
+		touch_controls.set_active_allowed(false)
+	hud.update_pacenote({ "active": false })
+	sound.play_finish()
+	if mode == GameMode.RALLY:
+		var is_rec: bool = _save_rally_best(total_time)
+		var rows: Array[Dictionary] = []
+		for i in range(car.checkpoint_splits.size()):
+			rows.append({
+				"label": "CHECKPOINT %d" % (i + 1),
+				"time_str": hud.format_time(car.checkpoint_splits[i]),
+				"color": BauhausPalette.TEAL if i % 2 == 0 else BauhausPalette.BLUE,
+				"is_player": false,
+			})
+		rows.append({
+			"label": "ZIEL B",
+			"time_str": hud.format_time(total_time),
+			"color": BauhausPalette.YELLOW,
+			"is_player": true,
+		})
+		var title := "ETAPPEN-REKORD!" if is_rec else "RALLYE BEENDET"
+		var sub := "NEUE BESTZEIT  ·  " + hud.format_time(total_time) if is_rec else "REKORD: " + hud.format_time(best_rally_time)
+		hud.show_finish(title, sub, rows, true)
+	elif mode == GameMode.TIME_TRIAL:
+		var is_record: bool = ghost.save_if_better(total_time, car.best_lap_time)
+		var rows: Array[Dictionary] = []
+		for i in range(car.lap_times.size()):
+			rows.append({
+				"label": "RUNDE %d" % (i + 1),
+				"time_str": hud.format_time(car.lap_times[i]),
+				"color": BauhausPalette.BLUE if i % 2 == 0 else BauhausPalette.TEAL,
+				"is_player": absf(car.lap_times[i] - car.best_lap_time) < 0.001,
+			})
+		rows.append({
+			"label": "GESAMT",
+			"time_str": hud.format_time(total_time),
+			"color": BauhausPalette.RED,
+			"is_player": true,
+		})
+		var title := "NEUER REKORD" if is_record else "ZEITFAHREN BEENDET"
+		var sub := "GESPEICHERT ALS GHOST  ·  " + hud.format_time(total_time) if is_record else "REKORD: " + hud.format_time(ghost.best_time)
+		hud.show_finish(title, sub, rows, true)
+	else:
+		var sorted: Array[CarController] = cars.duplicate()
+		sorted.sort_custom(func(a: CarController, b: CarController):
+			if a.finished and b.finished:
+				return a.race_time < b.race_time
+			if a.finished != b.finished:
+				return a.finished
+			return a.total_progress > b.total_progress
+		)
+		var rows: Array[Dictionary] = []
+		var player_rank := 1
+		for idx in range(sorted.size()):
+			var rc: CarController = sorted[idx]
+			if rc.is_player:
+				player_rank = idx + 1
+			rows.append({
+				"label": "%d." % (idx + 1),
+				"name": rc.racer_name,
+				"time_str": hud.format_time(rc.race_time) if rc.finished else "FÄHRT...",
+				"color": rc.body_color,
+				"is_player": rc.is_player,
+			})
+		var title := "SIEG · 1. PLATZ" if player_rank == 1 else "%d. PLATZ" % player_rank
+		var sub := "GESAMTZEIT  " + hud.format_time(total_time) + "  ·  BESTE RUNDE  " + hud.format_time(car.best_lap_time)
+		hud.show_finish(title, sub, rows, false)

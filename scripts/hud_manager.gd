@@ -1,0 +1,783 @@
+class_name HudManager
+extends CanvasLayer
+
+## Sleek, understated editorial HUD in the spirit of Art of Rally.
+## Frosted dark charcoal / warm linen surfaces, hairline borders, soft drop shadows,
+## clean typography and unobstructed vista over the golden-hour circuit.
+
+signal start_race_pressed
+signal start_time_trial_pressed
+signal start_rally_pressed
+signal restart_pressed
+signal menu_pressed
+signal resume_pressed
+signal mute_toggled
+signal touch_toggled
+
+var _menu_root: Control
+var _menu_best_lbl: Label
+var _hud_root: Control
+var _pos_card: PanelContainer
+var _pos_big: Label
+var _pos_sub: Label
+var _lap_lbl: Label
+var _time_lbl: Label
+var _best_lbl: Label
+var _delta_lbl: Label
+var _speed_lbl: Label
+var _surface_lbl: Label
+var _boost_bar: ProgressBar
+var _boost_tag: Label
+var _banner_panel: PanelContainer
+var _banner_lbl: Label
+var _banner_timer: float = 0.0
+var _wrong_way_panel: PanelContainer
+var _countdown_panel: PanelContainer
+class PaceNoteIcon extends Control:
+	var kind: String = "TURN" # TURN, WATER, JUMP
+	var dir_sign: int = 1     # -1 left, +1 right
+	var grade: int = 3        # 1 hairpin .. 6 flat-out
+	var stroke_col: Color = Color("#F5EFE0")
+
+	func _ready() -> void:
+		custom_minimum_size = Vector2(62, 54)
+
+	func update_icon(p_kind: String, p_dir: int, p_grade: int, p_col: Color) -> void:
+		kind = p_kind
+		dir_sign = p_dir
+		grade = p_grade
+		stroke_col = p_col
+		queue_redraw()
+
+	func _draw() -> void:
+		var cx: float = size.x * 0.5
+		if kind == "WATER":
+			for row in range(3):
+				var y: float = 15.0 + float(row) * 12.0
+				var wpts := PackedVector2Array()
+				for k in range(13):
+					var u: float = float(k) / 12.0
+					wpts.append(Vector2(8.0 + u * 46.0, y + sin(u * TAU * 1.5) * 4.0))
+				draw_polyline(wpts, stroke_col, 4.0, true)
+			return
+		if kind == "JUMP":
+			var jpts := PackedVector2Array([
+				Vector2(8.0, 42.0), Vector2(24.0, 22.0), Vector2(36.0, 16.0),
+				Vector2(44.0, 22.0), Vector2(54.0, 42.0)
+			])
+			draw_polyline(jpts, stroke_col, 4.5, true)
+			draw_line(Vector2(8.0, 46.0), Vector2(54.0, 46.0), stroke_col, 2.0, true)
+			return
+
+		var sx: float = float(dir_sign)
+		var pts := PackedVector2Array()
+		if grade <= 1:
+			pts.append(Vector2(cx - sx * 10.0, 46.0))
+			pts.append(Vector2(cx - sx * 10.0, 18.0))
+			pts.append(Vector2(cx, 10.0))
+			pts.append(Vector2(cx + sx * 10.0, 18.0))
+			pts.append(Vector2(cx + sx * 10.0, 38.0))
+		elif grade == 2:
+			pts.append(Vector2(cx - sx * 8.0, 46.0))
+			pts.append(Vector2(cx - sx * 8.0, 22.0))
+			pts.append(Vector2(cx, 14.0))
+			pts.append(Vector2(cx + sx * 18.0, 18.0))
+		elif grade <= 4:
+			pts.append(Vector2(cx - sx * 8.0, 46.0))
+			pts.append(Vector2(cx - sx * 4.0, 26.0))
+			pts.append(Vector2(cx + sx * 14.0, 12.0))
+		else:
+			pts.append(Vector2(cx - sx * 4.0, 46.0))
+			pts.append(Vector2(cx + sx * 2.0, 26.0))
+			pts.append(Vector2(cx + sx * 10.0, 10.0))
+
+		draw_polyline(pts, stroke_col, 5.0, true)
+		var tip: Vector2 = pts[pts.size() - 1]
+		var prev: Vector2 = pts[pts.size() - 2]
+		var d: Vector2 = (tip - prev).normalized()
+		var n: Vector2 = Vector2(-d.y, d.x)
+		var head := PackedVector2Array([
+			tip + d * 4.0,
+			tip - d * 9.0 + n * 7.5,
+			tip - d * 9.0 - n * 7.5,
+		])
+		draw_colored_polygon(head, stroke_col)
+
+var _countdown_lbl: Label
+var _countdown_anim: float = 0.0
+var _finish_root: Control
+var _finish_title: Label
+var _finish_sub: Label
+var _finish_rows: VBoxContainer
+var _pause_root: Control
+var _mute_btn: Button
+var _touch_btn: Button
+var _br_box: VBoxContainer
+var _bl_box: HBoxContainer
+var _menu_buttons: Array[Button] = []
+var _finish_buttons: Array[Button] = []
+var _pause_buttons: Array[Button] = []
+var _pacenote_panel: PanelContainer
+var _pacenote_icon: PaceNoteIcon
+var _pacenote_grade: Label
+var _pacenote_dist: Label
+var _last_pacenote_key: String = ""
+
+var _is_muted := false
+
+const GLASS_DARK := Color(0.09, 0.105, 0.13, 0.74)
+const GLASS_CREAM := Color(0.94, 0.90, 0.83, 0.92)
+const HAIRLINE := Color(1.0, 1.0, 1.0, 0.16)
+
+func _ready() -> void:
+	layer = 10
+	_build_menu()
+	_build_hud()
+	_build_countdown()
+	_build_finish()
+	_build_pause()
+	show_menu(INF)
+
+func _make_label(text: String, font_size: int, color: Color = BauhausPalette.CREAM, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_color_override("font_color", color)
+	l.horizontal_alignment = align as HorizontalAlignment
+	return l
+
+func _make_button(text: String, bg: Color, fg: Color = BauhausPalette.CREAM, font_size: int = 19) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(240, 52)
+	b.add_theme_font_size_override("font_size", font_size)
+	b.add_theme_color_override("font_color", fg)
+	b.add_theme_color_override("font_hover_color", fg)
+	b.add_theme_color_override("font_pressed_color", fg)
+	b.add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(bg, Color(1, 1, 1, 0.18), 1, Vector2(0, 6), 6))
+	b.add_theme_stylebox_override("hover", BauhausPalette.make_stylebox(bg.lightened(0.12), Color(1, 1, 1, 0.42), 2, Vector2(0, 8), 6))
+	b.add_theme_stylebox_override("pressed", BauhausPalette.make_stylebox(bg.darkened(0.10), Color(1, 1, 1, 0.12), 1, Vector2(0, 2), 6))
+	b.add_theme_stylebox_override("focus", BauhausPalette.make_stylebox(bg.lightened(0.14), BauhausPalette.CREAM, 3, Vector2(0, 8), 6))
+	b.focus_mode = Control.FOCUS_ALL
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	return b
+
+func _build_menu() -> void:
+	_menu_root = Control.new()
+	_menu_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_menu_root)
+
+	# Sleek understated title anchored bottom-left so the rolling sunlit circuit & cars breathe!
+	var box := PanelContainer.new()
+	box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	box.offset_left = 48
+	box.offset_bottom = -44
+	box.offset_top = -310
+	box.offset_right = 760
+	var csb := BauhausPalette.make_stylebox(Color(0.085, 0.095, 0.115, 0.72), HAIRLINE, 1, Vector2(0, 12), 10)
+	csb.content_margin_left = 34
+	csb.content_margin_right = 34
+	csb.content_margin_top = 28
+	csb.content_margin_bottom = 26
+	box.add_theme_stylebox_override("panel", csb)
+	_menu_root.add_child(box)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	box.add_child(vb)
+
+	var kicker := _make_label("NORDIC GOLDEN HOUR  ·  3 RUNDEN", 12, BauhausPalette.YELLOW)
+	vb.add_child(kicker)
+
+	var title := _make_label("BAUHAUS GP", 48, BauhausPalette.CREAM)
+	vb.add_child(title)
+
+	var rule := ColorRect.new()
+	rule.color = BauhausPalette.RED
+	rule.custom_minimum_size = Vector2(72, 3)
+	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	vb.add_child(rule)
+
+	var btn_row := HBoxContainer.new()
+	btn_row.add_theme_constant_override("separation", 12)
+	vb.add_child(btn_row)
+
+	var b_race := _make_button("RENNEN · 3 KI", BauhausPalette.RED, BauhausPalette.CREAM, 16)
+	b_race.custom_minimum_size = Vector2(204, 48)
+	b_race.pressed.connect(func(): start_race_pressed.emit())
+	btn_row.add_child(b_race)
+
+	var b_tt := _make_button("ZEITFAHREN", Color(0.22, 0.34, 0.46, 0.92), BauhausPalette.CREAM, 16)
+	b_tt.custom_minimum_size = Vector2(182, 48)
+	b_tt.pressed.connect(func(): start_time_trial_pressed.emit())
+	btn_row.add_child(b_tt)
+
+	var b_rally := _make_button("RALLYE · A → B", BauhausPalette.YELLOW, BauhausPalette.INK, 16)
+	b_rally.custom_minimum_size = Vector2(210, 48)
+	b_rally.pressed.connect(func(): start_rally_pressed.emit())
+	btn_row.add_child(b_rally)
+
+	_menu_buttons = [b_race, b_tt, b_rally]
+	for i in range(_menu_buttons.size()):
+		var prev_b := _menu_buttons[(i - 1 + _menu_buttons.size()) % _menu_buttons.size()]
+		var next_b := _menu_buttons[(i + 1) % _menu_buttons.size()]
+		_menu_buttons[i].focus_neighbor_left = prev_b.get_path()
+		_menu_buttons[i].focus_neighbor_right = next_b.get_path()
+		_menu_buttons[i].focus_previous = prev_b.get_path()
+		_menu_buttons[i].focus_next = next_b.get_path()
+
+	_menu_best_lbl = _make_label("REKORD  --:--.--", 13, Color(0.92, 0.88, 0.80, 0.78))
+	vb.add_child(_menu_best_lbl)
+
+	var ctrl_lbl := _make_label("WASD / Pfeile  Fahren   ·   Space / Shift  Drift & Boost   ·   R  Reset   ·   Esc  Pause", 12, Color(0.92, 0.88, 0.80, 0.58))
+	vb.add_child(ctrl_lbl)
+
+func _build_hud() -> void:
+	_hud_root = Control.new()
+	_hud_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hud_root)
+
+	# TOP-LEFT: Position + Lap
+	var tl := HBoxContainer.new()
+	tl.position = Vector2(28, 24)
+	tl.add_theme_constant_override("separation", 10)
+	_hud_root.add_child(tl)
+
+	_pos_card = PanelContainer.new()
+	_pos_card.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(BauhausPalette.RED, HAIRLINE, 1, Vector2(0, 6), 6))
+	tl.add_child(_pos_card)
+	var ph := HBoxContainer.new()
+	ph.add_theme_constant_override("separation", 3)
+	_pos_card.add_child(ph)
+	_pos_big = _make_label("1", 34, BauhausPalette.CREAM)
+	_pos_sub = _make_label("/4", 16, Color(1, 0.92, 0.76, 0.82))
+	_pos_sub.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	ph.add_child(_pos_big)
+	ph.add_child(_pos_sub)
+
+	var lap_card := PanelContainer.new()
+	lap_card.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(GLASS_DARK, HAIRLINE, 1, Vector2(0, 6), 6))
+	tl.add_child(lap_card)
+	_lap_lbl = _make_label("RUNDE  1 / 3", 17, BauhausPalette.CREAM)
+	lap_card.add_child(_lap_lbl)
+
+	# TOP-RIGHT: Timer + Best
+	var tr_box := VBoxContainer.new()
+	tr_box.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	tr_box.offset_left = -246
+	tr_box.offset_right = -28
+	tr_box.offset_top = 24
+	tr_box.add_theme_constant_override("separation", 6)
+	_hud_root.add_child(tr_box)
+
+	var time_card := PanelContainer.new()
+	time_card.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(GLASS_DARK, HAIRLINE, 1, Vector2(0, 6), 6))
+	tr_box.add_child(time_card)
+	_time_lbl = _make_label("00:00.00", 28, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
+	time_card.add_child(_time_lbl)
+
+	var best_card := PanelContainer.new()
+	var bsb := BauhausPalette.make_stylebox(Color(0.09, 0.105, 0.13, 0.56), HAIRLINE, 1, Vector2.ZERO, 6)
+	bsb.content_margin_top = 6
+	bsb.content_margin_bottom = 6
+	best_card.add_theme_stylebox_override("panel", bsb)
+	tr_box.add_child(best_card)
+	var bh := HBoxContainer.new()
+	bh.add_theme_constant_override("separation", 8)
+	best_card.add_child(bh)
+	_best_lbl = _make_label("BEST  --:--.--", 12, BauhausPalette.YELLOW)
+	_best_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_delta_lbl = _make_label("", 12, BauhausPalette.BOOST_CYAN, HORIZONTAL_ALIGNMENT_RIGHT)
+	bh.add_child(_best_lbl)
+	bh.add_child(_delta_lbl)
+
+	# BOTTOM-RIGHT: Minimal Speedometer + Drift Boost Gauge
+	var br := VBoxContainer.new()
+	br.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	br.offset_left = -238
+	br.offset_right = -28
+	br.offset_top = -114
+	br.offset_bottom = -24
+	br.add_theme_constant_override("separation", 7)
+	_hud_root.add_child(br)
+	_br_box = br
+
+	var spd_card := PanelContainer.new()
+	spd_card.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(GLASS_DARK, HAIRLINE, 1, Vector2(0, 6), 6))
+	br.add_child(spd_card)
+	var sh := HBoxContainer.new()
+	sh.alignment = BoxContainer.ALIGNMENT_END
+	sh.add_theme_constant_override("separation", 8)
+	spd_card.add_child(sh)
+	_surface_lbl = _make_label("ASPHALT", 11, Color(0.76, 0.80, 0.86, 0.9))
+	_surface_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_surface_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_speed_lbl = _make_label("000", 34, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
+	var unit := _make_label("KM/H", 12, BauhausPalette.YELLOW)
+	unit.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	sh.add_child(_surface_lbl)
+	sh.add_child(_speed_lbl)
+	sh.add_child(unit)
+
+	var boost_box := HBoxContainer.new()
+	boost_box.add_theme_constant_override("separation", 8)
+	br.add_child(boost_box)
+	_boost_tag = _make_label("DRIFT", 11, BauhausPalette.CREAM)
+	_boost_bar = ProgressBar.new()
+	_boost_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_boost_bar.custom_minimum_size = Vector2(0, 10)
+	_boost_bar.max_value = 100.0
+	_boost_bar.show_percentage = false
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color(0.08, 0.09, 0.11, 0.72)
+	bar_bg.set_corner_radius_all(5)
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = BauhausPalette.YELLOW
+	bar_fill.set_corner_radius_all(5)
+	_boost_bar.add_theme_stylebox_override("background", bar_bg)
+	_boost_bar.add_theme_stylebox_override("fill", bar_fill)
+	boost_box.add_child(_boost_tag)
+	boost_box.add_child(_boost_bar)
+
+	# BOTTOM-LEFT: Mute & Touch toggle pills
+	var bl := HBoxContainer.new()
+	bl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	bl.offset_left = 28
+	bl.offset_top = -60
+	bl.offset_bottom = -24
+	bl.add_theme_constant_override("separation", 8)
+	_hud_root.add_child(bl)
+	_bl_box = bl
+	_mute_btn = _make_button("TON: AN", GLASS_DARK, BauhausPalette.CREAM, 12)
+	_mute_btn.custom_minimum_size = Vector2(96, 36)
+	_mute_btn.pressed.connect(func(): mute_toggled.emit())
+	bl.add_child(_mute_btn)
+
+	_touch_btn = _make_button("TOUCH: AUS", GLASS_DARK, BauhausPalette.CREAM, 12)
+	_touch_btn.custom_minimum_size = Vector2(114, 36)
+	_touch_btn.pressed.connect(func(): touch_toggled.emit())
+	bl.add_child(_touch_btn)
+
+	# TOP-CENTER: Transient event banner
+	var bc := CenterContainer.new()
+	bc.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	bc.offset_top = 24
+	bc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(bc)
+	_banner_panel = PanelContainer.new()
+	_banner_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(GLASS_DARK, HAIRLINE, 1, Vector2(0, 6), 6))
+	_banner_lbl = _make_label("", 18, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	_banner_panel.add_child(_banner_lbl)
+	_banner_panel.visible = false
+	bc.add_child(_banner_panel)
+
+	# Wrong way indicator
+	var wc := CenterContainer.new()
+	wc.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	wc.offset_top = 80
+	wc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(wc)
+	_wrong_way_panel = PanelContainer.new()
+	_wrong_way_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(BauhausPalette.RED, HAIRLINE, 1, Vector2(0, 6), 6))
+	_wrong_way_panel.add_child(_make_label("← FALSCHE RICHTUNG →", 18, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER))
+	_wrong_way_panel.visible = false
+	wc.add_child(_wrong_way_panel)
+
+	# Rally Co-Driver Pace-Note Card (authentic WRC / Art of Rally turn callout!)
+	var pc := CenterContainer.new()
+	pc.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	pc.offset_top = 84
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(pc)
+	_pacenote_panel = PanelContainer.new()
+	var psb := BauhausPalette.make_stylebox(GLASS_DARK, HAIRLINE, 1, Vector2(0, 8), 10)
+	psb.content_margin_left = 16
+	psb.content_margin_right = 18
+	psb.content_margin_top = 8
+	psb.content_margin_bottom = 8
+	_pacenote_panel.add_theme_stylebox_override("panel", psb)
+	_pacenote_panel.visible = false
+	pc.add_child(_pacenote_panel)
+
+	var pn_row := HBoxContainer.new()
+	pn_row.add_theme_constant_override("separation", 12)
+	pn_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_pacenote_panel.add_child(pn_row)
+
+	_pacenote_icon = PaceNoteIcon.new()
+	pn_row.add_child(_pacenote_icon)
+
+	var ptxt := VBoxContainer.new()
+	ptxt.add_theme_constant_override("separation", 0)
+	ptxt.alignment = BoxContainer.ALIGNMENT_CENTER
+	pn_row.add_child(ptxt)
+	_pacenote_grade = _make_label("R 3", 28, BauhausPalette.CREAM)
+	_pacenote_dist = _make_label("45m", 13, Color(0.95, 0.90, 0.78, 0.85))
+	ptxt.add_child(_pacenote_grade)
+	ptxt.add_child(_pacenote_dist)
+
+func _build_countdown() -> void:
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cc)
+	_countdown_panel = PanelContainer.new()
+	_countdown_panel.pivot_offset = Vector2(96, 68)
+	_countdown_panel.custom_minimum_size = Vector2(192, 136)
+	_countdown_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(BauhausPalette.RED, HAIRLINE, 1, Vector2(0, 12), 12))
+	_countdown_lbl = _make_label("3", 78, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	_countdown_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_countdown_panel.add_child(_countdown_lbl)
+	_countdown_panel.visible = false
+	cc.add_child(_countdown_panel)
+
+func _build_finish() -> void:
+	_finish_root = Control.new()
+	_finish_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_finish_root.visible = false
+	add_child(_finish_root)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.05, 0.06, 0.08, 0.34)
+	_finish_root.add_child(dim)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_finish_root.add_child(cc)
+
+	var card := PanelContainer.new()
+	var sb := BauhausPalette.make_stylebox(Color(0.09, 0.105, 0.13, 0.88), HAIRLINE, 1, Vector2(0, 14), 10)
+	sb.content_margin_left = 38
+	sb.content_margin_right = 38
+	sb.content_margin_top = 30
+	sb.content_margin_bottom = 28
+	card.add_theme_stylebox_override("panel", sb)
+	card.custom_minimum_size = Vector2(540, 0)
+	cc.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	card.add_child(vb)
+
+	_finish_title = _make_label("ZIEL", 38, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	_finish_sub = _make_label("", 14, BauhausPalette.YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
+	vb.add_child(_finish_title)
+	vb.add_child(_finish_sub)
+
+	_finish_rows = VBoxContainer.new()
+	_finish_rows.add_theme_constant_override("separation", 7)
+	vb.add_child(_finish_rows)
+
+	var row_btns := HBoxContainer.new()
+	row_btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	row_btns.add_theme_constant_override("separation", 14)
+	vb.add_child(row_btns)
+	var b_again := _make_button("NOCHMAL", BauhausPalette.RED, BauhausPalette.CREAM, 17)
+	b_again.custom_minimum_size = Vector2(200, 48)
+	b_again.pressed.connect(func(): restart_pressed.emit())
+	var b_menu := _make_button("MENÜ", Color(0.22, 0.25, 0.30, 0.92), BauhausPalette.CREAM, 17)
+	b_menu.custom_minimum_size = Vector2(200, 48)
+	b_menu.pressed.connect(func(): menu_pressed.emit())
+	row_btns.add_child(b_again)
+	row_btns.add_child(b_menu)
+	_finish_buttons = [b_again, b_menu]
+	b_again.focus_neighbor_right = b_menu.get_path()
+	b_again.focus_neighbor_left = b_menu.get_path()
+	b_menu.focus_neighbor_left = b_again.get_path()
+	b_menu.focus_neighbor_right = b_again.get_path()
+
+func _build_pause() -> void:
+	_pause_root = Control.new()
+	_pause_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_root.visible = false
+	add_child(_pause_root)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.05, 0.06, 0.08, 0.38)
+	_pause_root.add_child(dim)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_root.add_child(cc)
+
+	var card := PanelContainer.new()
+	var sb := BauhausPalette.make_stylebox(Color(0.09, 0.105, 0.13, 0.88), HAIRLINE, 1, Vector2(0, 12), 10)
+	sb.content_margin_left = 34
+	sb.content_margin_right = 34
+	sb.content_margin_top = 26
+	sb.content_margin_bottom = 26
+	card.add_theme_stylebox_override("panel", sb)
+	cc.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	card.add_child(vb)
+	vb.add_child(_make_label("PAUSE", 34, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER))
+
+	var b_res := _make_button("WEITER", BauhausPalette.TEAL, BauhausPalette.CREAM, 17)
+	b_res.pressed.connect(func(): resume_pressed.emit())
+	var b_rst := _make_button("NEUSTART", BauhausPalette.YELLOW, BauhausPalette.INK, 17)
+	b_rst.pressed.connect(func(): restart_pressed.emit())
+	var b_mnu := _make_button("MENÜ", Color(0.22, 0.25, 0.30, 0.92), BauhausPalette.CREAM, 17)
+	b_mnu.pressed.connect(func(): menu_pressed.emit())
+	vb.add_child(b_res)
+	vb.add_child(b_rst)
+	vb.add_child(b_mnu)
+	_pause_buttons = [b_res, b_rst, b_mnu]
+	for i in range(_pause_buttons.size()):
+		var prev_p := _pause_buttons[(i - 1 + _pause_buttons.size()) % _pause_buttons.size()]
+		var next_p := _pause_buttons[(i + 1) % _pause_buttons.size()]
+		_pause_buttons[i].focus_neighbor_top = prev_p.get_path()
+		_pause_buttons[i].focus_neighbor_bottom = next_p.get_path()
+
+func _input(event: InputEvent) -> void:
+	# Allow full WASD + Arrow keys + Enter/Space navigation across Menu, Pause & Finish screens!
+	var active_list: Array[Button] = []
+	if _menu_root.visible:
+		active_list = _menu_buttons
+	elif _pause_root.visible:
+		active_list = _pause_buttons
+	elif _finish_root.visible:
+		active_list = _finish_buttons
+	if active_list.is_empty():
+		return
+	if not (event is InputEventKey):
+		return
+	var ke := event as InputEventKey
+	if not ke.pressed or ke.echo:
+		return
+
+	var move_dir := 0
+	if ke.keycode == KEY_A or ke.keycode == KEY_LEFT or ke.keycode == KEY_W or ke.keycode == KEY_UP:
+		move_dir = -1
+	elif ke.keycode == KEY_D or ke.keycode == KEY_RIGHT or ke.keycode == KEY_S or ke.keycode == KEY_DOWN:
+		move_dir = 1
+	elif ke.keycode == KEY_ENTER or ke.keycode == KEY_KP_ENTER or ke.keycode == KEY_SPACE:
+		var focused := get_viewport().gui_get_focus_owner() as Button
+		if focused != null and active_list.has(focused):
+			focused.pressed.emit()
+			get_viewport().set_input_as_handled()
+		return
+
+	if move_dir != 0:
+		var cur_i := -1
+		var focused := get_viewport().gui_get_focus_owner() as Button
+		for i in range(active_list.size()):
+			if active_list[i] == focused:
+				cur_i = i
+				break
+		if cur_i == -1:
+			cur_i = 0 if move_dir > 0 else active_list.size() - 1
+		else:
+			cur_i = (cur_i + move_dir + active_list.size()) % active_list.size()
+		active_list[cur_i].grab_focus()
+		get_viewport().set_input_as_handled()
+
+func _process(delta: float) -> void:
+	if _banner_timer > 0.0:
+		_banner_timer -= delta
+		if _banner_timer <= 0.0:
+			_banner_panel.visible = false
+	if _countdown_anim > 0.0:
+		_countdown_anim = maxf(_countdown_anim - delta * 2.5, 0.0)
+		var sc: float = 1.0 + _countdown_anim * 0.22
+		_countdown_panel.scale = Vector2(sc, sc)
+
+func format_time(t: float) -> String:
+	if is_inf(t) or t < 0.0:
+		return "--:--.--"
+	var mins := int(t / 60.0)
+	var secs := int(fmod(t, 60.0))
+	var cs := int(fmod(t * 100.0, 100.0))
+	return "%02d:%02d.%02d" % [mins, secs, cs]
+
+func show_menu(best_time: float) -> void:
+	_menu_root.visible = true
+	_hud_root.visible = false
+	_finish_root.visible = false
+	_pause_root.visible = false
+	_countdown_panel.visible = false
+	_pacenote_panel.visible = false
+	_last_pacenote_key = ""
+	_menu_best_lbl.text = "ZEITFAHREN-REKORD  ·  " + format_time(best_time)
+	if not _menu_buttons.is_empty():
+		_menu_buttons[0].call_deferred("grab_focus")
+
+func update_pacenote(note: Dictionary) -> void:
+	if not bool(note.get("active", false)):
+		_pacenote_panel.visible = false
+		_last_pacenote_key = ""
+		return
+	var kind: String = str(note.get("kind", "TURN"))
+	var dir_sign: int = int(note.get("dir", 1))
+	var grade: int = int(note.get("grade", 4))
+	var dist: int = int(note.get("dist", 50))
+
+	var bg := Color(0.09, 0.105, 0.13, 0.84)
+	var accent := BauhausPalette.CREAM
+	var label_txt := ""
+	if kind == "WATER":
+		bg = Color(0.08, 0.30, 0.38, 0.90)
+		accent = Color("#7BE8FF")
+		label_txt = "BACH!"
+	elif kind == "JUMP":
+		bg = Color(0.46, 0.30, 0.06, 0.90)
+		accent = BauhausPalette.YELLOW
+		label_txt = "SPRUNG"
+	else:
+		var side_txt := "RECHTS" if dir_sign > 0 else "LINKS"
+		label_txt = "%s %d" % [side_txt, grade]
+		if grade <= 2:
+			bg = Color(0.58, 0.14, 0.10, 0.92)
+			accent = Color("#FFD699")
+		elif grade <= 4:
+			bg = Color(0.56, 0.34, 0.08, 0.90)
+			accent = Color("#FFF0C2")
+		else:
+			bg = Color(0.14, 0.30, 0.22, 0.88)
+			accent = BauhausPalette.CREAM
+
+	var sb := BauhausPalette.make_stylebox(bg, HAIRLINE, 1, Vector2(0, 8), 10)
+	sb.content_margin_left = 16
+	sb.content_margin_right = 18
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	_pacenote_panel.add_theme_stylebox_override("panel", sb)
+	_pacenote_icon.update_icon(kind, dir_sign, grade, accent)
+	_pacenote_grade.text = label_txt
+	_pacenote_grade.add_theme_color_override("font_color", accent)
+	_pacenote_dist.text = "%dm" % dist if dist > 14 else "JETZT!"
+	_pacenote_panel.visible = true
+
+func show_hud(is_time_trial: bool) -> void:
+	_menu_root.visible = false
+	_hud_root.visible = true
+	_finish_root.visible = false
+	_pause_root.visible = false
+	_pos_card.visible = not is_time_trial
+
+func show_countdown(text: String, bg: Color) -> void:
+	_countdown_panel.visible = true
+	_countdown_lbl.text = text
+	var fg := BauhausPalette.INK if bg == BauhausPalette.YELLOW else BauhausPalette.CREAM
+	_countdown_lbl.add_theme_color_override("font_color", fg)
+	_countdown_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(bg, HAIRLINE, 1, Vector2(0, 12), 12))
+	_countdown_anim = 1.0
+
+func hide_countdown() -> void:
+	_countdown_panel.visible = false
+
+func show_banner(text: String, bg: Color = BauhausPalette.BLUE, duration: float = 1.5) -> void:
+	_banner_lbl.text = text
+	var fg := BauhausPalette.INK if bg == BauhausPalette.YELLOW else BauhausPalette.CREAM
+	_banner_lbl.add_theme_color_override("font_color", fg)
+	_banner_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(Color(bg.r, bg.g, bg.b, 0.88), HAIRLINE, 1, Vector2(0, 6), 6))
+	_banner_panel.visible = true
+	_banner_timer = duration
+
+func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_time: float, best_lap: float, speed_kmh: int, drift_charge: float, drift_tier: int, boost_active: bool, wrong_way: bool, is_tt: bool, tt_record: float, surface_level: int = 0, is_rally: bool = false, cp_done: int = 0, cp_total: int = 6) -> void:
+	_pos_big.text = str(rank)
+	_pos_sub.text = "/" + str(total_racers)
+	if is_rally:
+		_lap_lbl.text = "CP  %d / %d" % [cp_done, cp_total]
+	else:
+		_lap_lbl.text = "RUNDE  %d / %d" % [mini(lap, total_laps), total_laps]
+	_time_lbl.text = format_time(race_time)
+	_best_lbl.text = "BEST  " + format_time(best_lap if not is_inf(best_lap) else (tt_record if (is_tt or is_rally) else INF))
+	_delta_lbl.text = ("ZIEL " + format_time(tt_record)) if ((is_tt or is_rally) and not is_inf(tt_record)) else ""
+	_speed_lbl.text = "%03d" % speed_kmh
+	if surface_level == 1:
+		_surface_lbl.text = "KIES"
+		_surface_lbl.add_theme_color_override("font_color", Color("#CFC8B8"))
+	elif surface_level == 2:
+		_surface_lbl.text = "SAND"
+		_surface_lbl.add_theme_color_override("font_color", Color("#F0CE74"))
+	elif surface_level == 3:
+		_surface_lbl.text = "ERDE"
+		_surface_lbl.add_theme_color_override("font_color", Color("#B87B50"))
+	elif surface_level == 4:
+		_surface_lbl.text = "PFÜTZE"
+		_surface_lbl.add_theme_color_override("font_color", Color("#7BDDF5"))
+	elif surface_level == 5:
+		_surface_lbl.text = "BACH"
+		_surface_lbl.add_theme_color_override("font_color", Color("#3EE8FF"))
+	else:
+		_surface_lbl.text = "ASPHALT"
+		_surface_lbl.add_theme_color_override("font_color", Color(0.76, 0.80, 0.86, 0.88))
+	_wrong_way_panel.visible = wrong_way
+
+	var fill_sb := _boost_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if boost_active:
+		_boost_bar.value = 100.0
+		_boost_tag.text = "BOOST"
+		fill_sb.bg_color = BauhausPalette.BOOST_CYAN
+	else:
+		_boost_bar.value = clampf(drift_charge / CarController.TIER2_TIME, 0.0, 1.0) * 100.0
+		_boost_tag.text = "DRIFT"
+		fill_sb.bg_color = BauhausPalette.BOOST_CYAN if drift_tier >= 2 else (BauhausPalette.YELLOW if drift_tier >= 1 else BauhausPalette.RED)
+
+func show_finish(title: String, subtitle: String, standings: Array[Dictionary], is_tt: bool) -> void:
+	_finish_root.visible = true
+	_countdown_panel.visible = false
+	_wrong_way_panel.visible = false
+	_finish_title.text = title
+	_finish_sub.text = subtitle
+	for c in _finish_rows.get_children():
+		c.queue_free()
+
+	for idx in range(standings.size()):
+		var row_d: Dictionary = standings[idx]
+		var is_p: bool = row_d.get("is_player", false)
+		var rp := PanelContainer.new()
+		var bg := Color(BauhausPalette.RED.r, BauhausPalette.RED.g, BauhausPalette.RED.b, 0.85) if is_p else Color(1, 1, 1, 0.08)
+		rp.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(bg, HAIRLINE, 1, Vector2.ZERO, 6))
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 14)
+		rp.add_child(hb)
+
+		var swatch := ColorRect.new()
+		swatch.color = row_d.get("color", BauhausPalette.RED)
+		swatch.custom_minimum_size = Vector2(12, 24)
+		hb.add_child(swatch)
+
+		var lbl_rank := _make_label(row_d.get("label", str(idx + 1) + "."), 18, BauhausPalette.CREAM)
+		lbl_rank.custom_minimum_size = Vector2(170 if is_tt else 40, 0)
+		hb.add_child(lbl_rank)
+
+		if not is_tt:
+			var lbl_name := _make_label(row_d.get("name", ""), 18, BauhausPalette.CREAM)
+			lbl_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			hb.add_child(lbl_name)
+		else:
+			var spacer := Control.new()
+			spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			hb.add_child(spacer)
+
+		var lbl_time := _make_label(row_d.get("time_str", "--:--.--"), 18, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
+		hb.add_child(lbl_time)
+		_finish_rows.add_child(rp)
+	if not _finish_buttons.is_empty():
+		_finish_buttons[0].call_deferred("grab_focus")
+
+func set_paused(paused: bool) -> void:
+	_pause_root.visible = paused
+	if paused and not _pause_buttons.is_empty():
+		_pause_buttons[0].call_deferred("grab_focus")
+
+func set_muted(m: bool) -> void:
+	_is_muted = m
+	_mute_btn.text = "TON: AUS" if m else "TON: AN"
+
+func set_touch_ui_state(touch_on: bool) -> void:
+	if _touch_btn:
+		_touch_btn.text = "TOUCH: AN" if touch_on else "TOUCH: AUS"
+	# Shift bottom HUD cards cleanly above thumb pads when touch controls are visible!
+	if _br_box:
+		_br_box.offset_top = -396.0 if touch_on else -114.0
+		_br_box.offset_bottom = -306.0 if touch_on else -24.0
+	if _bl_box:
+		_bl_box.offset_top = -224.0 if touch_on else -60.0
+		_bl_box.offset_bottom = -188.0 if touch_on else -24.0

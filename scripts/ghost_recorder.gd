@@ -1,0 +1,101 @@
+class_name GhostRecorder
+extends RefCounted
+
+## Records & replays best Time Trial runs with smooth linear interpolation,
+## persisted cleanly to user://bauhaus_gp_ghost.json.
+
+const SAVE_PATH := "user://bauhaus_gp_ghost.json"
+const SAMPLE_INTERVAL := 0.05 # 20 Hz
+
+var best_time: float = INF
+var best_lap: float = INF
+var best_frames: Array = []
+
+var _recording: Array = []
+var _sample_accum: float = 0.0
+
+func load_best() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var txt := f.get_as_text()
+	f.close()
+	var parsed = JSON.parse_string(txt)
+	if typeof(parsed) == TYPE_DICTIONARY:
+		var bt := float(parsed.get("best_time", -1.0))
+		var bl := float(parsed.get("best_lap", -1.0))
+		best_time = bt if bt > 0.0 else INF
+		best_lap = bl if bl > 0.0 else INF
+		var frames = parsed.get("frames", [])
+		if typeof(frames) == TYPE_ARRAY:
+			best_frames = frames
+
+func save_if_better(total_time: float, lap_time: float) -> bool:
+	var improved := false
+	if lap_time < best_lap:
+		best_lap = lap_time
+	if total_time < best_time and _recording.size() > 10:
+		best_time = total_time
+		best_frames = _recording.duplicate()
+		improved = true
+		var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+		if f != null:
+			f.store_string(JSON.stringify({
+				"best_time": best_time,
+				"best_lap": -1.0 if is_inf(best_lap) else best_lap,
+				"frames": best_frames,
+			}))
+			f.close()
+	return improved
+
+func reset_recording() -> void:
+	_recording.clear()
+	_sample_accum = 0.0
+
+func record_sample(t: float, pos: Vector3, yaw: float, pitch: float, roll: float, delta: float) -> void:
+	_sample_accum += delta
+	if _sample_accum >= SAMPLE_INTERVAL or _recording.is_empty():
+		_sample_accum = 0.0
+		_recording.append([t, pos.x, pos.y, pos.z, yaw, pitch, roll])
+
+func has_ghost() -> bool:
+	return best_frames.size() >= 2
+
+func sample_ghost(t: float) -> Dictionary:
+	if not has_ghost():
+		return { "valid": false }
+	var last_i := best_frames.size() - 1
+	if t <= float(best_frames[0][0]):
+		return _unpack(best_frames[0])
+	if t >= float(best_frames[last_i][0]):
+		return _unpack(best_frames[last_i])
+
+	var lo := 0
+	var hi := last_i
+	while lo + 1 < hi:
+		var mid: int = (lo + hi) >> 1
+		if float(best_frames[mid][0]) <= t:
+			lo = mid
+		else:
+			hi = mid
+	var a: Array = best_frames[lo]
+	var b: Array = best_frames[hi]
+	var u := (t - float(a[0])) / maxf(float(b[0]) - float(a[0]), 0.0001)
+	return {
+		"valid": true,
+		"pos": Vector3(lerpf(a[1], b[1], u), lerpf(a[2], b[2], u), lerpf(a[3], b[3], u)),
+		"yaw": lerp_angle(float(a[4]), float(b[4]), u),
+		"pitch": lerpf(float(a[5]), float(b[5]), u),
+		"roll": lerpf(float(a[6]), float(b[6]), u),
+	}
+
+func _unpack(a: Array) -> Dictionary:
+	return {
+		"valid": true,
+		"pos": Vector3(float(a[1]), float(a[2]), float(a[3])),
+		"yaw": float(a[4]),
+		"pitch": float(a[5]),
+		"roll": float(a[6]),
+	}

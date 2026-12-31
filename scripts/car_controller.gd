@@ -1,0 +1,1159 @@
+class_name CarController
+extends Node3D
+
+## Snappy Bauhaus Arcade-Drift car with spline guardrail slide, 2-tier drift boost,
+## jump ramps, contact shadow, wheel spin/steering, smoke/sparks/boost particles,
+## skidmarks, and optional smart AI driver.
+
+signal lap_completed(car: CarController, lap: int, lap_time: float)
+signal finished_race(car: CarController, total_time: float)
+signal boosted(car: CarController, strength: float)
+signal jumped(car: CarController)
+signal landed(car: CarController, strength: float)
+signal drift_tier_reached(car: CarController, tier: int)
+signal crashed(car: CarController, intensity: float, out_of_bounds: bool)
+signal respawned(car: CarController)
+signal checkpoint_passed(car: CarController, cp_index: int, total_cps: int, split_time: float)
+signal water_splashed(car: CarController, intensity: float)
+signal water_entered(car: CarController, intensity: float)
+signal water_exited(car: CarController, intensity: float)
+
+const MAX_SPEED := 36.2
+const ACCEL := 24.0
+const BRAKE_FORCE := 29.5
+const REVERSE_SPEED := 12.0
+const STEER_RATE := 2.82
+const DRIFT_STEER_MULT := 1.48
+const GRAVITY := 29.5
+const CAR_RADIUS := 1.55
+const TIER1_TIME := 0.72
+const TIER2_TIME := 1.60
+
+var car_index: int = 0
+var racer_name: String = "DU"
+var racer_number: String = "01"
+var body_color: Color = BauhausPalette.RED
+var accent_color: Color = BauhausPalette.CREAM
+var is_player: bool = false
+var is_ai: bool = false
+var controls_enabled: bool = false
+var total_laps: int = 3
+
+var track: TrackBuilder
+var skidmarks: SkidmarkManager
+
+# Motion state
+var velocity: Vector3 = Vector3.ZERO
+var heading: float = 0.0 # Godot yaw where forward is (-sin(heading), 0, -cos(heading))
+var speed: float = 0.0
+var ground_y: float = 0.06
+var height_y: float = 0.06
+var vert_vel: float = 0.0
+var airborne: bool = false
+var on_ramp_prev: bool = false
+var last_ramp_u: float = 0.0
+
+# Drift & boost state
+var drifting: bool = false
+var drift_dir: float = 0.0
+var drift_charge: float = 0.0
+var drift_tier: int = 0
+var visual_slip: float = 0.0
+var boost_timer: float = 0.0
+var boost_power: float = 0.0
+var boost_pad_cooldown: float = 0.0
+var steer_visual: float = 0.0
+var steer_inertia: float = 0.0
+var wheel_spin: float = 0.0
+var squash_y: float = 1.0
+var body_pitch: float = 0.0
+var body_roll: float = 0.0
+var braking_visual: bool = false
+
+# Race progression state
+var current_s: float = 0.0
+var prev_s: float = 0.0
+var lap: int = 1
+var max_sector_reached: int = 0
+var total_progress: float = 0.0
+var race_time: float = 0.0
+var lap_start_time: float = 0.0
+var best_lap_time: float = INF
+var lap_times: Array[float] = []
+var finished: bool = false
+var wrong_way: bool = false
+
+# AI tuning
+var ai_lane_offset: float = 0.0
+var ai_lane_target: float = 0.0
+var ai_lane_timer: float = 1.5
+var ai_skill: float = 1.0
+var ai_rubber_band: float = 1.0
+
+# Visual nodes
+var _visual_root: Node3D
+var _body_node: Node3D
+var _wheels: Array[Node3D] = []
+var _front_pivots: Array[Node3D] = []
+var _shadow_disc: MeshInstance3D
+var _label_marker: MeshInstance3D
+var _smoke_l: CPUParticles3D
+var _smoke_r: CPUParticles3D
+var _splash_l: CPUParticles3D
+var _splash_r: CPUParticles3D
+var _spark_l: CPUParticles3D
+var _spark_r: CPUParticles3D
+var _crash_sparks: CPUParticles3D
+var _boost_flame: CPUParticles3D
+
+var _prev_rear_l := Vector3.ZERO
+var _prev_rear_r := Vector3.ZERO
+var _has_prev_rear := false
+var offtrack_level: int = 0 # 0 = tarmac, 1 = gravel shoulder, 2 = grass verge
+
+# Crash & rollover physics state
+var crashing: bool = false
+var crash_timer: float = 0.0
+var crash_out_of_bounds: bool = false
+var spin_vel: float = 0.0
+var tumble_pitch_vel: float = 0.0
+var tumble_roll_vel: float = 0.0
+var respawn_blink_timer: float = 0.0
+var wall_bump_cooldown: float = 0.0
+var over_wall: bool = false
+var next_checkpoint: int = 0
+var checkpoint_splits: Array[float] = []
+var splash_cooldown: float = 0.0
+var smooth_speed_mult: float = 1.0
+var smooth_drag_add: float = 0.0
+var smooth_grip_mult: float = 1.0
+var smooth_accel_mult: float = 1.0
+var prev_in_stream: bool = false
+var stream_exit_grace: float = 0.0
+var water_enter_cd: float = 0.0
+var water_exit_cd: float = 0.0
+var current_dust_col: Color = Color(0.82, 0.81, 0.78, 0.42)
+var prev_ramp_normal: Vector3 = Vector3.UP
+var _on_3d_ramp: bool = false
+var _last_ramp_slope_vy: float = 0.0
+var _active_ramp: Dictionary = {}
+var _prev_pos_xz: Vector2 = Vector2.ZERO
+
+func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_player: bool, p_ai: bool, p_laps: int = 3) -> void:
+	car_index = p_index
+	track = p_track
+	skidmarks = p_skid
+	is_player = p_player
+	is_ai = p_ai
+	total_laps = p_laps
+
+	var cfg: Dictionary = BauhausPalette.RACER_CONFIGS[p_index % BauhausPalette.RACER_CONFIGS.size()]
+	racer_name = cfg["name"]
+	racer_number = cfg["number"]
+	body_color = cfg["body"]
+	accent_color = cfg["accent"]
+	ai_skill = [1.0, 0.96, 0.92, 0.88][p_index % 4]
+	ai_lane_offset = [-2.5, 2.2, -1.2, 1.8][p_index % 4]
+	ai_lane_target = ai_lane_offset
+
+	_build_visuals()
+	reset_to_grid(p_index)
+
+func _build_visuals() -> void:
+	# Contact shadow anchored to road surface (always readable even mid-air!)
+	var sh_mesh := CylinderMesh.new()
+	sh_mesh.top_radius = 1.45
+	sh_mesh.bottom_radius = 1.45
+	sh_mesh.height = 0.02
+	sh_mesh.radial_segments = 24
+	var sh_mat := StandardMaterial3D.new()
+	sh_mat.albedo_color = Color(0.03, 0.035, 0.045, 0.42)
+	sh_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sh_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sh_mesh.material = sh_mat
+	_shadow_disc = MeshInstance3D.new()
+	_shadow_disc.mesh = sh_mesh
+	_shadow_disc.scale = Vector3(0.95, 1.0, 1.55)
+	_shadow_disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_shadow_disc)
+
+	_visual_root = Node3D.new()
+	add_child(_visual_root)
+
+	_body_node = Node3D.new()
+	_visual_root.add_child(_body_node)
+
+	var body_scene := load("res://assets/models/car_body.glb") as PackedScene
+	if body_scene:
+		var binst := body_scene.instantiate() as Node3D
+		BauhausPalette.recolor_car_model(binst, body_color, accent_color)
+		_body_node.add_child(binst)
+
+	# 4 rotating wheels (front 2 inside steer pivots)
+	# Blender wheel positions (x=±0.96, y=±1.15/1.10, z=0.35) -> Godot (x=±0.96, y=0.35, z=-1.15/+1.10)
+	var wheel_scene := load("res://assets/models/car_wheel.glb") as PackedScene
+	var w_positions := [
+		Vector3(-0.96, 0.35, -1.15), # FL
+		Vector3( 0.96, 0.35, -1.15), # FR
+		Vector3(-0.96, 0.35,  1.10), # RL
+		Vector3( 0.96, 0.35,  1.10), # RR
+	]
+	for i in range(4):
+		var pivot := Node3D.new()
+		pivot.position = w_positions[i]
+		_body_node.add_child(pivot)
+		if i < 2:
+			_front_pivots.append(pivot)
+		if wheel_scene:
+			var winst := wheel_scene.instantiate() as Node3D
+			BauhausPalette.recolor_car_model(winst, body_color, accent_color)
+			pivot.add_child(winst)
+			_wheels.append(winst)
+
+	# Subtle crisp player overhead diamond/ring marker for instant readability from the wide camera
+	if is_player:
+		var mk := CylinderMesh.new()
+		mk.top_radius = 0.0
+		mk.bottom_radius = 0.65
+		mk.height = 0.85
+		mk.radial_segments = 4
+		_label_marker = MeshInstance3D.new()
+		_label_marker.mesh = mk
+		_label_marker.material_override = BauhausPalette.make_emissive(BauhausPalette.YELLOW, 1.8, 0.25)
+		_label_marker.position = Vector3(0, 3.3, 0)
+		_label_marker.rotation.x = PI
+		_label_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_visual_root.add_child(_label_marker)
+
+	# Billowing warm dust clouds (separate from water splash so colors never bleed!)
+	_smoke_l = _make_particle_emitter(Vector3(-0.92, 0.25, 1.35), 0.72, Color(0.84, 0.76, 0.62, 0.48), 3.4, 0.68)
+	_smoke_r = _make_particle_emitter(Vector3( 0.92, 0.25, 1.35), 0.72, Color(0.84, 0.76, 0.62, 0.48), 3.4, 0.68)
+	_smoke_l.amount = 24
+	_smoke_r.amount = 24
+
+	# Dedicated crisp water splash emitters (only emit while tires are INSIDE a puddle or stream!)
+	_splash_l = _make_particle_emitter(Vector3(-0.96, 0.26, 0.95), 0.48, Color(0.82, 0.95, 1.0, 0.78), 5.6, 0.34)
+	_splash_r = _make_particle_emitter(Vector3( 0.96, 0.26, 0.95), 0.48, Color(0.82, 0.95, 1.0, 0.78), 5.6, 0.34)
+	_splash_l.direction = Vector3(-0.55, 1.1, 0.4)
+	_splash_r.direction = Vector3( 0.55, 1.1, 0.4)
+	_splash_l.gravity = Vector3(0, -14.0, 0)
+	_splash_r.gravity = Vector3(0, -14.0, 0)
+	_splash_l.amount = 28
+	_splash_r.amount = 28
+
+	# Drift charge sparks (color updated live: warm amber -> crisp sky cyan!)
+	_spark_l = _make_spark_emitter(Vector3(-0.95, 0.26, 1.38))
+	_spark_r = _make_spark_emitter(Vector3( 0.95, 0.26, 1.38))
+
+	# Boost exhaust jet
+	_boost_flame = _make_particle_emitter(Vector3(0.0, 0.34, 2.08), 0.42, BauhausPalette.YELLOW, 8.0, 0.26)
+	_boost_flame.direction = Vector3(0, 0.12, 1.0)
+	_boost_flame.spread = 18.0
+	_boost_flame.amount = 28
+
+	# One-shot impact spark burst for wall/car crashes!
+	_crash_sparks = CPUParticles3D.new()
+	_crash_sparks.position = Vector3(0, 0.55, 0)
+	_crash_sparks.emitting = false
+	_crash_sparks.one_shot = true
+	_crash_sparks.explosiveness = 0.92
+	_crash_sparks.amount = 26
+	_crash_sparks.lifetime = 0.42
+	_crash_sparks.local_coords = false
+	var csm := BoxMesh.new()
+	csm.size = Vector3(0.18, 0.18, 0.42)
+	var csmat := StandardMaterial3D.new()
+	csmat.albedo_color = Color("#FFAE33")
+	csmat.emission_enabled = true
+	csmat.emission = Color("#FF8822")
+	csmat.emission_energy_multiplier = 4.0
+	csmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	csm.material = csmat
+	_crash_sparks.mesh = csm
+	_crash_sparks.direction = Vector3(0, 1.0, 0)
+	_crash_sparks.spread = 78.0
+	_crash_sparks.initial_velocity_min = 6.5
+	_crash_sparks.initial_velocity_max = 15.0
+	_crash_sparks.gravity = Vector3(0, -22.0, 0)
+	_visual_root.add_child(_crash_sparks)
+
+func _make_particle_emitter(local_pos: Vector3, sz: float, col: Color, vel: float, life: float) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.position = local_pos
+	p.emitting = false
+	p.amount = 18
+	p.lifetime = life
+	p.explosiveness = 0.06
+	p.local_coords = false
+	var mesh := SphereMesh.new()
+	mesh.radius = sz * 0.5
+	mesh.height = sz
+	mesh.radial_segments = 8
+	mesh.rings = 5
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.WHITE
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.95
+	mesh.material = mat
+	p.mesh = mesh
+	p.color = col
+	p.direction = Vector3(0, 0.85, 0.45)
+	p.spread = 52.0
+	p.initial_velocity_min = vel * 0.45
+	p.initial_velocity_max = vel * 1.15
+	p.gravity = Vector3(0, 1.6, 0)
+	p.scale_amount_min = 0.45
+	p.scale_amount_max = 1.65
+	_visual_root.add_child(p)
+	return p
+
+func _make_spark_emitter(local_pos: Vector3) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.position = local_pos
+	p.emitting = false
+	p.amount = 16
+	p.lifetime = 0.24
+	p.local_coords = false
+	var mesh := BoxMesh.new()
+	mesh.size = Vector3(0.22, 0.22, 0.42)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = BauhausPalette.YELLOW
+	mat.emission_enabled = true
+	mat.emission = BauhausPalette.YELLOW
+	mat.emission_energy_multiplier = 3.2
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mesh.material = mat
+	p.mesh = mesh
+	p.direction = Vector3(0, 0.65, 1.0)
+	p.spread = 42.0
+	p.initial_velocity_min = 4.5
+	p.initial_velocity_max = 9.0
+	p.gravity = Vector3(0, -14.0, 0)
+	_visual_root.add_child(p)
+	return p
+
+func _set_spark_color(col: Color) -> void:
+	for em in [_spark_l, _spark_r]:
+		var bm := em.mesh as BoxMesh
+		var mat := bm.material as StandardMaterial3D
+		mat.albedo_color = col
+		mat.emission = col
+
+func reset_to_grid(slot_index: int) -> void:
+	var slot := track.get_grid_transform(slot_index)
+	var pos: Vector3 = slot["pos"]
+	global_position = Vector3(pos.x, track.ROAD_Y, pos.z)
+	heading = float(slot["yaw"])
+	velocity = Vector3.ZERO
+	speed = 0.0
+	height_y = track.ROAD_Y
+	ground_y = track.ROAD_Y
+	vert_vel = 0.0
+	airborne = false
+	on_ramp_prev = false
+	_on_3d_ramp = false
+	prev_ramp_normal = Vector3.UP
+	_last_ramp_slope_vy = 0.0
+	_active_ramp = {}
+	_prev_pos_xz = Vector2(global_position.x, global_position.z)
+	drifting = false
+	drift_dir = 0.0
+	drift_charge = 0.0
+	drift_tier = 0
+	visual_slip = 0.0
+	boost_timer = 0.0
+	boost_power = 0.0
+	boost_pad_cooldown = 0.0
+	steer_visual = 0.0
+	steer_inertia = 0.0
+	squash_y = 1.0
+	body_pitch = 0.0
+	body_roll = 0.0
+	current_s = float(slot["s"])
+	prev_s = current_s
+	lap = 1
+	max_sector_reached = 0
+	total_progress = current_s - track.total_length
+	race_time = 0.0
+	lap_start_time = 0.0
+	best_lap_time = INF
+	lap_times.clear()
+	finished = false
+	wrong_way = false
+	_has_prev_rear = false
+	crashing = false
+	crash_timer = 0.0
+	crash_out_of_bounds = false
+	spin_vel = 0.0
+	tumble_pitch_vel = 0.0
+	tumble_roll_vel = 0.0
+	respawn_blink_timer = 0.0
+	wall_bump_cooldown = 0.0
+	over_wall = false
+	next_checkpoint = 0
+	checkpoint_splits.clear()
+	splash_cooldown = 0.0
+	smooth_speed_mult = 1.0
+	smooth_drag_add = 0.0
+	smooth_grip_mult = 1.0
+	smooth_accel_mult = 1.0
+	prev_in_stream = false
+	stream_exit_grace = 0.0
+	water_enter_cd = 0.0
+	water_exit_cd = 0.0
+	current_dust_col = Color(0.82, 0.81, 0.78, 0.42)
+	_visual_root.visible = true
+	_update_visuals(0.016)
+
+func reset_to_track(silent: bool = false) -> void:
+	var sp := track.sample_at_s(current_s)
+	var pos: Vector3 = sp["pos"]
+	global_position = Vector3(pos.x, TrackBuilder.ROAD_Y, pos.z)
+	heading = atan2(-(sp["tan"] as Vector3).x, -(sp["tan"] as Vector3).z)
+	velocity = Vector3.ZERO
+	speed = 0.0
+	height_y = TrackBuilder.ROAD_Y
+	ground_y = TrackBuilder.ROAD_Y
+	vert_vel = 0.0
+	airborne = false
+	on_ramp_prev = false
+	_on_3d_ramp = false
+	prev_ramp_normal = Vector3.UP
+	_last_ramp_slope_vy = 0.0
+	_active_ramp = {}
+	_prev_pos_xz = Vector2(global_position.x, global_position.z)
+	drifting = false
+	drift_charge = 0.0
+	drift_tier = 0
+	crashing = false
+	crash_timer = 0.0
+	crash_out_of_bounds = false
+	spin_vel = 0.0
+	tumble_pitch_vel = 0.0
+	tumble_roll_vel = 0.0
+	body_pitch = 0.0
+	body_roll = 0.0
+	visual_slip = 0.0
+	over_wall = false
+	respawn_blink_timer = 1.25
+	_has_prev_rear = false
+	if not silent:
+		respawned.emit(self)
+
+func apply_impact(impulse_vec: Vector3, intensity: float, trigger_tumble: bool, out_bounds: bool = false) -> void:
+	velocity += impulse_vec
+	var clamped_i: float = clampf(intensity, 0.15, 1.5)
+	if _crash_sparks:
+		_crash_sparks.restart()
+		_crash_sparks.emitting = true
+	squash_y = clampf(1.0 - clamped_i * 0.22, 0.68, 0.96)
+	# Lateral yaw kick & suspension jolt on any hard hit
+	var side_hit: float = clampf(impulse_vec.dot(get_right_vec()) * 0.22, -4.5, 4.5)
+	spin_vel += side_hit * (1.2 if trigger_tumble else 0.55)
+	body_roll += clampf(-side_hit * 0.08, -0.35, 0.35)
+
+	if trigger_tumble and not crashing:
+		crashing = true
+		crash_out_of_bounds = out_bounds
+		crash_timer = 1.15 if out_bounds else 0.95
+		drifting = false
+		drift_charge = 0.0
+		drift_tier = 0
+		boost_timer = 0.0
+		vert_vel = maxf(vert_vel, 3.8 + clamped_i * 3.6)
+		airborne = true
+		tumble_pitch_vel = (randf_range(5.5, 9.0) * (-1.0 if randf() < 0.5 else 1.0))
+		tumble_roll_vel = (randf_range(6.5, 10.5) * (1.0 if side_hit >= 0.0 else -1.0))
+		crashed.emit(self, clamped_i, out_bounds)
+	elif wall_bump_cooldown <= 0.0:
+		wall_bump_cooldown = 0.20
+		crashed.emit(self, clamped_i * 0.55, false)
+
+func get_forward_vec() -> Vector3:
+	return Vector3(-sin(heading), 0.0, -cos(heading))
+
+func get_right_vec() -> Vector3:
+	return Vector3(cos(heading), 0.0, -sin(heading))
+
+func _physics_process(delta: float) -> void:
+	if track == null:
+		return
+	if boost_pad_cooldown > 0.0:
+		boost_pad_cooldown -= delta
+	if wall_bump_cooldown > 0.0:
+		wall_bump_cooldown -= delta
+	if respawn_blink_timer > 0.0:
+		respawn_blink_timer = maxf(respawn_blink_timer - delta, 0.0)
+	if splash_cooldown > 0.0:
+		splash_cooldown -= delta
+	if water_enter_cd > 0.0:
+		water_enter_cd -= delta
+	if water_exit_cd > 0.0:
+		water_exit_cd -= delta
+
+	var throttle := 0.0
+	var steer := 0.0
+	var want_drift := false
+	var want_brake := false
+
+	if controls_enabled and not finished:
+		race_time += delta
+		if not crashing:
+			if is_ai:
+				var ai_in := _compute_ai_input(delta)
+				throttle = ai_in["throttle"]
+				steer = ai_in["steer"]
+				want_drift = ai_in["drift"]
+				want_brake = ai_in["brake"]
+			elif is_player:
+				throttle = Input.get_action_strength("accelerate")
+				want_brake = Input.is_action_pressed("brake")
+				steer = Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
+				want_drift = Input.is_action_pressed("drift")
+	elif finished:
+		# Graceful coast & celebrate
+		throttle = 0.0
+		want_brake = speed > 4.0
+
+	if crashing:
+		crash_timer -= delta
+		if crash_timer <= 0.0:
+			reset_to_track(false)
+			return
+
+	_simulate(delta, throttle, want_brake, steer, want_drift)
+	_update_progress(delta)
+	_update_visuals(delta)
+
+func _compute_ai_input(delta: float) -> Dictionary:
+	ai_lane_timer -= delta
+	if ai_lane_timer <= 0.0:
+		ai_lane_timer = randf_range(1.6, 3.4)
+		ai_lane_target = randf_range(-3.8, 3.8)
+	ai_lane_offset = lerpf(ai_lane_offset, ai_lane_target, delta * 1.4)
+
+	var look_dist := clampf(9.0 + speed * 0.32, 9.0, 22.0)
+	var ahead := track.sample_at_s(current_s + look_dist)
+	var far_ahead := track.sample_at_s(current_s + look_dist * 1.65)
+	var curv := maxf(absf(float(ahead["curvature"])), absf(float(far_ahead["curvature"])))
+
+	# Aim slightly inside sharp corners for slick racing lines!
+	var apex_bias := -signf(float(ahead["curvature"])) * 3.2 if curv > 0.025 else ai_lane_offset
+	var target_pos: Vector3 = (ahead["pos"] as Vector3) + (ahead["normal"] as Vector3) * clampf(apex_bias, -4.4, 4.4)
+	var to_t := target_pos - global_position
+	to_t.y = 0.0
+	var desired_heading := atan2(-to_t.x, -to_t.z)
+	var angle_err := wrapf(desired_heading - heading, -PI, PI)
+
+	var steer := clampf(angle_err * 2.4, -1.0, 1.0)
+	var want_drift := (curv > 0.036 or absf(angle_err) > 0.46) and speed > 18.0
+	var throttle := 1.0
+	var want_brake := false
+	if curv > 0.055 and speed > 29.0:
+		throttle = 0.65
+	elif absf(angle_err) > 0.95:
+		throttle = 0.4
+		want_brake = true
+
+	# Slight AI pace shaping via rubber_band
+	if speed > MAX_SPEED * ai_skill * ai_rubber_band and boost_timer <= 0.0:
+		throttle = 0.35
+
+	return { "throttle": throttle, "steer": steer, "drift": want_drift, "brake": want_brake }
+
+func _simulate(delta: float, throttle: float, want_brake: bool, steer: float, want_drift: bool) -> void:
+	braking_visual = want_brake
+	# Balanced steering inertia: responsive turn-in with just a touch of natural weight
+	steer_inertia = lerpf(steer_inertia, steer, clampf(delta * 9.5, 0.0, 1.0))
+	steer_visual = lerpf(steer_visual, steer_inertia, clampf(delta * 11.5, 0.0, 1.0))
+
+	# Handle boost decay
+	if boost_timer > 0.0:
+		boost_timer -= delta
+	else:
+		boost_power = lerpf(boost_power, 0.0, delta * 5.0)
+
+	# Determine drift state
+	var fwd := get_forward_vec()
+	var fwd_speed := velocity.dot(fwd)
+	var can_drift := not airborne and fwd_speed > 12.0 and (want_drift or (want_brake and absf(steer) > 0.55 and fwd_speed > 19.0))
+	if can_drift:
+		if not drifting:
+			if absf(steer) > 0.12:
+				drifting = true
+				drift_dir = signf(steer)
+		else:
+			drift_charge += delta * (0.85 + 0.55 * absf(steer))
+			var new_tier := 0
+			if drift_charge >= TIER2_TIME:
+				new_tier = 2
+			elif drift_charge >= TIER1_TIME:
+				new_tier = 1
+			if new_tier > drift_tier:
+				drift_tier = new_tier
+				drift_tier_reached.emit(self, drift_tier)
+	else:
+		if drifting:
+			# Release drift -> award crisp Arcade Drift Mini/Super Boost!
+			if drift_tier == 2:
+				trigger_boost(1.25, 1.48)
+			elif drift_tier == 1:
+				trigger_boost(0.80, 1.32)
+			drifting = false
+			drift_dir = 0.0
+			drift_charge = 0.0
+			drift_tier = 0
+
+	# Steering yaw update (+ weighty inertia + impact spin wobble!)
+	var speed_factor := clampf(absf(fwd_speed) / 16.0, 0.22, 1.0)
+	var turn_input := steer_inertia
+	if drifting:
+		turn_input = drift_dir * 0.60 + steer_inertia * 0.66
+	var rev_sign := -1.0 if fwd_speed < -1.0 else 1.0
+	var air_steer_mult := 0.22 if airborne else (DRIFT_STEER_MULT if drifting else 1.0)
+	if not crashing:
+		heading += turn_input * STEER_RATE * speed_factor * air_steer_mult * rev_sign * delta
+	heading += spin_vel * delta
+	spin_vel = lerpf(spin_vel, 0.0, clampf((2.2 if crashing else 6.2) * delta, 0.0, 1.0))
+
+	fwd = get_forward_vec()
+	var right := get_right_vec()
+
+	# Surface zone detection with silky-smooth physics blending (zero boundary jitter!)
+	var q_pre := track.query_closest(global_position)
+	offtrack_level = track.query_surface_at(global_position, q_pre)
+	var target_spd_mult := 1.0
+	var target_drag_add := 0.0
+	var target_grip_mult := 1.0
+	var target_accel_mult := 1.0
+	match offtrack_level:
+		0: # ASPHALT
+			target_spd_mult = 1.0
+			target_accel_mult = 1.0
+		1: # KIES — dramatic loose Scandinavian gravel slide!
+			target_spd_mult = 0.96
+			target_drag_add = 0.10
+			target_grip_mult = 0.28
+			target_accel_mult = 0.96
+		2: # SAND — deep silky sweeping sand power-slide!
+			target_spd_mult = 0.92
+			target_drag_add = 0.22
+			target_grip_mult = 0.22
+			target_accel_mult = 0.92
+		3: # ERDE — very slippery wet forest mud drift!
+			target_spd_mult = 0.89
+			target_drag_add = 0.30
+			target_grip_mult = 0.18
+			target_accel_mult = 0.88
+		4: # PFÜTZE — strong aquaplaning slide!
+			target_spd_mult = 0.92
+			target_drag_add = 0.24
+			target_grip_mult = 0.15
+			target_accel_mult = 0.92
+			if not airborne and speed > 9.0 and splash_cooldown <= 0.0:
+				splash_cooldown = 0.28
+				water_splashed.emit(self, clampf(speed / 30.0, 0.35, 1.0))
+		5: # BACH — wide sideways river crossing!
+			target_spd_mult = 0.85
+			target_drag_add = 0.56
+			target_grip_mult = 0.18
+			target_accel_mult = 0.86
+			if not airborne and speed > 6.5 and splash_cooldown <= 0.0 and prev_in_stream:
+				splash_cooldown = 0.34
+				water_splashed.emit(self, clampf(speed / 24.0, 0.45, 0.95))
+
+	# Clean hysteretic river ENTER / EXIT sound events (zero repeating after leaving!)
+	var in_stream_raw: bool = (offtrack_level == 5)
+	if in_stream_raw:
+		stream_exit_grace = 0.22
+		if not prev_in_stream:
+			prev_in_stream = true
+			if not airborne and water_enter_cd <= 0.0:
+				water_enter_cd = 1.1
+				splash_cooldown = 0.42
+				water_entered.emit(self, clampf(speed / 24.0, 0.45, 1.15))
+	elif prev_in_stream:
+		stream_exit_grace -= delta
+		if stream_exit_grace <= 0.0:
+			prev_in_stream = false
+			if water_exit_cd <= 0.0:
+				water_exit_cd = 1.1
+				water_exited.emit(self, clampf(speed / 24.0, 0.40, 1.05))
+
+	var blend_r: float = clampf(delta * 6.5, 0.0, 1.0)
+	smooth_speed_mult = lerpf(smooth_speed_mult, target_spd_mult, blend_r)
+	smooth_drag_add = lerpf(smooth_drag_add, target_drag_add, blend_r)
+	smooth_grip_mult = lerpf(smooth_grip_mult, target_grip_mult, blend_r)
+	smooth_accel_mult = lerpf(smooth_accel_mult, target_accel_mult, blend_r)
+
+	# Acceleration & top speed
+	var max_spd := MAX_SPEED * (ai_skill * ai_rubber_band if is_ai else 1.0)
+	if boost_timer > 0.0:
+		max_spd *= maxf(boost_power, 1.25)
+		smooth_speed_mult = maxf(smooth_speed_mult, 0.88)
+	else:
+		max_spd *= smooth_speed_mult
+
+	if not airborne:
+		var accel_val := ACCEL * (1.55 if boost_timer > 0.0 else 1.0) * smooth_accel_mult
+		if throttle > 0.01:
+			velocity += fwd * (throttle * accel_val * delta)
+		if want_brake:
+			if fwd_speed > 2.5:
+				velocity -= fwd * (BRAKE_FORCE * delta)
+			else:
+				velocity -= fwd * (ACCEL * 0.72 * delta)
+		if boost_timer > 0.0:
+			velocity += fwd * (24.0 * delta)
+
+		# Lateral grip with smooth exponential decay (long sweeping rally slides!)
+		var lat_spd := velocity.dot(right)
+		var grip := (1.45 if drifting else 5.4) * smooth_grip_mult
+		lat_spd *= exp(-grip * delta)
+		var cur_fwd := velocity.dot(fwd)
+		var drag := (0.42 if throttle > 0.01 else 1.85) + smooth_drag_add
+		if drifting:
+			drag += 0.24
+		cur_fwd *= exp(-drag * delta)
+		cur_fwd = clampf(cur_fwd, -REVERSE_SPEED * smooth_speed_mult, max_spd)
+		velocity = fwd * cur_fwd + right * lat_spd
+	else:
+		# Subtle air control drag
+		velocity = velocity.lerp(velocity * 0.99, delta)
+
+	# Integrate horizontal motion (remember exact previous XZ for deterministic ramp face checks!)
+	_prev_pos_xz = Vector2(global_position.x, global_position.z)
+	global_position.x += velocity.x * delta
+	global_position.z += velocity.z * delta
+	speed = Vector2(velocity.x, velocity.z).length()
+
+	# Solid wall physics (you CAN jump clean over the 1.05m wall, then crash & respawn!)
+	var q := track.query_closest(global_position)
+	var q_nor := q["normal"] as Vector3
+	var q_lat := float(q["lateral"])
+	var max_lat := TrackBuilder.WALL_HALF_WIDTH - 1.15
+	var wall_top_y := 1.15
+
+	if absf(q_lat) > TrackBuilder.WALL_HALF_WIDTH + 0.35:
+		over_wall = true
+	elif absf(q_lat) < max_lat - 0.5:
+		over_wall = false
+
+	if absf(q_lat) > max_lat and not over_wall:
+		if height_y > wall_top_y and airborne:
+			# Cleared the retaining wall in mid-air -> keep flying over instead of snagging!
+			over_wall = true
+		else:
+			var sign_l := signf(q_lat)
+			var clamped_pos: Vector3 = (q["pos"] as Vector3) + q_nor * (sign_l * max_lat)
+			global_position.x = clamped_pos.x
+			global_position.z = clamped_pos.z
+			var vn := velocity.dot(q_nor) * sign_l
+			if vn > 0.0:
+				var impact_spd: float = vn
+				# Elastic recoil + realistic energy loss along the concrete barrier
+				velocity -= q_nor * (sign_l * vn * 1.42)
+				velocity *= clampf(0.94 - impact_spd * 0.015, 0.56, 0.92)
+				if impact_spd > 5.5 and wall_bump_cooldown <= 0.0:
+					var severe: bool = impact_spd >= 16.5 and not crashing
+					var bounce_imp := -q_nor * (sign_l * minf(impact_spd * 0.28, 6.0))
+					apply_impact(bounce_imp, clampf(impact_spd / 14.0, 0.25, 1.3), severe, false)
+				if drifting and impact_spd > 7.5:
+					drifting = false
+					drift_charge = 0.0
+					drift_tier = 0
+
+	# Boost pads (only inside the track!)
+	if not airborne and not over_wall and not crashing and boost_pad_cooldown <= 0.0:
+		var bp := track.query_boost_pad(global_position)
+		if bp["hit"]:
+			boost_pad_cooldown = 0.65
+			trigger_boost(1.05, 1.46)
+			velocity += (bp["dir"] as Vector3) * 10.0
+
+	# ==========================================================================
+	# RAMP PHYSICS: Speed-proportional concave kicker + SOLID vertical side/rear walls!
+	# Uses exact analytical previous->current ramp-local coordinates (zero jitter/snags!)
+	# synced millimeter-exact with the Jolt 3D StaticBody3D concave mesh on Layer 2.
+	# ==========================================================================
+	var terrain_floor: float = track.terrain_height(global_position.x, global_position.z) if over_wall else TrackBuilder.ROAD_Y
+	var on_deck_now := false
+	var deck_y_now: float = terrain_floor
+	var deck_normal_now: Vector3 = Vector3.UP
+	var launched_this_frame := false
+	var launch_vy: float = 0.0
+	var pad_lat := 0.96
+	var pad_rear := 1.02
+
+	if not over_wall:
+		for ramp_d: Dictionary in track.ramps:
+			var rpos: Vector3 = ramp_d["pos"]
+			var rtan: Vector3 = ramp_d["tan"]
+			var rnor: Vector3 = ramp_d["normal"]
+			var rlen: float = float(ramp_d["length"])
+			var rh: float = float(ramp_d["height"])
+			var half_l: float = rlen * 0.5
+			var half_w: float = float(ramp_d["width"]) * 0.5
+
+			var cur_rel := Vector3(global_position.x - rpos.x, 0.0, global_position.z - rpos.z)
+			var prev_rel := Vector3(_prev_pos_xz.x - rpos.x, 0.0, _prev_pos_xz.y - rpos.z)
+			var cur_along: float = cur_rel.dot(rtan)
+			var cur_lat: float = cur_rel.dot(rnor)
+			var prev_along: float = prev_rel.dot(rtan)
+			var prev_lat: float = prev_rel.dot(rnor)
+
+			var u_here: float = clampf((cur_along + half_l) / rlen, 0.0, 1.0)
+			var deck_h_here: float = rh * u_here * u_here
+			var deck_world_y: float = TrackBuilder.ROAD_Y + deck_h_here
+
+			var was_on_this_ramp: bool = (_on_3d_ramp and _active_ramp.get("s", -1.0) == ramp_d.get("s", -2.0))
+
+			# 1. Already riding on the curved deck -> check forward launch lip OR sideways drop-off!
+			if was_on_this_ramp and not airborne:
+				if cur_along > half_l:
+					# Crossed the launch lip! Vertical launch speed strictly proportional to forward approach speed!
+					var v_along: float = maxf(velocity.dot(rtan), 0.0)
+					var exit_slope: float = (2.0 * rh) / rlen # exact derivative of h(u)=H*u^2 at u=1 (~0.305)
+					launch_vy = v_along * exit_slope
+					launched_this_frame = true
+					_on_3d_ramp = false
+					on_ramp_prev = false
+					_active_ramp = {}
+					break
+				elif absf(cur_lat) > half_w + 0.12:
+					# Drove sideways off the elevated deck edge -> drop naturally with gravity
+					airborne = true
+					vert_vel = 0.0
+					_on_3d_ramp = false
+					on_ramp_prev = false
+					_active_ramp = {}
+					break
+				elif cur_along < -half_l:
+					# Rolled cleanly back off the 0° entry toe
+					_on_3d_ramp = false
+					on_ramp_prev = false
+					_active_ramp = {}
+					break
+				else:
+					on_deck_now = true
+					deck_y_now = deck_world_y
+					var slope_tan: float = (2.0 * rh * u_here) / rlen
+					deck_normal_now = (Vector3.UP - rtan * slope_tan).normalized()
+					_active_ramp = ramp_d
+					break
+
+			# 2. Check solid VERTICAL side walls & VERTICAL rear wall collision when below the deck!
+			var in_solid_box: bool = (cur_along >= -half_l + 0.25 and cur_along <= half_l + pad_rear and absf(cur_lat) <= half_w + pad_lat)
+			if in_solid_box:
+				var is_above_deck: bool = (height_y >= deck_world_y - 0.16)
+				# Low smooth front entry toe (never blocks driving straight onto the ramp!)
+				var crossed_front_entry: bool = (prev_along <= -half_l + 0.35 and absf(cur_lat) <= half_w + 0.05)
+				if is_above_deck or crossed_front_entry:
+					if cur_along <= half_l and absf(cur_lat) <= half_w:
+						# Landed on top of or smoothly entered onto the curved deck!
+						on_deck_now = true
+						deck_y_now = deck_world_y
+						var slope_tan_e: float = (2.0 * rh * u_here) / rlen
+						deck_normal_now = (Vector3.UP - rtan * slope_tan_e).normalized()
+						_active_ramp = ramp_d
+						break
+				else:
+					# Below deck height -> SOLID VERTICAL WALL COLLISION! Determine exact face hit:
+					var hit_rear: bool = (prev_along > half_l + pad_rear - 0.25)
+					var hit_left: bool = (prev_lat < -(half_w + pad_lat - 0.25))
+					var hit_right: bool = (prev_lat > (half_w + pad_lat - 0.25))
+
+					# Fallback if somehow spawned/pushed deep inside: eject to nearest vertical face!
+					if not hit_rear and not hit_left and not hit_right:
+						var d_rear: float = absf((half_l + pad_rear) - cur_along)
+						var d_left: float = absf(cur_lat - (-(half_w + pad_lat)))
+						var d_right: float = absf((half_w + pad_lat) - cur_lat)
+						if d_rear <= d_left and d_rear <= d_right:
+							hit_rear = true
+						elif d_left <= d_right:
+							hit_left = true
+						else:
+							hit_right = true
+
+					if hit_rear:
+						var out_r: Vector3 = rpos + rtan * (half_l + pad_rear + 0.02) + rnor * cur_lat
+						global_position.x = out_r.x
+						global_position.z = out_r.z
+						var vr: float = velocity.dot(rtan)
+						if vr < 0.0:
+							var imp_r: float = absf(vr)
+							velocity -= rtan * (vr * 1.42)
+							velocity *= clampf(0.92 - imp_r * 0.015, 0.56, 0.90)
+							if imp_r > 4.5 and wall_bump_cooldown <= 0.0:
+								apply_impact(rtan * minf(imp_r * 0.30, 5.5), clampf(imp_r / 14.0, 0.28, 1.25), imp_r >= 16.5 and not crashing, false)
+					elif hit_left:
+						var out_l: Vector3 = rpos + rtan * cur_along + rnor * (-(half_w + pad_lat + 0.02))
+						global_position.x = out_l.x
+						global_position.z = out_l.z
+						var vl: float = velocity.dot(-rnor)
+						if vl < 0.0:
+							var imp_l: float = absf(vl)
+							velocity += rnor * (vl * 1.42)
+							velocity *= clampf(0.92 - imp_l * 0.015, 0.58, 0.92)
+							if imp_l > 4.5 and wall_bump_cooldown <= 0.0:
+								apply_impact(-rnor * minf(imp_l * 0.30, 5.5), clampf(imp_l / 14.0, 0.28, 1.25), imp_l >= 16.5 and not crashing, false)
+					elif hit_right:
+						var out_ri: Vector3 = rpos + rtan * cur_along + rnor * (half_w + pad_lat + 0.02)
+						global_position.x = out_ri.x
+						global_position.z = out_ri.z
+						var vri: float = velocity.dot(rnor)
+						if vri < 0.0:
+							var imp_ri: float = absf(vri)
+							velocity -= rnor * (vri * 1.42)
+							velocity *= clampf(0.92 - imp_ri * 0.015, 0.58, 0.92)
+							if imp_ri > 4.5 and wall_bump_cooldown <= 0.0:
+								apply_impact(rnor * minf(imp_ri * 0.30, 5.5), clampf(imp_ri / 14.0, 0.28, 1.25), imp_ri >= 16.5 and not crashing, false)
+					break
+
+	var target_ground: float = terrain_floor
+	if launched_this_frame:
+		airborne = true
+		vert_vel = launch_vy
+		prev_ramp_normal = Vector3.UP
+		# Subtle satisfying jump cue only when fast enough for real air!
+		if launch_vy >= 2.8:
+			jumped.emit(self)
+	elif not over_wall and on_deck_now and not airborne:
+		target_ground = maxf(terrain_floor, deck_y_now)
+		height_y = target_ground
+		vert_vel = 0.0
+		_on_3d_ramp = true
+		on_ramp_prev = true
+		prev_ramp_normal = deck_normal_now
+	elif airborne:
+		vert_vel -= GRAVITY * delta
+		height_y += vert_vel * delta
+		var floor_h: float = maxf(terrain_floor, deck_y_now) if (not over_wall and on_deck_now) else terrain_floor
+		if height_y <= floor_h:
+			height_y = floor_h
+			var impact := clampf(absf(vert_vel) / 14.0, 0.2, 1.0)
+			if crashing and absf(vert_vel) > 5.0:
+				vert_vel = absf(vert_vel) * 0.36
+				velocity *= 0.72
+				tumble_pitch_vel *= 0.55
+				tumble_roll_vel *= 0.55
+				if _crash_sparks:
+					_crash_sparks.restart()
+					_crash_sparks.emitting = true
+				landed.emit(self, impact)
+			else:
+				vert_vel = 0.0
+				airborne = false
+				_on_3d_ramp = on_deck_now
+				on_ramp_prev = on_deck_now
+				prev_ramp_normal = deck_normal_now if on_deck_now else Vector3.UP
+				squash_y = 1.0 - impact * 0.26
+				if impact > 0.28:
+					landed.emit(self, impact)
+				if over_wall:
+					apply_impact(Vector3.ZERO, 0.95, true, true)
+	else:
+		_on_3d_ramp = false
+		_active_ramp = {}
+		prev_ramp_normal = Vector3.UP
+		height_y = lerpf(height_y, target_ground, 1.0 - exp(-18.0 * delta))
+		if over_wall and not crashing:
+			apply_impact(Vector3.ZERO, 0.85, true, true)
+
+	ground_y = maxf(terrain_floor, deck_y_now) if (not over_wall and on_deck_now) else terrain_floor
+	global_position.y = height_y
+
+	# Visual slip / body roll / pitch (or dramatic tumbling during a crash!)
+	if crashing:
+		body_pitch += tumble_pitch_vel * delta
+		body_roll += tumble_roll_vel * delta
+		tumble_pitch_vel = lerpf(tumble_pitch_vel, 0.0, clampf(delta * 2.1, 0.0, 1.0))
+		tumble_roll_vel = lerpf(tumble_roll_vel, 0.0, clampf(delta * 2.1, 0.0, 1.0))
+		velocity *= clampf(1.0 - delta * 2.4, 0.0, 1.0)
+	else:
+		# Smoothly damped slip angle (deadzone + gentle gain prevents any visual twitching!)
+		var lat_v_vis: float = velocity.dot(get_right_vec())
+		var target_slip := 0.0
+		if absf(lat_v_vis) > 1.0:
+			target_slip = clampf(-lat_v_vis * 0.015, -0.34, 0.34)
+		if drifting:
+			target_slip = clampf(drift_dir * 0.30 + steer_inertia * 0.10, -0.44, 0.44)
+		visual_slip = lerpf(visual_slip, target_slip, 1.0 - exp(-6.8 * delta))
+
+		var target_pitch := 0.0
+		if airborne:
+			target_pitch = clampf(vert_vel * 0.042, -0.35, 0.38)
+		elif _on_3d_ramp:
+			# Real signed slope pitch from hit normal projected onto car forward vector!
+			var slope_fwd_proj: float = -prev_ramp_normal.dot(get_forward_vec())
+			target_pitch = clampf(asin(clampf(slope_fwd_proj, -0.7, 0.7)), -0.35, 0.35)
+		else:
+			if throttle > 0.1 and not want_brake:
+				target_pitch = 0.064 if boost_timer > 0.0 else 0.036
+			elif want_brake:
+				target_pitch = -0.072
+		body_pitch = lerpf(body_pitch, target_pitch, clampf(delta * 7.8, 0.0, 1.0))
+
+		var target_roll := clampf(-turn_input * (speed / MAX_SPEED) * 0.165, -0.18, 0.18)
+		if airborne:
+			target_roll *= 0.25
+		body_roll = lerpf(body_roll, target_roll, clampf(delta * 7.6, 0.0, 1.0))
+	squash_y = lerpf(squash_y, 1.0, clampf(delta * 9.8, 0.0, 1.0))
+
+func trigger_boost(duration: float, power: float) -> void:
+	boost_timer = maxf(boost_timer, duration)
+	boost_power = maxf(boost_power, power)
+	velocity += get_forward_vec() * 8.5
+	squash_y = 0.88
+	boosted.emit(self, power)
+
+func _update_progress(_delta: float) -> void:
+	var q := track.query_closest(global_position)
+	prev_s = current_s
+	current_s = float(q["s"])
+
+	if track.is_rally_stage:
+		# Sequential A -> B Checkpoint progression!
+		if next_checkpoint < track.checkpoints.size():
+			var cp: Dictionary = track.checkpoints[next_checkpoint]
+			var cp_s: float = float(cp["s"])
+			if current_s >= cp_s and not finished:
+				cp["passed"] = true
+				checkpoint_splits.append(race_time)
+				var passed_idx: int = next_checkpoint
+				next_checkpoint += 1
+				track.update_checkpoint_visuals(next_checkpoint)
+				checkpoint_passed.emit(self, passed_idx + 1, track.checkpoints.size(), race_time)
+		elif current_s >= track.total_length - 3.5 and not finished and controls_enabled:
+			finished = true
+			finished_race.emit(self, race_time)
+		total_progress = current_s
+		var fwd_r := get_forward_vec()
+		wrong_way = (fwd_r.dot(q["tan"] as Vector3) < -0.45 and speed > 4.0 and not finished and controls_enabled)
+		return
+
+	var frac := current_s / track.total_length
+
+	# Sector checkpoint tracking prevents reverse-crossing exploits
+	if frac > 0.22 and frac < 0.45 and max_sector_reached == 0:
+		max_sector_reached = 1
+	elif frac > 0.48 and frac < 0.72 and max_sector_reached == 1:
+		max_sector_reached = 2
+	elif frac > 0.74 and frac < 0.96 and max_sector_reached == 2:
+		max_sector_reached = 3
+
+	# Detect forward Start/Finish crossing
+	if prev_s > track.total_length * 0.78 and current_s < track.total_length * 0.22 and max_sector_reached >= 2:
+		var lt := race_time - lap_start_time
+		lap_times.append(lt)
+		if lt < best_lap_time:
+			best_lap_time = lt
+		lap_start_time = race_time
+		max_sector_reached = 0
+		var completed_lap := lap
+		lap += 1
+		if completed_lap >= total_laps:
+			finished = true
+			finished_race.emit(self, race_time)
+		else:
+			lap_completed.emit(self, lap, lt)
+
+	# Continuous total progress metric for real-time race standings
+	var effective_s := current_s
+	if lap == 1 and max_sector_reached == 0 and current_s > track.total_length * 0.65:
+		effective_s = current_s - track.total_length
+	total_progress = float(lap - 1) * track.total_length + effective_s
+
+	# Wrong way indicator
+	var fwd := get_forward_vec()
+	var align := fwd.dot(q["tan"] as Vector3)
+	wrong_way = (align < -0.35 and speed > 4.0 and not finished and controls_enabled)
+
+func _update_visuals(delta: float) -> void:
+	# Subtle blink while briefly protected after respawning
+	if respawn_blink_timer > 0.0:
+		_visual_root.visible = int(respawn_blink_timer * 14.0) % 2 == 0
+	else:
+		_visual_root.visible = true
+
+	_visual_root.rotation.y = heading + visual_slip
+	_body_node.rotation.x = body_pitch
+	_body_node.rotation.z = body_roll
+	var inv_sq := 1.0 / sqrt(maxf(squash_y, 0.5))
+	_body_node.scale = Vector3(inv_sq, squash_y, inv_sq)
+
+	# Keep shadow grounded on the road/ramp beneath car
+	var air_h := maxf(height_y - ground_y, 0.0)
+	_shadow_disc.global_position = Vector3(global_position.x, ground_y + 0.025, global_position.z)
+	_shadow_disc.rotation.y = heading + visual_slip
+	var sh_scale := clampf(1.0 - air_h * 0.08, 0.55, 1.0)
+	_shadow_disc.scale = Vector3(0.98 * sh_scale, 1.0, 1.62 * sh_scale)
+
+	if _label_marker:
+		_label_marker.position.y = 3.25 + sin(Time.get_ticks_msec() * 0.006) * 0.25
+		_label_marker.rotation.y += delta * 2.4
+
+	# Wheel spin & front steering
+	wheel_spin -= (speed / 0.35) * delta
+	for i in range(_wheels.size()):
+		_wheels[i].rotation.x = wheel_spin
+	for p in _front_pivots:
+		p.rotation.y = steer_visual * 0.48
+
+	# Dedicated dust vs water spray emitters so water ONLY splashes inside water!
+	var in_water: bool = (offtrack_level == 4 or offtrack_level == 5) and not airborne and speed > 6.0
+	_splash_l.emitting = in_water
+	_splash_r.emitting = in_water
+
+	var is_sliding: bool = drifting or absf(velocity.dot(get_right_vec())) > 3.6
+	var show_smoke := (is_sliding or (offtrack_level >= 1 and offtrack_level <= 3) or crashing) and (not in_water) and (not airborne or crashing) and speed > 6.5
+	_smoke_l.emitting = show_smoke
+	_smoke_r.emitting = show_smoke
+	var target_dust_col := Color(0.82, 0.81, 0.78, 0.42) # asphalt light tire smoke
+	if offtrack_level == 1:
+		target_dust_col = Color(0.76, 0.73, 0.68, 0.56) # grey-tan gravel dust
+	elif offtrack_level == 2:
+		target_dust_col = Color(0.95, 0.83, 0.50, 0.66) # golden sand plume
+	elif offtrack_level == 3:
+		target_dust_col = Color(0.40, 0.25, 0.14, 0.70) # dark earth dirt spray
+	# Smoothly blend new dust puff color over time (old puffs keep the color they spawned with!)
+	current_dust_col = current_dust_col.lerp(target_dust_col, 1.0 - exp(-2.6 * delta))
+	_smoke_l.color = current_dust_col
+	_smoke_r.color = current_dust_col
+	var show_sparks := drifting and not airborne and drift_tier >= 1
+	_spark_l.emitting = show_sparks
+	_spark_r.emitting = show_sparks
+	if drift_tier >= 2:
+		_set_spark_color(BauhausPalette.BOOST_CYAN)
+	elif drift_tier >= 1:
+		_set_spark_color(BauhausPalette.YELLOW)
+
+	_boost_flame.emitting = boost_timer > 0.0
+
+	# Persistent surface-colored tire marks (rubber / golden sand rut / dark mud track!)
+	if skidmarks != null and not airborne and (is_sliding or offtrack_level > 0 or (braking_visual and speed > 18.0)):
+		var rear_l := _visual_root.to_global(Vector3(-0.92, 0.0, 1.12))
+		var rear_r := _visual_root.to_global(Vector3( 0.92, 0.0, 1.12))
+		if _has_prev_rear:
+			var tint := Color(0.08, 0.08, 0.09, 0.44)
+			if offtrack_level == 1:
+				tint = Color(0.44, 0.42, 0.38, 0.52) # gravel track
+			elif offtrack_level == 2:
+				tint = Color(0.68, 0.52, 0.25, 0.58) # sand tire rut
+			elif offtrack_level == 3:
+				tint = Color(0.18, 0.11, 0.06, 0.70) # dark earth track
+			elif drift_tier >= 2:
+				tint = Color(0.18, 0.72, 0.88, 0.46)
+			elif boost_timer > 0.0:
+				tint = Color(0.82, 0.52, 0.14, 0.38)
+			skidmarks.add_mark(_prev_rear_l, rear_l, tint, 0.36 if offtrack_level > 0 else 0.30)
+			skidmarks.add_mark(_prev_rear_r, rear_r, tint, 0.36 if offtrack_level > 0 else 0.30)
+		_prev_rear_l = rear_l
+		_prev_rear_r = rear_r
+		_has_prev_rear = true
+	else:
+		_has_prev_rear = false
+
+func get_speed_kmh() -> int:
+	return int(round(speed * 4.9))
