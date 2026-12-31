@@ -427,13 +427,10 @@ func query_closest(world_pos: Vector3) -> Dictionary:
 ## 0 = ASPHALT, 1 = KIES, 2 = SAND, 3 = ERDE, 4 = PFÜTZE (puddle), 5 = BACH (stream)
 func query_surface_at(world_pos: Vector3, q: Dictionary) -> int:
 	if is_rally_stage:
-		# Streams take highest priority — bounded in BOTH length AND width so they never slice across distant bends!
-		for st_d: Dictionary in streams:
-			var sp: Vector3 = st_d["pos"]
-			var st_tan: Vector3 = st_d["tan"]
-			var st_nor: Vector3 = st_d["normal"]
-			var rel := Vector3(world_pos.x - sp.x, 0.0, world_pos.z - sp.z)
-			if absf(rel.dot(st_tan)) <= float(st_d["half_len"]) and absf(rel.dot(st_nor)) <= 12.5:
+		# Streams take highest priority — match the EXACT visible East-West meandering river sheet!
+		for rd: Dictionary in _river_defs:
+			var rcz: float = _river_center_z(rd, world_pos.x)
+			if absf(world_pos.z - rcz) <= float(rd["half_w"]) - 0.45 and absf(float(q["s"]) - float(rd["s"])) <= 28.0 and float(q["dist"]) <= WALL_HALF_WIDTH + 0.5:
 				return 5 # BACH
 		# Rainwater puddles on the road
 		for pd: Dictionary in puddles:
@@ -502,8 +499,38 @@ func _prepare_stage_rivers() -> void:
 		return
 	var stage_cfg: Dictionary = STAGES[stage_index]
 	var raw_fracs: Array = stage_cfg.get("stream_fracs", [0.47, 0.74])
+	var river_targets: Array[Dictionary] = []
 	for sf in raw_fracs:
 		var s: float = float(sf) * total_length
+		var sp := sample_at_s(s)
+		var base_y: float = (sp["pos"] as Vector3).y
+		river_targets.append({ "s": s, "base_y": base_y })
+
+	# Smoothly flatten the roadbed across EVERY river crossing (wall-to-wall, even on diagonal fords!)
+	# -> ZERO diagonal water triangles cutting across climbing/descending roads!
+	var flat_half_s := 19.0
+	var fade_half_s := 44.0
+	for rt: Dictionary in river_targets:
+		var rs: float = float(rt["s"])
+		var r_base_y: float = float(rt["base_y"])
+		for i in range(SAMPLE_COUNT):
+			var ds: float = absf(cum_len[i] - rs)
+			if ds < fade_half_s:
+				var w: float = 1.0 if ds <= flat_half_s else (1.0 - smoothstep(flat_half_s, fade_half_s, ds))
+				points[i].y = lerpf(points[i].y, r_base_y, w)
+
+	# Recompute slopes[] so road physics, car pitch, checkpoints & puddles match the flattened fords!
+	if not river_targets.is_empty():
+		slopes.clear()
+		for i in range(SAMPLE_COUNT):
+			var prev_idx: int = maxi(i - 1, 0)
+			var next_idx: int = mini(i + 1, SAMPLE_COUNT - 1)
+			var d_raw: Vector3 = points[next_idx] - points[prev_idx]
+			var horz_len: float = maxf(Vector2(d_raw.x, d_raw.z).length(), 0.001)
+			slopes.append(d_raw.y / horz_len)
+
+	for rt: Dictionary in river_targets:
+		var s: float = float(rt["s"])
 		var sp := sample_at_s(s)
 		var pos: Vector3 = sp["pos"]
 		_river_defs.append({
@@ -513,7 +540,7 @@ func _prepare_stage_rivers() -> void:
 			"normal": sp["normal"],
 			"river_z": pos.z,
 			"phase_x": pos.x,
-			"river_y": pos.y + ROAD_Y + 0.046,
+			"river_y": float(rt["base_y"]) + ROAD_Y + 0.046,
 			"half_w": 4.4,
 		})
 
@@ -570,7 +597,7 @@ func terrain_height(x: float, z: float) -> float:
 			var rcz: float = _river_center_z(rd, x)
 			var dz_r: float = absf(z - rcz)
 			if dz_r < 22.0:
-				var carve_t: float = 1.0 - smoothstep(3.8, 22.0, dz_r)
+				var carve_t: float = 1.0 - smoothstep(4.8, 22.0, dz_r)
 				var bed_y: float = float(rd["river_y"]) - 1.35
 				h_out = lerpf(h_out, bed_y, carve_t * blend)
 		return h_out
@@ -701,7 +728,7 @@ void fragment() {
 func _build_gravel_shoulder() -> void:
 	# Airtight left & right shoulder ribbons starting AT THE ROAD EDGE (never under the asphalt!)
 	# -> Mathematically IMPOSSIBLE for grey gravel / yellow sand spikes to poke through the road!
-	var inner_w: float = ROAD_HALF_WIDTH - 0.10
+	var inner_w: float = ROAD_HALF_WIDTH - 0.02
 	var outer_w: float = WALL_HALF_WIDTH + 0.18
 	var sh_y := 0.045
 	var st := SurfaceTool.new()
@@ -1476,7 +1503,7 @@ func _build_rally_water_features() -> void:
 		# Build continuous 560m-wide horizontal river sheet spanning horizon to horizon!
 		var rst := SurfaceTool.new()
 		rst.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var segs := 88
+		var segs := 140
 		var x_start := -280.0
 		var x_end := 280.0
 		for si in range(segs):
@@ -1541,8 +1568,17 @@ func _build_rally_water_features() -> void:
 	puddle_mat.set_shader_parameter("is_stream", 0.0)
 
 	for ps: Dictionary in puddle_specs:
-		var sp := sample_at_s(float(ps["f"]) * total_length)
+		var ps_s: float = float(ps["f"]) * total_length
+		var sp := sample_at_s(ps_s)
 		var ppos: Vector3 = (sp["pos"] as Vector3) + (sp["normal"] as Vector3) * float(ps["lat"])
+		# Never place puddles overlapping or right against any river ford!
+		var near_river := false
+		for rd: Dictionary in _river_defs:
+			if absf(ps_s - float(rd["s"])) < 28.0 or absf(ppos.z - _river_center_z(rd, ppos.x)) < 20.0:
+				near_river = true
+				break
+		if near_river:
+			continue
 		var rad: float = float(ps["r"])
 		var pm := PlaneMesh.new()
 		pm.size = Vector2(rad * 2.5, rad * 2.5)
