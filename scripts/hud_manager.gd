@@ -201,47 +201,143 @@ class RallyStartLights extends Control:
 
 class LaunchRpmGauge extends Control:
 	var rpm: float = 0.08 # 0.0 .. 1.0
-	var sweet_min: float = 0.68
-	var sweet_max: float = 0.86
+	var sweet_min: float = 0.66
+	var sweet_max: float = 0.85
+	var style: String = "analog_italy" # analog_classic, analog_italy, analog_wrc, analog_turbo, digital_groupb
 
-	func set_rpm(p_rpm: float, p_smin: float = 0.68, p_smax: float = 0.86) -> void:
+	func set_style(p_style: String) -> void:
+		style = p_style
+		queue_redraw()
+
+	func set_rpm(p_rpm: float, p_smin: float = 0.66, p_smax: float = 0.85) -> void:
 		rpm = clampf(p_rpm, 0.0, 1.0)
 		sweet_min = p_smin
 		sweet_max = p_smax
 		queue_redraw()
 
 	func _draw() -> void:
+		if style == "digital_groupb":
+			_draw_digital_groupb()
+		else:
+			_draw_analog_round()
+
+	func _draw_analog_round() -> void:
+		var c := Vector2(size.x * 0.5, size.y * 0.54)
+		var r: float = minf(size.x * 0.44, size.y * 0.44)
+		var a0: float = deg_to_rad(135.0)
+		var span: float = deg_to_rad(270.0)
+
+		# Era-specific dial theme
+		var face_col := Color(0.06, 0.07, 0.085, 0.98)
+		var bezel_col := Color(0.70, 0.72, 0.76, 1.0)
+		var needle_col := Color("#FF5B26")
+		var tick_col := Color(0.94, 0.90, 0.82, 0.88)
+		var ticks_n := 8
+		var show_shift_led := false
+
+		match style:
+			"analog_classic":
+				face_col = Color(0.06, 0.065, 0.07, 0.98)
+				bezel_col = Color(0.78, 0.77, 0.74, 1.0) # brushed chrome 70s rim
+				needle_col = Color("#FF6A22")
+				tick_col = Color(0.95, 0.91, 0.80, 0.92)
+				ticks_n = 7
+			"analog_italy":
+				face_col = Color(0.11, 0.115, 0.13, 0.98)
+				bezel_col = Color("#C9422C") # terracotta ring
+				needle_col = Color("#FAF4E8")
+				tick_col = Color(0.96, 0.92, 0.84, 0.90)
+				ticks_n = 8
+				show_shift_led = true
+			"analog_wrc":
+				face_col = Color(0.06, 0.10, 0.18, 0.98) # midnight rally blue
+				bezel_col = Color("#E6B325") # golden ochre bezel
+				needle_col = Color("#FFD438")
+				tick_col = Color(0.92, 0.95, 1.0, 0.90)
+				ticks_n = 9
+				show_shift_led = true
+			"analog_turbo":
+				face_col = Color(0.045, 0.048, 0.056, 0.99)
+				bezel_col = Color(0.42, 0.44, 0.48, 1.0) # chunky motorsport steel pod
+				needle_col = Color("#FF2D1E")
+				tick_col = Color(0.96, 0.94, 0.90, 0.92)
+				ticks_n = 8
+				show_shift_led = true
+
+		# Outer bezel & face
+		draw_circle(c, r * 1.11, Color(0.02, 0.025, 0.032, 0.95))
+		draw_circle(c, r * 1.05, bezel_col)
+		draw_circle(c, r * 0.97, face_col)
+		draw_arc(c, r * 0.97, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, 0.12), maxf(1.2, r * 0.03), true)
+
+		# Subtle colored scale ring + Sweet Spot arc + Redline arc
+		var arc_r: float = r * 0.82
+		var arc_w: float = maxf(4.0, r * 0.13)
+		draw_arc(c, arc_r, a0, a0 + span, 44, Color(1.0, 1.0, 1.0, 0.08), arc_w, true)
+		var sw_a0: float = a0 + span * sweet_min
+		var sw_a1: float = a0 + span * sweet_max
+		draw_arc(c, arc_r, sw_a0, sw_a1, 20, Color("#27EE7A"), arc_w * 1.08, true)
+		draw_arc(c, arc_r, sw_a1, a0 + span, 16, Color("#FF2E1E"), arc_w, true)
+
+		# Crisp radial tick marks
+		for k in range(ticks_n + 1):
+			var u: float = float(k) / float(ticks_n)
+			var ang: float = a0 + span * u
+			var d := Vector2(cos(ang), sin(ang))
+			var col_t := Color("#FF5544") if u > sweet_max else (Color("#27EE7A") if u >= sweet_min else tick_col)
+			draw_line(c + d * (r * 0.66), c + d * (r * 0.90), col_t, maxf(2.0, r * 0.045), true)
+			if k < ticks_n:
+				var ang_m: float = a0 + span * (u + 0.5 / float(ticks_n))
+				var dm := Vector2(cos(ang_m), sin(ang_m))
+				draw_line(c + dm * (r * 0.76), c + dm * (r * 0.89), Color(tick_col.r, tick_col.g, tick_col.b, 0.50), maxf(1.0, r * 0.025), true)
+
+		# Optional top shift-light LED
+		if show_shift_led:
+			var led_pos := Vector2(c.x, c.y - r * 0.44)
+			var in_sweet: bool = rpm >= sweet_min and rpm <= sweet_max
+			var over: bool = rpm > sweet_max
+			var led_col := Color("#FF2B1C") if over else (Color("#27EE7A") if in_sweet else Color(0.18, 0.20, 0.24, 0.9))
+			if in_sweet or over:
+				draw_circle(led_pos, r * 0.16, Color(led_col.r, led_col.g, led_col.b, 0.30))
+			draw_circle(led_pos, r * 0.095, led_col)
+
+		# Sweeping live analog needle with counterbalance tail!
+		var na: float = a0 + span * rpm
+		var nd := Vector2(cos(na), sin(na))
+		draw_line(c - nd * (r * 0.18), c + nd * (r * 0.85), Color(0, 0, 0, 0.45), maxf(3.0, r * 0.085), true)
+		draw_line(c - nd * (r * 0.18), c + nd * (r * 0.85), needle_col, maxf(2.4, r * 0.062), true)
+		draw_circle(c, r * 0.14, Color(0.20, 0.22, 0.26, 1.0))
+		draw_circle(c, r * 0.075, bezel_col)
+
+	func _draw_digital_groupb() -> void:
+		# Iconic 80s Group-B stepped LED arc dash (Monza B4 signature!)
 		var w: float = size.x
 		var h: float = size.y
-		var bar_y: float = h * 0.24
-		var bar_h: float = h * 0.54
-		# Dark recessed track
-		draw_rect(Rect2(0.0, bar_y, w, bar_h), Color(0.04, 0.048, 0.06, 0.96), true)
-		# Highlighted golden-green Sweet Spot launch zone!
-		var sx: float = w * sweet_min
-		var sw: float = w * (sweet_max - sweet_min)
-		draw_rect(Rect2(sx, bar_y, sw, bar_h), Color(0.18, 0.88, 0.46, 0.30), true)
-		draw_rect(Rect2(sx, bar_y, sw, bar_h), Color("#27EE7A"), false, maxf(1.5, h * 0.06))
-		# Redline danger zone
-		var rx: float = w * sweet_max
-		draw_rect(Rect2(rx, bar_y, w - rx, bar_h), Color(0.95, 0.20, 0.14, 0.28), true)
+		var segs := 18
+		var pad_x: float = w * 0.04
+		var inner_w: float = w - pad_x * 2.0
+		var gap: float = maxf(2.0, inner_w * 0.012)
+		var sw: float = (inner_w - gap * float(segs - 1)) / float(segs)
 
-		# Live filled RPM bar
-		var fill_col := Color("#27EE7A") if (rpm >= sweet_min and rpm <= sweet_max) else (Color("#FF3322") if rpm > sweet_max else Color("#E09F26"))
-		draw_rect(Rect2(0.0, bar_y + 2.0, w * rpm, maxf(2.0, bar_h - 4.0)), fill_col, true)
+		# Sleek dark digital frame
+		draw_rect(Rect2(0.0, h * 0.10, w, h * 0.80), Color(0.04, 0.045, 0.058, 0.96), true)
+		draw_rect(Rect2(0.0, h * 0.10, w, h * 0.80), Color(0.85, 0.26, 0.18, 0.42), false, maxf(1.5, h * 0.025))
 
-		# Subtle scale ticks (0..8)
-		for k in range(1, 8):
-			var tx: float = w * (float(k) / 8.0)
-			draw_line(Vector2(tx, bar_y), Vector2(tx, bar_y + bar_h * 0.38), Color(1.0, 1.0, 1.0, 0.28), maxf(1.0, w * 0.004))
-
-		# Outer hairline border
-		draw_rect(Rect2(0.0, bar_y, w, bar_h), Color(1.0, 1.0, 1.0, 0.22), false, maxf(1.0, h * 0.05))
-
-		# Crisp moving bright cream needle marker
-		var nx: float = clampf(w * rpm, 2.0, w - 2.0)
-		var nw: float = maxf(3.0, w * 0.014)
-		draw_rect(Rect2(nx - nw * 0.5, h * 0.08, nw, h * 0.84), Color("#FAF4E8"), true)
+		for i in range(segs):
+			var u: float = (float(i) + 0.5) / float(segs)
+			var bh: float = h * lerpf(0.26, 0.62, pow(u, 0.75))
+			var x: float = pad_x + float(i) * (sw + gap)
+			var y: float = h * 0.82 - bh
+			var is_sweet: bool = (u >= sweet_min and u <= sweet_max)
+			var is_red: bool = (u > sweet_max)
+			var lit: bool = (u <= rpm + 0.02)
+			var base_col := Color("#FF2D1E") if is_red else (Color("#27EE7A") if is_sweet else Color("#E69E24"))
+			var col := base_col if lit else Color(base_col.r * 0.22, base_col.g * 0.22, base_col.b * 0.22, 0.65)
+			draw_rect(Rect2(x, y, sw, bh), col, true)
+			if is_sweet:
+				draw_rect(Rect2(x, h * 0.84, sw, maxf(2.5, h * 0.045)), Color("#27EE7A"), true)
+			elif is_red:
+				draw_rect(Rect2(x, h * 0.84, sw, maxf(2.5, h * 0.045)), Color("#FF2D1E"), true)
 
 var _countdown_center: CenterContainer
 var _countdown_lights: RallyStartLights
@@ -410,7 +506,7 @@ func _build_menu() -> void:
 	name_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_vb.add_theme_constant_override("separation", 0)
 	top_car_row.add_child(name_vb)
-	_car_name_lbl = _make_label("Lancia Delta HF Integrale", 18, BauhausPalette.CREAM)
+	_car_name_lbl = _make_label("Valenza HF", 18, BauhausPalette.CREAM)
 	_car_tag_lbl = _make_label("Gruppe A · Präziser Allrounder", 11, Color(0.92, 0.88, 0.80, 0.72))
 	name_vb.add_child(_car_name_lbl)
 	name_vb.add_child(_car_tag_lbl)
@@ -753,7 +849,7 @@ func _build_countdown() -> void:
 	gvb.add_child(_countdown_lights)
 
 	_countdown_rpm = LaunchRpmGauge.new()
-	_countdown_rpm.custom_minimum_size = Vector2(288, 30)
+	_countdown_rpm.custom_minimum_size = Vector2(288, 128)
 	gvb.add_child(_countdown_rpm)
 
 	_countdown_lbl = _make_label("BEREIT", 20, Color(0.95, 0.90, 0.80, 0.85), HORIZONTAL_ALIGNMENT_CENTER)
@@ -1136,6 +1232,11 @@ func show_countdown_lights(lit_count: int, is_go: bool, status_override: String 
 	_countdown_panel.pivot_offset = _countdown_panel.size * 0.5
 	_countdown_anim = 1.0 if is_go else 0.30
 
+func set_launch_rpm_style(p_style: String) -> void:
+	if _countdown_rpm:
+		_countdown_rpm.set_style(p_style)
+	_apply_responsive_layout()
+
 func update_launch_rpm(rpm: float, smin: float, smax: float, hint_txt: String = "", hint_col: Color = Color(0.92, 0.88, 0.80, 0.76)) -> void:
 	if _countdown_rpm:
 		_countdown_rpm.set_rpm(rpm, smin, smax)
@@ -1476,7 +1577,13 @@ func _apply_responsive_layout() -> void:
 	if _countdown_lights:
 		_countdown_lights.custom_minimum_size = Vector2(600.0, 248.0) if is_port else (Vector2(380.0, 158.0) if is_mob else Vector2(288.0, 128.0))
 	if _countdown_rpm:
-		_countdown_rpm.custom_minimum_size = Vector2(600.0, 56.0) if is_port else (Vector2(380.0, 38.0) if is_mob else Vector2(288.0, 30.0))
+		var is_dig: bool = (_countdown_rpm.style == "digital_groupb")
+		if is_dig:
+			_countdown_rpm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_countdown_rpm.custom_minimum_size = Vector2(600.0, 124.0) if is_port else (Vector2(380.0, 82.0) if is_mob else Vector2(288.0, 68.0))
+		else:
+			_countdown_rpm.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			_countdown_rpm.custom_minimum_size = Vector2(280.0, 240.0) if is_port else (Vector2(210.0, 178.0) if is_mob else Vector2(158.0, 134.0))
 	_set_fs(_countdown_sub_lbl, 24 if is_port else (18 if is_mob else 12))
 	if _countdown_panel:
 		_countdown_panel.pivot_offset = _countdown_panel.size * 0.5

@@ -28,7 +28,7 @@ const CarCatalogScript := preload("res://scripts/car_catalog.gd")
 
 var hud: HudManager
 var touch_controls: TouchControlsScript
-var selected_car_index: int = 1 # Default: Lancia Delta HF Integrale (Tier B)
+var selected_car_index: int = 1 # Default: Valenza HF (Tier B)
 var ai_car_indices: Array[int] = [0, 2, 3]
 var ghost: GhostRecorder
 var camera: Camera3D
@@ -451,6 +451,10 @@ func _begin_session() -> void:
 	_launch_timeout = 0.0
 	_launch_evaluated = false
 	state = GameState.COUNTDOWN
+	var spec_p: Dictionary = CarCatalogScript.get_car(selected_car_index)
+	_launch_sweet_min = float(spec_p.get("sweet_min", 0.66))
+	_launch_sweet_max = float(spec_p.get("sweet_max", 0.85))
+	hud.set_launch_rpm_style(str(spec_p.get("gauge_style", "analog_italy")))
 	hud.show_hud(mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY)
 	hud.show_countdown_lights(0, false)
 	hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max)

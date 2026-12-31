@@ -30,7 +30,7 @@ const TIER1_TIME := 0.72
 const TIER2_TIME := 1.60
 
 var car_index: int = 0
-var car_id: String = "delta_s4"
+var car_id: String = "monza_b4"
 var car_model_path: String = "res://assets/models/car_body.glb"
 var car_max_speed: float = MAX_SPEED
 var car_accel: float = ACCEL
@@ -171,7 +171,7 @@ func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_playe
 	accent_color = cfg["accent"] as Color
 
 	if not p_spec.is_empty():
-		car_id = str(p_spec.get("id", "delta_s4"))
+		car_id = str(p_spec.get("id", "monza_b4"))
 		car_model_path = str(p_spec.get("model", "res://assets/models/car_body.glb"))
 		car_max_speed = float(p_spec.get("max_speed", MAX_SPEED))
 		car_accel = float(p_spec.get("accel", ACCEL))

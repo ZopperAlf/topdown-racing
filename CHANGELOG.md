@@ -3,12 +3,12 @@
 ## Unreleased (2026-12-31)
 
 ### Fahrzeuge (Blender) & Auswahl
-- **4 neue Rallye-Fahrzeuge** im *Art of Rally*-Stil erstellt und als GLB exportiert, plus Verfeinerung des bestehenden Modells:
-  - **C — Ford Escort RS1800** (`car_escort.glb`, 159 km/h) – leichter 70er-Hecktriebler, sehr driftfreudig
-  - **B — Lancia Delta HF Integrale** (`car_delta_hf.glb`, 172 km/h) – ausgewogener Gruppe-A-Allrounder
-  - **B+ — Subaru Impreza 22B** (`car_impreza.glb`, 178 km/h) – starker Schotter- & Bach-Spezialist
-  - **A — Audi Sport quattro S1 E2** (`car_quattro.glb`, 192 km/h) – kurzer Radstand, hoher Schub & Topspeed
-  - **S — Lancia Delta S4** (`car_body.glb`, 198 km/h) – verfeinertes Gruppe-B-Topmodell mit Side-Pods, Twin-Wing & Diffusor-Finnen
+- **4 neue Rallye-Fahrzeuge** im *Art of Rally*-Stil erstellt und als GLB exportiert, plus Verfeinerung des bestehenden Modells (**markenfreie Hommage-Namen**):
+  - **C — Firth MK2 1800** (`car_escort.glb`, 159 km/h) – leichter 70er-Hecktriebler, sehr driftfreudig
+  - **B — Valenza HF** (`car_delta_hf.glb`, 172 km/h) – ausgewogener Gruppe-A-Allrounder
+  - **B+ — Sapporo B22** (`car_impreza.glb`, 178 km/h) – starker Schotter- & Bach-Spezialist
+  - **A — Alpen 4S** (`car_quattro.glb`, 192 km/h) – kurzer Radstand, hoher Schub & Topspeed
+  - **S — Monza B4** (`car_body.glb`, 198 km/h) – verfeinertes Gruppe-B-Topmodell mit Side-Pods, Twin-Wing & Diffusor-Finnen
 - Neuer zentraler Fahrzeugkatalog (`scripts/car_catalog.gd`) mit individuellen Physik-Werten, Radpositionen, Spurweiten und Lackierungen.
 - **Fahrzeugauswahl im Startmenü** mit **rotierender Live-3D-Vorschau** (`SubViewport` + eigene Mini-Beleuchtung & Drehteller, `UPDATE_WHEN_VISIBLE` für volle FPS), `<`/`>` (bzw. `Q`/`E`), Tier-Badge, `KM/H`-Anzeige und 4 Wertebalken (*Speed*, *Beschl.*, *Grip*, *Offroad*).
 - **Zufällige & anpassbare KI-Gegner im Menü:** Die 3 KI-Autos werden beim Start zufällig gewählt und lassen sich über den **`ZUFALL`**-Button neu mischen oder einzeln per Tipp (`KI 1`–`KI 3`) durch alle 5 Modelle durchschalten.
@@ -17,7 +17,7 @@
 - **Separate Drift-/Boost-Taste entfernt:** Normales Lenken bei Tempo führt bereits zu geschmeidigen Slides; Anbremsen in Kurven baut den Drift jetzt progressiv per `drift_blend` (`0.0 → 1.0`) auf, statt das Auto sofort querzustellen.
 - **Fahrzeugabhängiger Wheelspin beim Anfahren:** Durchdrehende Räder, sofortige Reifenspuren passend zur Spurweite, Rauch/Staub, leichtes Anheben der Nase, dezenter Heck-Wackler bei RWD/Turbo-Modellen und gekoppelter Motor-/Reifensound.
 - **Überarbeitete 4-Stufen-Doppelampel** (`ROT → ROT → GELB → ALLE GRÜN`, `RallyStartLights` als Vektor-`_draw()`): gebürstetes Gehäuse mit 3 Lampenschächten, Blendschirmen, zufälliger Spannungspause (`0.40–0.95 s`), weichem Fade-Out sowie **Aufheulen/Rauch beim Gasgeben während Rot/Gelb**.
-- **Start-Drehzahl-Minispiel (`LaunchRpmGauge`):** Vorwärts halten pusht die Drehzahl hoch, immer wieder tippen hält die Nadel im grünen Optimalbereich (`68–86%`). Bei Grün muss einmal neu Gas gegeben werden (funktioniert mit **Tastatur**, neu hinterlegtem **Controller-Support** und **Touch**). Optimal = **PERFEKT-START!** Boost, Überdreht = starker Burnout-Wheelspin.
+- **Fahrzeugspezifische Start-Drehzahlanzeige (`LaunchRpmGauge`):** 4 runde analoge Zifferblätter passend zur jeweiligen Ära (*Firth MK2*, *Valenza HF*, *Sapporo B22*, *Alpen 4S*) plus digitales 80er-LED-Segment-Display für das Topmodell *Monza B4* – jeweils mit eigenem Optimalbereich. Vorwärts halten pusht die Nadel hoch, Tippen hält sie im grünen Bereich; bei Grün einmal neu Gas geben (Tastatur, Controller & Touch).
 
 ### Strecke & Checkpoints
 - **Rallye-Checkpoints** gehen jetzt komplett von Mauer zu Mauer (Pfosten bündig an den Außenmauern, `22.1 m` Querbalken, `21.6 m` Bodenstreifen inkl. Curb-Anpassung in Kurven).
