@@ -9,12 +9,16 @@ enum GameState { MENU, COUNTDOWN, RACING, FINISHED, PAUSED }
 enum GameMode { RACE, TIME_TRIAL, RALLY }
 
 const RALLY_SAVE_PATH := "user://bauhaus_gp_rally.json"
+const DEV_TUNING_PATH := "user://bauhaus_gp_dev_tuning.json"
 
 const TOTAL_LAPS := 3
 # Telephoto Art-of-Rally lens: tight FOV compresses distance & turns the whole track into cinema!
 const BASE_CAM_POS := Vector3(0.0, 92.0, 102.0)
 const BASE_CAM_TARGET := Vector3(0.0, 0.0, -3.0)
 const BASE_CAM_FOV := 33.5
+const DEFAULT_CAM_HEIGHT := 44.0
+const DEFAULT_CAM_DIST := 48.0
+const DEFAULT_CAM_ZOOM := 0.14
 
 var state: GameState = GameState.MENU
 var mode: GameMode = GameMode.RACE
@@ -34,8 +38,19 @@ var ai_car_indices: Array[int] = [0, 2, 3]
 var ghost: GhostRecorder
 var camera: Camera3D
 var ambient_motes: CPUParticles3D
+var rain_particles: CPUParticles3D
 var key_sun: DirectionalLight3D
+var bounce_light: DirectionalLight3D
+var world_env: Environment
+var sky_mat: ProceduralSkyMaterial
 var is_lite_platform: bool = false
+var time_of_day: String = "sunset"
+var weather: String = "clear"
+var cam_fov_override: float = BASE_CAM_FOV
+var cam_height_override: float = DEFAULT_CAM_HEIGHT
+var cam_dist_override: float = DEFAULT_CAM_DIST
+var cam_zoom_strength: float = DEFAULT_CAM_ZOOM
+var _dev_overlay: CanvasLayer = null
 
 var cars: Array[CarController] = []
 var player_car: CarController
@@ -74,6 +89,10 @@ func _ready() -> void:
 	_setup_environment()
 	_setup_camera()
 	_setup_ambient_motes()
+	_setup_rain_particles()
+
+	if OS.is_debug_build():
+		_load_dev_tuning()
 
 	sound = SoundManager.new()
 	add_child(sound)
@@ -112,6 +131,14 @@ func _ready() -> void:
 	touch_controls.pause_pressed.connect(_toggle_pause)
 	touch_controls.reset_pressed.connect(_on_touch_reset)
 	hud.set_touch_ui_state(touch_controls.force_enabled)
+
+	if OS.is_debug_build():
+		var dev_script := load("res://scripts/dev_overlay.gd") as GDScript
+		if dev_script != null:
+			_dev_overlay = dev_script.new() as CanvasLayer
+			add_child(_dev_overlay)
+			if _dev_overlay.has_method("setup"):
+				_dev_overlay.call("setup", self)
 
 	_enter_attract_menu()
 
@@ -217,13 +244,14 @@ func _setup_environment() -> void:
 	var env := Environment.new()
 
 	# Warm Nordic Golden-Hour Sky Gradient
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#5A7FA6")
-	sky_mat.sky_horizon_color = Color("#E8C49E")
-	sky_mat.ground_horizon_color = Color("#CFAF8A")
-	sky_mat.ground_bottom_color = Color("#4B5742")
-	sky_mat.sun_angle_max = 18.0
-	sky_mat.sun_curve = 0.14
+	var sm := ProceduralSkyMaterial.new()
+	sm.sky_top_color = Color("#5A7FA6")
+	sm.sky_horizon_color = Color("#E8C49E")
+	sm.ground_horizon_color = Color("#CFAF8A")
+	sm.ground_bottom_color = Color("#4B5742")
+	sm.sun_angle_max = 18.0
+	sm.sun_curve = 0.14
+	sky_mat = sm
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	env.sky = sky
@@ -261,6 +289,7 @@ func _setup_environment() -> void:
 	env.adjustment_contrast = 1.09
 	env.adjustment_saturation = 1.12
 
+	world_env = env
 	we.environment = env
 	add_child(we)
 
@@ -285,6 +314,7 @@ func _setup_environment() -> void:
 	bounce.rotation_degrees = Vector3(-42.0, 140.0, 0.0)
 	bounce.shadow_enabled = false
 	add_child(bounce)
+	bounce_light = bounce
 
 func _setup_camera() -> void:
 	camera = Camera3D.new()
@@ -322,6 +352,224 @@ func _setup_ambient_motes() -> void:
 	motes.mesh = q
 	add_child(motes)
 	ambient_motes = motes
+
+func _setup_rain_particles() -> void:
+	var rp := CPUParticles3D.new()
+	rp.position = Vector3(0.0, 34.0, 0.0)
+	rp.amount = 140 if is_lite_platform else 320
+	rp.lifetime = 0.85
+	rp.emitting = false
+	rp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	rp.emission_box_extents = Vector3(52.0, 2.0, 44.0)
+	rp.direction = Vector3(0.16, -1.0, 0.08)
+	rp.spread = 4.0
+	rp.initial_velocity_min = 42.0
+	rp.initial_velocity_max = 52.0
+	rp.gravity = Vector3.ZERO
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.08, 1.55, 0.08)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.76, 0.88, 0.98, 0.56)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.material = mat
+	rp.mesh = bm
+	rp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(rp)
+	rain_particles = rp
+
+func _apply_atmosphere() -> void:
+	if world_env == null or sky_mat == null or key_sun == null or bounce_light == null:
+		return
+	match time_of_day:
+		"morning":
+			sky_mat.sky_top_color = Color("#6B93BF")
+			sky_mat.sky_horizon_color = Color("#F0D6BE")
+			sky_mat.ground_horizon_color = Color("#C9C0AA")
+			key_sun.light_color = Color("#FFE7C8")
+			key_sun.light_energy = 1.55 if is_lite_platform else 1.48
+			key_sun.rotation_degrees = Vector3(-20.0, -72.0, 0.0)
+			bounce_light.light_color = Color("#A5C5EA")
+			bounce_light.light_energy = 0.36
+			world_env.ambient_light_color = Color("#9AB6D8")
+			world_env.ambient_light_energy = 0.44 if is_lite_platform else 0.30
+			world_env.fog_light_color = Color("#E8D6C3")
+			world_env.tonemap_exposure = 0.98 if is_lite_platform else 0.92
+		"day":
+			sky_mat.sky_top_color = Color("#4B83C2")
+			sky_mat.sky_horizon_color = Color("#C8DEEE")
+			sky_mat.ground_horizon_color = Color("#AEBF9C")
+			key_sun.light_color = Color("#FFF9ED")
+			key_sun.light_energy = 1.82 if is_lite_platform else 1.72
+			key_sun.rotation_degrees = Vector3(-56.0, -28.0, 0.0)
+			bounce_light.light_color = Color("#B5D3F0")
+			bounce_light.light_energy = 0.42
+			world_env.ambient_light_color = Color("#A8C4E0")
+			world_env.ambient_light_energy = 0.46 if is_lite_platform else 0.34
+			world_env.fog_light_color = Color("#CFE0EC")
+			world_env.tonemap_exposure = 0.94 if is_lite_platform else 0.88
+		"night":
+			sky_mat.sky_top_color = Color("#131C30")
+			sky_mat.sky_horizon_color = Color("#2C3B58")
+			sky_mat.ground_horizon_color = Color("#1E2838")
+			key_sun.light_color = Color("#95B6F2")
+			key_sun.light_energy = 0.85 if is_lite_platform else 0.78
+			key_sun.rotation_degrees = Vector3(-34.0, 42.0, 0.0)
+			bounce_light.light_color = Color("#465D88")
+			bounce_light.light_energy = 0.38
+			world_env.ambient_light_color = Color("#4B648E")
+			world_env.ambient_light_energy = 0.56 if is_lite_platform else 0.46
+			world_env.fog_light_color = Color("#24314A")
+			world_env.tonemap_exposure = 1.15 if is_lite_platform else 1.08
+		_: # "sunset" (Art of Rally Golden Hour default)
+			sky_mat.sky_top_color = Color("#5A7FA6")
+			sky_mat.sky_horizon_color = Color("#E8C49E")
+			sky_mat.ground_horizon_color = Color("#CFAF8A")
+			key_sun.light_color = Color("#FFDCA8")
+			key_sun.light_energy = 1.75 if is_lite_platform else 1.65
+			key_sun.rotation_degrees = Vector3(-28.0, -38.0, 0.0)
+			bounce_light.light_color = Color("#8EB2DE")
+			bounce_light.light_energy = 0.32
+			world_env.ambient_light_color = Color("#7E9EC4")
+			world_env.ambient_light_energy = 0.42 if is_lite_platform else 0.28
+			world_env.fog_light_color = Color("#DFC4A6")
+			world_env.tonemap_exposure = 0.96 if is_lite_platform else 0.90
+
+	# Weather layer overrides
+	match weather:
+		"fog":
+			world_env.fog_enabled = true
+			world_env.fog_density = 0.0085
+			world_env.fog_aerial_perspective = 0.75 if not is_lite_platform else 0.48
+			if rain_particles:
+				rain_particles.emitting = false
+		"rain":
+			world_env.fog_enabled = true
+			world_env.fog_density = 0.0046
+			key_sun.light_energy *= 0.76
+			if rain_particles:
+				rain_particles.emitting = true
+		_: # "clear"
+			world_env.fog_enabled = true
+			world_env.fog_density = 0.0022
+			world_env.fog_aerial_perspective = 0.55 if not is_lite_platform else 0.25
+			if rain_particles:
+				rain_particles.emitting = false
+
+func set_time_of_day(preset: String) -> void:
+	time_of_day = preset
+	_apply_atmosphere()
+
+func set_weather(preset: String) -> void:
+	weather = preset
+	_apply_atmosphere()
+
+func dev_apply_active_car_tuning() -> void:
+	if player_car != null:
+		player_car.apply_tuning(CarCatalogScript.get_car_resource(selected_car_index))
+
+func dev_switch_scenario(is_rally: bool, stage_idx: int = 0) -> void:
+	if is_rally:
+		var n: int = TrackBuilder.STAGES.size()
+		selected_stage_index = ((stage_idx % n) + n) % n
+		_sync_active_rally_best()
+		mode = GameMode.RALLY
+	else:
+		mode = GameMode.RACE
+	_begin_session()
+	# Skip waiting-for-press in Dev quick-switch so player can drive right away
+	_waiting_for_start_press = false
+	_launch_evaluated = true
+	countdown_timer = 0.0
+	state = GameState.RACING
+	hud.fade_out_countdown()
+	for c in cars:
+		c.controls_enabled = true
+
+func dev_teleport_checkpoint(cp_idx: int) -> void:
+	if track == null or player_car == null:
+		return
+	var target_s: float = 0.0
+	var next_cp: int = 0
+	if track.is_rally_stage:
+		if cp_idx < 0:
+			target_s = 0.0
+			next_cp = 0
+		elif cp_idx >= 99:
+			target_s = maxf(track.total_length - 18.0, 0.0)
+			next_cp = track.checkpoints.size()
+		else:
+			var idx: int = clampi(cp_idx, 0, track.checkpoints.size() - 1)
+			if not track.checkpoints.is_empty():
+				target_s = maxf(float(track.checkpoints[idx]["s"]) - 10.0, 0.0)
+				next_cp = idx
+	else:
+		var frac: float = 0.0 if cp_idx < 0 else (0.95 if cp_idx >= 99 else float(cp_idx + 1) / 7.0)
+		target_s = clampf(frac, 0.0, 0.96) * track.total_length
+	# Make sure we're actually racing & unlocked
+	if state == GameState.COUNTDOWN or state == GameState.MENU:
+		_waiting_for_start_press = false
+		_launch_evaluated = true
+		state = GameState.RACING
+		hud.show_hud(mode == GameMode.TIME_TRIAL or mode == GameMode.RALLY)
+		hud.fade_out_countdown()
+		if touch_controls:
+			touch_controls.set_active_allowed(true)
+	player_car.teleport_to_s(target_s, next_cp)
+	_rally_cam_target = player_car.global_position
+	sound.play_respawn()
+
+func _load_dev_tuning() -> void:
+	if not OS.is_debug_build() or not FileAccess.file_exists(DEV_TUNING_PATH):
+		return
+	var f := FileAccess.open(DEV_TUNING_PATH, FileAccess.READ)
+	if f == null:
+		return
+	var parsed = JSON.parse_string(f.get_as_text())
+	f.close()
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return
+	if parsed.has("cars") and typeof(parsed["cars"]) == TYPE_DICTIONARY:
+		CarCatalogScript.apply_overrides(parsed["cars"])
+	if parsed.has("surfaces") and typeof(parsed["surfaces"]) == TYPE_DICTIONARY:
+		SurfaceCatalog.apply_overrides(parsed["surfaces"])
+	if parsed.has("camera") and typeof(parsed["camera"]) == TYPE_DICTIONARY:
+		var cd: Dictionary = parsed["camera"]
+		cam_fov_override = float(cd.get("fov", BASE_CAM_FOV))
+		cam_height_override = float(cd.get("height", DEFAULT_CAM_HEIGHT))
+		cam_dist_override = float(cd.get("dist", DEFAULT_CAM_DIST))
+		cam_zoom_strength = float(cd.get("zoom", DEFAULT_CAM_ZOOM))
+
+func dev_save_tuning() -> bool:
+	if not OS.is_debug_build():
+		return false
+	var payload := {
+		"cars": CarCatalogScript.export_overrides(),
+		"surfaces": SurfaceCatalog.export_overrides(),
+		"camera": {
+			"fov": cam_fov_override,
+			"height": cam_height_override,
+			"dist": cam_dist_override,
+			"zoom": cam_zoom_strength,
+		},
+	}
+	var f := FileAccess.open(DEV_TUNING_PATH, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(payload, "\t"))
+	f.close()
+	return true
+
+func dev_reset_tuning() -> void:
+	CarCatalogScript.reset_all_to_defaults()
+	SurfaceCatalog.reset_all_to_defaults()
+	cam_fov_override = BASE_CAM_FOV
+	cam_height_override = DEFAULT_CAM_HEIGHT
+	cam_dist_override = DEFAULT_CAM_DIST
+	cam_zoom_strength = DEFAULT_CAM_ZOOM
+	dev_apply_active_car_tuning()
+	if OS.is_debug_build() and FileAccess.file_exists(DEV_TUNING_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(DEV_TUNING_PATH))
 
 func _build_ghost_visual() -> void:
 	if ghost_visual != null:
@@ -784,15 +1032,17 @@ func _update_camera(delta: float) -> void:
 		# Minimal, ultra-smooth speed-based zoom out (no FOV warping!)
 		var target_zoom: float = clampf(player_car.speed / maxf(player_car.car_max_speed, 1.0), 0.0, 1.15)
 		_cam_zoom_smooth = lerpf(_cam_zoom_smooth, target_zoom, 1.0 - exp(-2.8 * delta))
-		var zoom_mult: float = 1.0 + _cam_zoom_smooth * 0.14
+		var zoom_mult: float = 1.0 + _cam_zoom_smooth * cam_zoom_strength
 
-		var base_off := Vector3(0.0, 62.0, 48.0) if use_portrait_race_follow else Vector3(0.0, 44.0, 48.0)
+		var base_off := Vector3(0.0, cam_height_override + 18.0, cam_dist_override) if use_portrait_race_follow else Vector3(0.0, cam_height_override, cam_dist_override)
 		var desired_pos: Vector3 = _rally_cam_target + base_off * zoom_mult + shake
 		camera.position = camera.position.lerp(desired_pos, 1.0 - exp(-5.8 * delta))
-		camera.fov = BASE_CAM_FOV
+		camera.fov = cam_fov_override
 		camera.look_at(_rally_cam_target, Vector3.UP)
 		if ambient_motes:
 			ambient_motes.position = Vector3(_rally_cam_target.x, _rally_cam_target.y + 8.0, _rally_cam_target.z)
+		if rain_particles:
+			rain_particles.position = Vector3(_rally_cam_target.x, _rally_cam_target.y + 34.0, _rally_cam_target.z)
 		if key_sun:
 			key_sun.directional_shadow_max_distance = 155.0
 		return
@@ -805,12 +1055,16 @@ func _update_camera(delta: float) -> void:
 	elif player_car != null:
 		bias = Vector3(player_car.global_position.x * 0.025, 0.0, player_car.global_position.z * 0.02)
 
-	var target_pos: Vector3 = BASE_CAM_POS + bias + shake
+	var gp_scale_y: float = cam_height_override / DEFAULT_CAM_HEIGHT
+	var gp_scale_z: float = cam_dist_override / DEFAULT_CAM_DIST
+	var target_pos: Vector3 = Vector3(BASE_CAM_POS.x, BASE_CAM_POS.y * gp_scale_y, BASE_CAM_POS.z * gp_scale_z) + bias + shake
 	camera.position = camera.position.lerp(target_pos, clampf(delta * 6.5, 0.0, 1.0))
-	camera.fov = BASE_CAM_FOV
+	camera.fov = cam_fov_override
 	camera.look_at(BASE_CAM_TARGET + bias * 0.5, Vector3.UP)
 	if ambient_motes:
 		ambient_motes.position = Vector3(0.0, 8.0, 0.0)
+	if rain_particles:
+		rain_particles.position = Vector3(0.0, 38.0, 0.0)
 	if key_sun:
 		key_sun.directional_shadow_max_distance = 195.0
 

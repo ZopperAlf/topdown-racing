@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="SurfaceTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/surface_tuning.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+surface_id = 3
+display_name = "ERDE"
+hud_color = Color(0.721569, 0.482353, 0.313726, 1)
+dust_color = Color(0.4, 0.25, 0.14, 0.7)
+skid_color = Color(0.18, 0.11, 0.06, 0.7)
+skid_width = 0.36
+speed_mult = 0.89
+drag_add = 0.3
+grip_mult = 0.18
+accel_mult = 0.88
+wheelspin_mult = 1.38
+is_water = false

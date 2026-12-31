@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "alpen_4s"
+display_name = "Alpen 4S"
+short_name = "ALPEN 4S"
+tier = "A"
+tier_col = Color(0.878431, 0.623529, 0.14902, 1)
+tag = "Gruppe B · Brachialer Turbo-Schub"
+model_path = "res://assets/models/car_quattro.glb"
+body_color = Color(0.941176, 0.92549, 0.886275, 1)
+accent_color = Color(0.85098, 0.54902, 0.101961, 1)
+max_speed = 39.8
+accel = 30.5
+brake = 29.5
+steer_rate = 2.58
+drift_steer_mult = 1.62
+offroad_grip = 1.1
+boost_mult = 1.12
+wheelspin = 1.22
+gauge_style = "analog_turbo"
+sweet_min = 0.72
+sweet_max = 0.87
+wheel_x = 0.96
+front_z = -1.0
+rear_z = 1.0
+wheel_scale = 1.02

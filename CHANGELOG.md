@@ -51,3 +51,16 @@
 - **Deutlich größere UI-Schrift auf dem Handy** über responsives `_apply_responsive_layout()` in `scripts/hud_manager.gd` (separate Profile für Desktop, Handy-Querformat und Hochformat).
 - **Aufgeräumte Touch-Steuerung:** `DRIFT`-Button entfernt – im Hochformat jetzt eine große, klare Reihe (`[ ◀ ] [ ▶ ]  [ BRK ] [ GAS ]`), Utility-Buttons sauber unter der Zeitanzeige.
 - **Portrait-Verfolgungskamera im KI-Rennen** mit weichem, minimalem Geschwindigkeits-Zoom-Out (`+14%`, konstanter `FOV` ohne Verzerrung).
+
+### Tuning-Ressourcen & Dev-Modus (nur Debug-Builds)
+- **Auslagerung in eigene Godot-Resource-Klassen (`.tres`):**
+  - `CarTuning` (`scripts/car_tuning.gd`) mit 5 deutlich unterschiedlichen Fahrzeugprofilen in `resources/cars/` (*Firth MK2 1800* verspielter RWD-Drifter, *Valenza HF* präziser Allrounder, *Sapporo B22* Offroad-/Bach-Spezialist, *Alpen 4S* brachialer Turbo-Schub, *Monza B4* schnellstes & schärfstes Topmodell).
+  - `SurfaceTuning` (`scripts/surface_tuning.gd`) + `SurfaceCatalog` (`scripts/surface_catalog.gd`) mit 6 Untergrundprofilen in `resources/surfaces/` (`asphalt`, `kies`, `sand`, `erde`, `pfuetze`, `bach`).
+  - `CarCatalog` und `CarController` nutzen die `.tres`-Dateien live für Physik, Staub, Reifenspuren und Wheelspin (`apply_tuning()`, `teleport_to_s()`).
+- **Touch-bedienbares Dev-Overlay (`scripts/dev_overlay.gd`, `F1` / `` ` `` / `DEV`-Button):**
+  - Live-Anzeige für **FPS**, **Draw Calls** und **RAM (MB)** (alle `0.25 s`).
+  - **Schieberegler** für aktives Auto, jeden Untergrund (`speed_mult`, `grip_mult`, `drag_add`, `accel_mult`) und Kamera (`FOV`, `Höhe Y`, `Abstand Z`, `Speed-Zoom`).
+  - Umschalten von **Szenario** (`GP-KURS` / `RALLYE`), **Tageszeit** (`MORGEN`, `TAG`, `SUNSET`, `NACHT`) und **Wetter** (`KLAR`, `NEBEL`, `REGEN` inkl. Regenpartikeln).
+  - Direkt-Sprung zu **Etappe `E1–E4`** sowie **`START`**, **`CP1–CP6`** und **`ZIEL`**.
+  - **Speichern** (`user://bauhaus_gp_dev_tuning.json`) und **Zurücksetzen** auf die Original-`.tres`-Werte.
+  - **Im Release-Build strikt deaktiviert** (`OS.is_debug_build()`-Guard in `main.gd` und `dev_overlay.gd`).

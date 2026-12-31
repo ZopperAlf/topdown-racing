@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "valenza_hf"
+display_name = "Valenza HF"
+short_name = "VALENZA HF"
+tier = "B"
+tier_col = Color(0.290196, 0.521569, 0.709804, 1)
+tag = "Gruppe A · Präziser Kurvenjäger"
+model_path = "res://assets/models/car_delta_hf.glb"
+body_color = Color(0.929412, 0.909804, 0.866667, 1)
+accent_color = Color(0.788235, 0.219608, 0.156863, 1)
+max_speed = 34.5
+accel = 22.5
+brake = 31.0
+steer_rate = 3.12
+drift_steer_mult = 1.38
+offroad_grip = 1.04
+boost_mult = 1.04
+wheelspin = 0.52
+gauge_style = "analog_italy"
+sweet_min = 0.66
+sweet_max = 0.85
+wheel_x = 0.88
+front_z = -1.14
+rear_z = 1.08
+wheel_scale = 0.98

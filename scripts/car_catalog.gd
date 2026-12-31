@@ -1,153 +1,103 @@
 class_name CarCatalog
 extends RefCounted
 
-## Roster of 5 distinct rally vehicles with authentic Art-of-Rally silhouettes
-## and clear performance tiers (C -> S).
+## Loads CarTuning .tres resources once and provides live-tunable roster access (Tier C -> S).
 ## Values map directly onto CarController physics (km/h display ≈ max_speed * 4.9).
 
-const CARS: Array[Dictionary] = [
-	{
-		"id": "firth_mk2",
-		"name": "Firth MK2 1800",
-		"short": "FIRTH MK2",
-		"tier": "C",
-		"tier_col": Color("#8A94A3"),
-		"tag": "70er RWD · Leicht & driftfreudig",
-		"model": "res://assets/models/car_escort.glb",
-		"body": Color("#D96226"),
-		"accent": Color("#F5ECE0"),
-		"max_speed": 32.5,
-		"accel": 20.0,
-		"brake": 26.0,
-		"steer_rate": 2.85,
-		"drift_steer_mult": 1.62,
-		"offroad_grip": 0.86,
-		"boost_mult": 1.00,
-		"wheelspin": 1.28,
-		"gauge_style": "analog_classic",
-		"sweet_min": 0.64,
-		"sweet_max": 0.84,
-		"wheel_x": 0.80,
-		"front_z": -1.18,
-		"rear_z": 1.16,
-		"wheel_scale": 0.94,
-	},
-	{
-		"id": "valenza_hf",
-		"name": "Valenza HF",
-		"short": "VALENZA HF",
-		"tier": "B",
-		"tier_col": Color("#4A85B5"),
-		"tag": "Gruppe A · Präziser Allrounder",
-		"model": "res://assets/models/car_delta_hf.glb",
-		"body": Color("#EDE8DD"),
-		"accent": Color("#C93828"),
-		"max_speed": 35.0,
-		"accel": 23.5,
-		"brake": 30.5,
-		"steer_rate": 2.98,
-		"drift_steer_mult": 1.44,
-		"offroad_grip": 1.00,
-		"boost_mult": 1.04,
-		"wheelspin": 0.62,
-		"gauge_style": "analog_italy",
-		"sweet_min": 0.66,
-		"sweet_max": 0.85,
-		"wheel_x": 0.88,
-		"front_z": -1.14,
-		"rear_z": 1.08,
-		"wheel_scale": 0.98,
-	},
-	{
-		"id": "sapporo_b22",
-		"name": "Sapporo B22",
-		"short": "SAPPORO B22",
-		"tier": "B+",
-		"tier_col": Color("#38A882"),
-		"tag": "WRC 90er · Schotter- & Bach-König",
-		"model": "res://assets/models/car_impreza.glb",
-		"body": Color("#1E4C9A"),
-		"accent": Color("#E6B325"),
-		"max_speed": 36.4,
-		"accel": 24.8,
-		"brake": 29.5,
-		"steer_rate": 2.84,
-		"drift_steer_mult": 1.46,
-		"offroad_grip": 1.16,
-		"boost_mult": 1.06,
-		"wheelspin": 0.55,
-		"gauge_style": "analog_wrc",
-		"sweet_min": 0.62,
-		"sweet_max": 0.84,
-		"wheel_x": 0.90,
-		"front_z": -1.22,
-		"rear_z": 1.20,
-		"wheel_scale": 1.00,
-	},
-	{
-		"id": "alpen_4s",
-		"name": "Alpen 4S",
-		"short": "ALPEN 4S",
-		"tier": "A",
-		"tier_col": Color("#E09F26"),
-		"tag": "Gruppe B · Brutaler Schub & Tempo",
-		"model": "res://assets/models/car_quattro.glb",
-		"body": Color("#F0ECE2"),
-		"accent": Color("#D98C1A"),
-		"max_speed": 39.2,
-		"accel": 28.8,
-		"brake": 31.0,
-		"steer_rate": 2.70,
-		"drift_steer_mult": 1.52,
-		"offroad_grip": 1.08,
-		"boost_mult": 1.10,
-		"wheelspin": 1.10,
-		"gauge_style": "analog_turbo",
-		"sweet_min": 0.72,
-		"sweet_max": 0.87,
-		"wheel_x": 0.96,
-		"front_z": -1.00,
-		"rear_z": 1.00,
-		"wheel_scale": 1.02,
-	},
-	{
-		"id": "monza_b4",
-		"name": "Monza B4",
-		"short": "MONZA B4",
-		"tier": "S",
-		"tier_col": Color("#D9422C"),
-		"tag": "Gruppe B Endstufe · Stärkstes Auto",
-		"model": "res://assets/models/car_body.glb",
-		"body": Color("#C9422C"),
-		"accent": Color("#EFE6D4"),
-		"max_speed": 40.5,
-		"accel": 30.2,
-		"brake": 33.0,
-		"steer_rate": 3.02,
-		"drift_steer_mult": 1.50,
-		"offroad_grip": 1.12,
-		"boost_mult": 1.15,
-		"wheelspin": 1.02,
-		"gauge_style": "digital_groupb",
-		"sweet_min": 0.73,
-		"sweet_max": 0.87,
-		"wheel_x": 0.96,
-		"front_z": -1.15,
-		"rear_z": 1.10,
-		"wheel_scale": 1.00,
-	},
+const PATHS: Array[String] = [
+	"res://resources/cars/firth_mk2.tres",
+	"res://resources/cars/valenza_hf.tres",
+	"res://resources/cars/sapporo_b22.tres",
+	"res://resources/cars/alpen_4s.tres",
+	"res://resources/cars/monza_b4.tres",
 ]
 
+static var _cache: Array[CarTuning] = []
+static var _defaults: Array[Dictionary] = []
+
+static func _ensure_loaded() -> void:
+	if not _cache.is_empty():
+		return
+	for i in range(PATHS.size()):
+		var res := load(PATHS[i]) as CarTuning
+		if res == null:
+			res = CarTuning.new()
+		else:
+			res = res.duplicate(true) as CarTuning
+		_cache.append(res)
+		_defaults.append({
+			"max_speed": res.max_speed,
+			"accel": res.accel,
+			"brake": res.brake,
+			"steer_rate": res.steer_rate,
+			"drift_steer_mult": res.drift_steer_mult,
+			"offroad_grip": res.offroad_grip,
+			"boost_mult": res.boost_mult,
+			"wheelspin": res.wheelspin,
+		})
+
 static func count() -> int:
-	return CARS.size()
+	_ensure_loaded()
+	return _cache.size()
+
+static func get_car_resource(idx: int) -> CarTuning:
+	_ensure_loaded()
+	var n: int = _cache.size()
+	return _cache[((idx % n) + n) % n]
 
 static func get_car(idx: int) -> Dictionary:
-	var n: int = CARS.size()
-	return CARS[((idx % n) + n) % n]
+	return get_car_resource(idx).to_dict()
 
 static func stat_ratios(spec: Dictionary) -> Dictionary:
-	var spd: float = clampf((float(spec["max_speed"]) - 28.0) / 13.5, 0.12, 1.0)
-	var acc: float = clampf((float(spec["accel"]) - 16.0) / 15.5, 0.12, 1.0)
-	var grp: float = clampf((float(spec["steer_rate"]) - 2.45) / 0.62, 0.12, 1.0)
-	var off: float = clampf((float(spec["offroad_grip"]) - 0.72) / 0.48, 0.12, 1.0)
+	var spd: float = clampf((float(spec["max_speed"]) - 28.0) / 15.0, 0.12, 1.0)
+	var acc: float = clampf((float(spec["accel"]) - 16.0) / 17.5, 0.12, 1.0)
+	var grp: float = clampf((float(spec["steer_rate"]) - 2.40) / 0.80, 0.12, 1.0)
+	var off: float = clampf((float(spec["offroad_grip"]) - 0.72) / 0.60, 0.12, 1.0)
 	return { "speed": spd, "accel": acc, "grip": grp, "offroad": off }
+
+static func reset_all_to_defaults() -> void:
+	_ensure_loaded()
+	for i in range(_cache.size()):
+		var d: Dictionary = _defaults[i]
+		var r := _cache[i]
+		r.max_speed = float(d["max_speed"])
+		r.accel = float(d["accel"])
+		r.brake = float(d["brake"])
+		r.steer_rate = float(d["steer_rate"])
+		r.drift_steer_mult = float(d["drift_steer_mult"])
+		r.offroad_grip = float(d["offroad_grip"])
+		r.boost_mult = float(d["boost_mult"])
+		r.wheelspin = float(d["wheelspin"])
+
+static func export_overrides() -> Dictionary:
+	_ensure_loaded()
+	var out: Dictionary = {}
+	for i in range(_cache.size()):
+		var r := _cache[i]
+		out[r.id] = {
+			"max_speed": r.max_speed,
+			"accel": r.accel,
+			"brake": r.brake,
+			"steer_rate": r.steer_rate,
+			"drift_steer_mult": r.drift_steer_mult,
+			"offroad_grip": r.offroad_grip,
+			"boost_mult": r.boost_mult,
+			"wheelspin": r.wheelspin,
+		}
+	return out
+
+static func apply_overrides(data: Dictionary) -> void:
+	_ensure_loaded()
+	for i in range(_cache.size()):
+		var r := _cache[i]
+		if not data.has(r.id):
+			continue
+		var d: Dictionary = data[r.id]
+		if d.has("max_speed"): r.max_speed = float(d["max_speed"])
+		if d.has("accel"): r.accel = float(d["accel"])
+		if d.has("brake"): r.brake = float(d["brake"])
+		if d.has("steer_rate"): r.steer_rate = float(d["steer_rate"])
+		if d.has("drift_steer_mult"): r.drift_steer_mult = float(d["drift_steer_mult"])
+		if d.has("offroad_grip"): r.offroad_grip = float(d["offroad_grip"])
+		if d.has("boost_mult"): r.boost_mult = float(d["boost_mult"])
+		if d.has("wheelspin"): r.wheelspin = float(d["wheelspin"])

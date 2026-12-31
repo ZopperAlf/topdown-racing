@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "firth_mk2"
+display_name = "Firth MK2 1800"
+short_name = "FIRTH MK2"
+tier = "C"
+tier_col = Color(0.541176, 0.580392, 0.639216, 1)
+tag = "70er RWD · Leicht & extrem driftfreudig"
+model_path = "res://assets/models/car_escort.glb"
+body_color = Color(0.85098, 0.384314, 0.14902, 1)
+accent_color = Color(0.960784, 0.92549, 0.878431, 1)
+max_speed = 30.5
+accel = 17.5
+brake = 24.0
+steer_rate = 2.95
+drift_steer_mult = 1.78
+offroad_grip = 0.8
+boost_mult = 0.95
+wheelspin = 1.45
+gauge_style = "analog_classic"
+sweet_min = 0.64
+sweet_max = 0.84
+wheel_x = 0.8
+front_z = -1.18
+rear_z = 1.16
+wheel_scale = 0.94

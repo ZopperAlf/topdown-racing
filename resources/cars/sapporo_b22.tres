@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "sapporo_b22"
+display_name = "Sapporo B22"
+short_name = "SAPPORO B22"
+tier = "B+"
+tier_col = Color(0.219608, 0.658824, 0.509804, 1)
+tag = "WRC 90er · Schotter- & Bach-König"
+model_path = "res://assets/models/car_impreza.glb"
+body_color = Color(0.117647, 0.298039, 0.603922, 1)
+accent_color = Color(0.901961, 0.701961, 0.145098, 1)
+max_speed = 36.0
+accel = 24.8
+brake = 29.0
+steer_rate = 2.82
+drift_steer_mult = 1.44
+offroad_grip = 1.28
+boost_mult = 1.06
+wheelspin = 0.42
+gauge_style = "analog_wrc"
+sweet_min = 0.62
+sweet_max = 0.84
+wheel_x = 0.9
+front_z = -1.22
+rear_z = 1.2
+wheel_scale = 1.0

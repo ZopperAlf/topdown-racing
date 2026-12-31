@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="SurfaceTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/surface_tuning.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+surface_id = 1
+display_name = "KIES"
+hud_color = Color(0.811765, 0.784314, 0.721569, 1)
+dust_color = Color(0.76, 0.73, 0.68, 0.56)
+skid_color = Color(0.44, 0.42, 0.38, 0.52)
+skid_width = 0.36
+speed_mult = 0.96
+drag_add = 0.1
+grip_mult = 0.28
+accel_mult = 0.96
+wheelspin_mult = 1.38
+is_water = false

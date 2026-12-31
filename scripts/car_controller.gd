@@ -199,6 +199,34 @@ func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_playe
 	_build_visuals()
 	reset_to_grid(p_index)
 
+func apply_tuning(res: CarTuning) -> void:
+	if res == null:
+		return
+	car_max_speed = res.max_speed
+	car_accel = res.accel
+	car_brake = res.brake
+	car_steer_rate = res.steer_rate
+	car_drift_steer_mult = res.drift_steer_mult
+	car_offroad_grip = res.offroad_grip
+	car_boost_mult = res.boost_mult
+	car_wheelspin_factor = res.wheelspin
+
+func teleport_to_s(target_s: float, p_next_cp: int = -1) -> void:
+	if track == null:
+		return
+	var clamped_s: float = clampf(target_s, 0.0, maxf(track.total_length - 1.0, 0.0))
+	current_s = clamped_s
+	prev_s = clamped_s
+	if track.is_rally_stage and p_next_cp >= 0:
+		next_checkpoint = clampi(p_next_cp, 0, track.checkpoints.size())
+		for i in range(track.checkpoints.size()):
+			track.checkpoints[i]["passed"] = (i < next_checkpoint)
+		track.update_checkpoint_visuals(next_checkpoint)
+	reset_to_track(true)
+	respawn_blink_timer = 0.0
+	finished = false
+	controls_enabled = true
+
 func _build_visuals() -> void:
 	# Contact shadow anchored to road surface (always readable even mid-air!)
 	var sh_mesh := CylinderMesh.new()
@@ -734,48 +762,22 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	fwd = get_forward_vec()
 	var right := get_right_vec()
 
-	# Surface zone detection with silky-smooth physics blending (zero boundary jitter!)
+	# Surface zone detection driven by SurfaceTuning .tres resources (smooth blending, zero jitter!)
 	var q_pre := track.query_closest(global_position)
 	offtrack_level = track.query_surface_at(global_position, q_pre)
-	var target_spd_mult := 1.0
-	var target_drag_add := 0.0
-	var target_grip_mult := 1.0
-	var target_accel_mult := 1.0
-	match offtrack_level:
-		0: # ASPHALT
-			target_spd_mult = 1.0
-			target_accel_mult = 1.0
-		1: # KIES — dramatic loose Scandinavian gravel slide!
-			target_spd_mult = 0.96
-			target_drag_add = 0.10
-			target_grip_mult = 0.28
-			target_accel_mult = 0.96
-		2: # SAND — deep silky sweeping sand power-slide!
-			target_spd_mult = 0.92
-			target_drag_add = 0.22
-			target_grip_mult = 0.22
-			target_accel_mult = 0.92
-		3: # ERDE — very slippery wet forest mud drift!
-			target_spd_mult = 0.89
-			target_drag_add = 0.30
-			target_grip_mult = 0.18
-			target_accel_mult = 0.88
-		4: # PFÜTZE — strong aquaplaning slide!
-			target_spd_mult = 0.92
-			target_drag_add = 0.24
-			target_grip_mult = 0.15
-			target_accel_mult = 0.92
-			if not airborne and speed > 9.0 and splash_cooldown <= 0.0:
-				splash_cooldown = 0.28
-				water_splashed.emit(self, clampf(speed / 30.0, 0.35, 1.0))
-		5: # BACH — wide sideways river crossing!
-			target_spd_mult = 0.85
-			target_drag_add = 0.56
-			target_grip_mult = 0.18
-			target_accel_mult = 0.86
-			if not airborne and speed > 6.5 and splash_cooldown <= 0.0 and prev_in_stream:
-				splash_cooldown = 0.34
-				water_splashed.emit(self, clampf(speed / 24.0, 0.45, 0.95))
+	var surf: SurfaceTuning = SurfaceCatalog.get_surface(offtrack_level)
+	var target_spd_mult := surf.speed_mult
+	var target_drag_add := surf.drag_add
+	var target_grip_mult := surf.grip_mult
+	var target_accel_mult := surf.accel_mult
+	if offtrack_level == 4:
+		if not airborne and speed > 9.0 and splash_cooldown <= 0.0:
+			splash_cooldown = 0.28
+			water_splashed.emit(self, clampf(speed / 30.0, 0.35, 1.0))
+	elif offtrack_level == 5:
+		if not airborne and speed > 6.5 and splash_cooldown <= 0.0 and prev_in_stream:
+			splash_cooldown = 0.34
+			water_splashed.emit(self, clampf(speed / 24.0, 0.45, 0.95))
 
 	# Clean hysteretic river ENTER / EXIT sound events (zero repeating after leaving!)
 	var in_stream_raw: bool = (offtrack_level == 5)
@@ -831,7 +833,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		# Launch wheelspin (scaled per car: wild Escort RWD / Quattro turbo chirp vs grippy Impreza AWD!)
 		var target_ws := 0.0
 		if controls_enabled and not want_brake and throttle > 0.35 and fwd_speed < 14.0 and fwd_speed > -1.0:
-			var loose_mult := 1.38 if offtrack_level > 0 else 1.0
+			var loose_mult := surf.wheelspin_mult
 			target_ws = clampf(1.0 - fwd_speed / 13.5, 0.0, 1.0) * throttle * car_wheelspin_factor * loose_mult
 		wheelspin = lerpf(wheelspin, target_ws, clampf(delta * 13.0, 0.0, 1.0))
 		if wheelspin > 0.35 and fwd_speed < 8.5 and car_wheelspin_factor >= 0.95 and not crashing:
@@ -1333,8 +1335,9 @@ func _update_visuals(delta: float) -> void:
 	for p in _front_pivots:
 		p.rotation.y = steer_visual * 0.35
 
-	# Dedicated dust vs water spray emitters so water ONLY splashes inside water!
-	var in_water: bool = (offtrack_level == 4 or offtrack_level == 5) and not airborne and (speed > 5.0 or wheelspin > 0.25)
+	# Dedicated dust vs water spray emitters driven by SurfaceTuning .tres resources
+	var vis_surf: SurfaceTuning = SurfaceCatalog.get_surface(offtrack_level)
+	var in_water: bool = vis_surf.is_water and not airborne and (speed > 5.0 or wheelspin > 0.25)
 	_splash_l.emitting = in_water
 	_splash_r.emitting = in_water
 
@@ -1343,13 +1346,7 @@ func _update_visuals(delta: float) -> void:
 	var show_smoke := (is_sliding or is_spinning or (offtrack_level >= 1 and offtrack_level <= 3 and speed > 6.5) or crashing) and (not in_water) and (not airborne or crashing) and (speed > 6.5 or is_spinning)
 	_smoke_l.emitting = show_smoke
 	_smoke_r.emitting = show_smoke
-	var target_dust_col := Color(0.82, 0.81, 0.78, 0.42) # asphalt light tire smoke
-	if offtrack_level == 1:
-		target_dust_col = Color(0.76, 0.73, 0.68, 0.56) # grey-tan gravel dust
-	elif offtrack_level == 2:
-		target_dust_col = Color(0.95, 0.83, 0.50, 0.66) # golden sand plume
-	elif offtrack_level == 3:
-		target_dust_col = Color(0.40, 0.25, 0.14, 0.70) # dark earth dirt spray
+	var target_dust_col := vis_surf.dust_color
 	# Smoothly blend new dust puff color over time (old puffs keep the color they spawned with!)
 	current_dust_col = current_dust_col.lerp(target_dust_col, 1.0 - exp(-2.6 * delta))
 	_smoke_l.color = current_dust_col
@@ -1369,19 +1366,14 @@ func _update_visuals(delta: float) -> void:
 		var rear_l := _visual_root.to_global(Vector3(-car_wheel_x, 0.0, car_rear_z))
 		var rear_r := _visual_root.to_global(Vector3( car_wheel_x, 0.0, car_rear_z))
 		if _has_prev_rear:
-			var tint := Color(0.08, 0.08, 0.09, 0.44)
-			if offtrack_level == 1:
-				tint = Color(0.44, 0.42, 0.38, 0.52) # gravel track
-			elif offtrack_level == 2:
-				tint = Color(0.68, 0.52, 0.25, 0.58) # sand tire rut
-			elif offtrack_level == 3:
-				tint = Color(0.18, 0.11, 0.06, 0.70) # dark earth track
-			elif drift_tier >= 2:
-				tint = Color(0.18, 0.72, 0.88, 0.46)
-			elif boost_timer > 0.0:
-				tint = Color(0.82, 0.52, 0.14, 0.38)
-			skidmarks.add_mark(_prev_rear_l, rear_l, tint, 0.36 if offtrack_level > 0 else 0.30)
-			skidmarks.add_mark(_prev_rear_r, rear_r, tint, 0.36 if offtrack_level > 0 else 0.30)
+			var tint := vis_surf.skid_color
+			if offtrack_level == 0:
+				if drift_tier >= 2:
+					tint = Color(0.18, 0.72, 0.88, 0.46)
+				elif boost_timer > 0.0:
+					tint = Color(0.82, 0.52, 0.14, 0.38)
+			skidmarks.add_mark(_prev_rear_l, rear_l, tint, vis_surf.skid_width)
+			skidmarks.add_mark(_prev_rear_r, rear_r, tint, vis_surf.skid_width)
 		_prev_rear_l = rear_l
 		_prev_rear_r = rear_r
 		_has_prev_rear = true

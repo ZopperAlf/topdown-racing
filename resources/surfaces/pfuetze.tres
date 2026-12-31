@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="SurfaceTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/surface_tuning.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+surface_id = 4
+display_name = "PFÜTZE"
+hud_color = Color(0.482353, 0.866667, 0.960784, 1)
+dust_color = Color(0.82, 0.95, 1, 0.52)
+skid_color = Color(0.18, 0.26, 0.32, 0.34)
+skid_width = 0.36
+speed_mult = 0.92
+drag_add = 0.24
+grip_mult = 0.15
+accel_mult = 0.92
+wheelspin_mult = 1.38
+is_water = true
