@@ -96,3 +96,15 @@
 - **Betontes Hochdrehen vor dem Start (`sound_manager.gd`, `main.gd`):** `update_car_audio(..., revving_at_line=true)` hebt Lautstärke und Drehzahl-Pitch während der Startampel und beim Warten auf erneutes Gas deutlich an.
 - **Abwechslungsreiche Pfützen (`track_builder.gd`):** 8 unterschiedliche Pfützengrößen und organische Formen (längliche Spurrillen, breite Lachen, gedrehte Flecken) mit eigenem `shape_seed`-Shaderparameter (`radii=[2.24, 2.75, 3.93, 2.23, 3.19, 2.8, 3.17, 1.55]`).
 - **Tempoabhängige seitliche Wasserspritzer (`car_controller.gd`):** Bei allen Wasserdurchfahrten (Pfützen **und** Bäche) spritzen die Partikel nach außen zur Seite weg – Stärke, Richtung und Tropfengröße skalieren dynamisch mit der Geschwindigkeit (`vel=1.97` langsam → `vel=7.88` schnell).
+
+### Biom-Szenarien (`.tres`), Nacht-Scheinwerfer, Unwetter & GPU-Staub
+- **Neue `ScenarioTuning`-Resource (`scripts/scenario_tuning.gd`) + `ScenarioCatalog` (`scripts/scenario_catalog.gd`)** mit 4 Szenarien in `resources/scenarios/`:
+  - **Sonnenwald** (`sunset`, erlaubt: `clear`, `fog`, `rain`)
+  - **Regenwald** (`day`, erlaubt: `rain`, `storm`, `fog`)
+  - **Wüste** (`day`, erlaubt: `clear`, `fog` — kein Regen/Schnee)
+  - **Schneenacht** (`night`, erlaubt: `snow`, `clear`, `fog`, `storm`, **Scheinwerfer an**)
+- **Steuert pro Etappe** Licht, `WorldEnvironment`, Himmel, Nebel, Terrain-Farbpalette (`meadow_olive`, `meadow_gold`, `moss_deep`, `ridge_rock`), Vegetations-Mix/Dichte (`birch_ratio`, `tree_density_mult`, `rock_density_mult`) sowie erlaubte Wetterarten.
+- **Nachtmodus mit Scheinwerfern (`car_controller.gd`):** Doppel-`SpotLight3D` (ohne Schatten für Web/Mobile-Speed) plus leuchtende Scheinwerfer-Linsen und additive Lichtkegel.
+- **Schnee & Unwetter mit Blitz und Donner (`main.gd`, `sound_manager.gd`):** Kamera-gekoppelter Schneefall, periodische Himmels-Blitze (`key_sun` + `ambient_light` Puls) und synthetisiertes Donnergrollen (`play_thunder()`).
+- **Staub mit `GPUParticles3D` (+ sparsamer Fallback):** Auf Desktop (`Forward+`) aktive `GPUParticles3D`-Staubwolken (`ParticleProcessMaterial`); auf Web/Mobile (`gl_compatibility`) automatischer Fallback auf leichtgewichtige `CPUParticles3D`.
+- **Dev-Overlay erweitert:** Biom-Szenario-Umschalter (`Sonnenwald`, `Regenwald`, `Wüste`, `Schneenacht`) sowie `UNWETTER` & `SCHNEE` – nicht erlaubte Wetterarten werden automatisch ausgegraut & gesperrt.

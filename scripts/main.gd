@@ -42,11 +42,17 @@ var ghost: GhostRecorder
 var camera: Camera3D
 var ambient_motes: CPUParticles3D
 var rain_particles: CPUParticles3D
+var snow_particles: CPUParticles3D
 var key_sun: DirectionalLight3D
 var bounce_light: DirectionalLight3D
 var world_env: Environment
 var sky_mat: ProceduralSkyMaterial
 var is_lite_platform: bool = false
+var active_scenario: ScenarioTuning = null
+var _lightning_timer: float = 4.0
+var _lightning_flash: float = 0.0
+var _base_sun_energy: float = 1.65
+var _base_ambient_energy: float = 0.36
 var time_of_day: String = "sunset"
 var weather: String = "clear"
 var cam_fov_override: float = BASE_CAM_FOV
@@ -101,6 +107,8 @@ func _ready() -> void:
 	_setup_camera()
 	_setup_ambient_motes()
 	_setup_rain_particles()
+	_setup_snow_particles()
+	active_scenario = ScenarioCatalog.get_scenario(0)
 
 	if OS.is_debug_build():
 		_load_dev_tuning()
@@ -344,7 +352,7 @@ func _rebuild_track(want_rally: bool) -> void:
 	track = TrackBuilder.new()
 	add_child(track)
 	move_child(track, 0)
-	track.build(want_rally, want_stage if want_rally else selected_stage_index, selected_endurance_diff, active_endurance_seed)
+	track.build(want_rally, want_stage if want_rally else selected_stage_index, selected_endurance_diff, active_endurance_seed, active_scenario)
 
 func _rebuild_track_async(want_rally: bool, title_txt: String) -> void:
 	var want_end: bool = (mode == GameMode.ENDURANCE and want_rally)
@@ -362,7 +370,7 @@ func _rebuild_track_async(want_rally: bool, title_txt: String) -> void:
 	track = TrackBuilder.new()
 	add_child(track)
 	move_child(track, 0)
-	track.build_begin(want_rally, want_stage if want_rally else selected_stage_index, selected_endurance_diff, active_endurance_seed)
+	track.build_begin(want_rally, want_stage if want_rally else selected_stage_index, selected_endurance_diff, active_endurance_seed, active_scenario)
 	for step_i in range(8):
 		var st_info: Dictionary = track.build_step(step_i)
 		hud.update_loading(float(st_info["progress"]), str(st_info["label"]))
@@ -511,89 +519,170 @@ func _setup_rain_particles() -> void:
 	add_child(rp)
 	rain_particles = rp
 
+func _setup_snow_particles() -> void:
+	var sp := CPUParticles3D.new()
+	sp.position = Vector3(0.0, 28.0, 0.0)
+	sp.amount = 110 if is_lite_platform else 260
+	sp.lifetime = 3.2
+	sp.emitting = false
+	sp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	sp.emission_box_extents = Vector3(48.0, 4.0, 42.0)
+	sp.direction = Vector3(0.28, -1.0, 0.14)
+	sp.spread = 18.0
+	sp.initial_velocity_min = 4.5
+	sp.initial_velocity_max = 8.5
+	sp.gravity = Vector3(0.0, -1.2, 0.0)
+	var sm := SphereMesh.new()
+	sm.radius = 0.14
+	sm.height = 0.28
+	sm.radial_segments = 6
+	sm.rings = 4
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.95, 0.97, 1.0, 0.85)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.material = mat
+	sp.mesh = sm
+	sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sp)
+	snow_particles = sp
+
+func apply_scenario(scn: ScenarioTuning, rebuild_track_now: bool = false) -> void:
+	if scn == null:
+		return
+	active_scenario = scn
+	time_of_day = scn.time_of_day
+	weather = scn.default_weather
+	_apply_atmosphere()
+	_sync_headlights()
+	if rebuild_track_now and track != null and not _is_loading:
+		var want_r: bool = current_track_is_rally
+		current_track_stage_index = -999
+		_rebuild_track(want_r)
+
+func _sync_headlights() -> void:
+	var hl_on: bool = (time_of_day == "night") or (active_scenario != null and active_scenario.use_headlights)
+	for c in cars:
+		if c != null and is_instance_valid(c):
+			c.set_headlights_enabled(hl_on)
+
 func _apply_atmosphere() -> void:
 	if world_env == null or sky_mat == null or key_sun == null or bounce_light == null:
 		return
-	match time_of_day:
-		"morning":
-			sky_mat.sky_top_color = Color("#6B93BF")
-			sky_mat.sky_horizon_color = Color("#F0D6BE")
-			sky_mat.ground_horizon_color = Color("#C9C0AA")
-			key_sun.light_color = Color("#FFE7C8")
-			key_sun.light_energy = 1.55 if is_lite_platform else 1.48
-			key_sun.rotation_degrees = Vector3(-20.0, -72.0, 0.0)
-			bounce_light.light_color = Color("#A5C5EA")
-			bounce_light.light_energy = 0.36
-			world_env.ambient_light_color = Color("#9AB6D8")
-			world_env.ambient_light_energy = 0.44 if is_lite_platform else 0.30
-			world_env.fog_light_color = Color("#E8D6C3")
-			world_env.tonemap_exposure = 0.98 if is_lite_platform else 0.92
-		"day":
-			sky_mat.sky_top_color = Color("#4B83C2")
-			sky_mat.sky_horizon_color = Color("#C8DEEE")
-			sky_mat.ground_horizon_color = Color("#AEBF9C")
-			key_sun.light_color = Color("#FFF9ED")
-			key_sun.light_energy = 1.82 if is_lite_platform else 1.72
-			key_sun.rotation_degrees = Vector3(-56.0, -28.0, 0.0)
-			bounce_light.light_color = Color("#B5D3F0")
-			bounce_light.light_energy = 0.42
-			world_env.ambient_light_color = Color("#A8C4E0")
-			world_env.ambient_light_energy = 0.46 if is_lite_platform else 0.34
-			world_env.fog_light_color = Color("#CFE0EC")
-			world_env.tonemap_exposure = 0.94 if is_lite_platform else 0.88
-		"night":
-			sky_mat.sky_top_color = Color("#131C30")
-			sky_mat.sky_horizon_color = Color("#2C3B58")
-			sky_mat.ground_horizon_color = Color("#1E2838")
-			key_sun.light_color = Color("#95B6F2")
-			key_sun.light_energy = 0.85 if is_lite_platform else 0.78
-			key_sun.rotation_degrees = Vector3(-34.0, 42.0, 0.0)
-			bounce_light.light_color = Color("#465D88")
-			bounce_light.light_energy = 0.38
-			world_env.ambient_light_color = Color("#4B648E")
-			world_env.ambient_light_energy = 0.56 if is_lite_platform else 0.46
-			world_env.fog_light_color = Color("#24314A")
-			world_env.tonemap_exposure = 1.15 if is_lite_platform else 1.08
-		_: # "sunset" (Art of Rally Golden Hour default)
-			sky_mat.sky_top_color = Color("#5A7FA6")
-			sky_mat.sky_horizon_color = Color("#E8C49E")
-			sky_mat.ground_horizon_color = Color("#CFAF8A")
-			key_sun.light_color = Color("#FFDCA8")
-			key_sun.light_energy = 1.75 if is_lite_platform else 1.65
-			key_sun.rotation_degrees = Vector3(-28.0, -38.0, 0.0)
-			bounce_light.light_color = Color("#8EB2DE")
-			bounce_light.light_energy = 0.32
-			world_env.ambient_light_color = Color("#7E9EC4")
-			world_env.ambient_light_energy = 0.42 if is_lite_platform else 0.28
-			world_env.fog_light_color = Color("#DFC4A6")
-			world_env.tonemap_exposure = 0.96 if is_lite_platform else 0.90
+	# Apply active scenario palette first, then time-of-day overrides if user tweaked manually
+	if active_scenario != null and time_of_day == active_scenario.time_of_day:
+		sky_mat.sky_top_color = active_scenario.sky_top_color
+		sky_mat.sky_horizon_color = active_scenario.sky_horizon_color
+		sky_mat.ground_horizon_color = active_scenario.ground_horizon_color
+		sky_mat.ground_bottom_color = active_scenario.ground_bottom_color
+		key_sun.light_color = active_scenario.sun_color
+		key_sun.light_energy = active_scenario.sun_energy
+		key_sun.rotation_degrees = active_scenario.sun_rotation
+		bounce_light.light_color = active_scenario.bounce_color
+		bounce_light.light_energy = active_scenario.bounce_energy
+		world_env.ambient_light_color = active_scenario.ambient_color
+		world_env.ambient_light_energy = active_scenario.ambient_energy
+		world_env.fog_light_color = active_scenario.fog_color
+		world_env.fog_density = active_scenario.fog_density
+		world_env.tonemap_exposure = active_scenario.tonemap_exposure
+	else:
+		match time_of_day:
+			"morning":
+				sky_mat.sky_top_color = Color("#6B93BF")
+				sky_mat.sky_horizon_color = Color("#F0D6BE")
+				sky_mat.ground_horizon_color = Color("#C9C0AA")
+				key_sun.light_color = Color("#FFE7C8")
+				key_sun.light_energy = 1.55 if is_lite_platform else 1.48
+				key_sun.rotation_degrees = Vector3(-20.0, -72.0, 0.0)
+				bounce_light.light_color = Color("#A5C5EA")
+				bounce_light.light_energy = 0.36
+				world_env.ambient_light_color = Color("#9AB6D8")
+				world_env.ambient_light_energy = 0.44 if is_lite_platform else 0.30
+				world_env.fog_light_color = Color("#E8D6C3")
+				world_env.tonemap_exposure = 0.98 if is_lite_platform else 0.92
+			"day":
+				sky_mat.sky_top_color = Color("#4B83C2")
+				sky_mat.sky_horizon_color = Color("#C8DEEE")
+				sky_mat.ground_horizon_color = Color("#AEBF9C")
+				key_sun.light_color = Color("#FFF9ED")
+				key_sun.light_energy = 1.82 if is_lite_platform else 1.72
+				key_sun.rotation_degrees = Vector3(-56.0, -28.0, 0.0)
+				bounce_light.light_color = Color("#B5D3F0")
+				bounce_light.light_energy = 0.42
+				world_env.ambient_light_color = Color("#A8C4E0")
+				world_env.ambient_light_energy = 0.46 if is_lite_platform else 0.34
+				world_env.fog_light_color = Color("#CFE0EC")
+				world_env.tonemap_exposure = 0.94 if is_lite_platform else 0.88
+			"night":
+				sky_mat.sky_top_color = Color("#131C30")
+				sky_mat.sky_horizon_color = Color("#2C3B58")
+				sky_mat.ground_horizon_color = Color("#1E2838")
+				key_sun.light_color = Color("#95B6F2")
+				key_sun.light_energy = 0.85 if is_lite_platform else 0.78
+				key_sun.rotation_degrees = Vector3(-34.0, 42.0, 0.0)
+				bounce_light.light_color = Color("#465D88")
+				bounce_light.light_energy = 0.38
+				world_env.ambient_light_color = Color("#4B648E")
+				world_env.ambient_light_energy = 0.56 if is_lite_platform else 0.46
+				world_env.fog_light_color = Color("#24314A")
+				world_env.tonemap_exposure = 1.15 if is_lite_platform else 1.08
+			_: # "sunset" (Art of Rally Golden Hour default)
+				sky_mat.sky_top_color = Color("#5A7FA6")
+				sky_mat.sky_horizon_color = Color("#E8C49E")
+				sky_mat.ground_horizon_color = Color("#CFAF8A")
+				key_sun.light_color = Color("#FFDCA8")
+				key_sun.light_energy = 1.75 if is_lite_platform else 1.65
+				key_sun.rotation_degrees = Vector3(-28.0, -38.0, 0.0)
+				bounce_light.light_color = Color("#8EB2DE")
+				bounce_light.light_energy = 0.32
+				world_env.ambient_light_color = Color("#7E9EC4")
+				world_env.ambient_light_energy = 0.42 if is_lite_platform else 0.28
+				world_env.fog_light_color = Color("#DFC4A6")
+				world_env.tonemap_exposure = 0.96 if is_lite_platform else 0.90
 
-	# Weather layer overrides
+	# Weather layer overrides (respects scenario allowed_weathers!)
 	match weather:
 		"fog":
 			world_env.fog_enabled = true
 			world_env.fog_density = 0.0085
 			world_env.fog_aerial_perspective = 0.75 if not is_lite_platform else 0.48
-			if rain_particles:
-				rain_particles.emitting = false
+			if rain_particles: rain_particles.emitting = false
+			if snow_particles: snow_particles.emitting = false
 		"rain":
 			world_env.fog_enabled = true
-			world_env.fog_density = 0.0046
+			world_env.fog_density = 0.0048
 			key_sun.light_energy *= 0.76
-			if rain_particles:
-				rain_particles.emitting = true
+			if rain_particles: rain_particles.emitting = true
+			if snow_particles: snow_particles.emitting = false
+		"storm":
+			world_env.fog_enabled = true
+			world_env.fog_density = 0.0062
+			key_sun.light_energy *= 0.58
+			if rain_particles: rain_particles.emitting = true
+			if snow_particles: snow_particles.emitting = false
+		"snow":
+			world_env.fog_enabled = true
+			world_env.fog_density = 0.0052
+			if rain_particles: rain_particles.emitting = false
+			if snow_particles: snow_particles.emitting = true
 		_: # "clear"
 			world_env.fog_enabled = true
-			world_env.fog_density = 0.0022
+			world_env.fog_density = active_scenario.fog_density if active_scenario != null else 0.0022
 			world_env.fog_aerial_perspective = 0.55 if not is_lite_platform else 0.25
-			if rain_particles:
-				rain_particles.emitting = false
+			if rain_particles: rain_particles.emitting = false
+			if snow_particles: snow_particles.emitting = false
+
+	_base_sun_energy = key_sun.light_energy
+	_base_ambient_energy = world_env.ambient_light_energy
+	_sync_headlights()
 
 func set_time_of_day(preset: String) -> void:
 	time_of_day = preset
 	_apply_atmosphere()
 
 func set_weather(preset: String) -> void:
+	if active_scenario != null and not active_scenario.allows_weather(preset):
+		return
 	weather = preset
 	_apply_atmosphere()
 
@@ -798,6 +887,7 @@ func _spawn_cars(attract: bool) -> void:
 		elif not attract:
 			c.finished_race.connect(_on_ai_finished)
 		cars.append(c)
+	_sync_headlights()
 
 func _enter_attract_menu() -> void:
 	state = GameState.MENU
@@ -870,6 +960,16 @@ func _return_to_menu() -> void:
 
 func _begin_session_async() -> void:
 	get_tree().paused = false
+	if mode == GameMode.RALLY:
+		active_scenario = ScenarioCatalog.get_for_stage(selected_stage_index)
+		weather = active_scenario.default_weather
+		time_of_day = active_scenario.time_of_day
+		_apply_atmosphere()
+	elif mode == GameMode.ENDURANCE:
+		active_scenario = ScenarioCatalog.get_scenario(selected_endurance_diff % ScenarioCatalog.count())
+		weather = active_scenario.default_weather
+		time_of_day = active_scenario.time_of_day
+		_apply_atmosphere()
 	var want_rally: bool = (mode == GameMode.RALLY or mode == GameMode.ENDURANCE)
 	if mode == GameMode.ENDURANCE and active_endurance_seed <= 0:
 		active_endurance_seed = randi_range(1000, 9999)
@@ -1003,6 +1103,22 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if state == GameState.PAUSED:
 		return
+
+	# Thunderstorm lightning flash & delayed rolling thunder
+	if weather == "storm" and key_sun != null and world_env != null:
+		_lightning_timer -= delta
+		if _lightning_timer <= 0.0:
+			_lightning_timer = randf_range(3.5, 9.5)
+			_lightning_flash = 1.0
+			if sound != null:
+				sound.play_thunder(randf_range(0.65, 1.0))
+		if _lightning_flash > 0.0:
+			_lightning_flash = maxf(_lightning_flash - delta * 3.8, 0.0)
+			key_sun.light_energy = _base_sun_energy + _lightning_flash * 2.8
+			world_env.ambient_light_energy = _base_ambient_energy + _lightning_flash * 0.95
+		elif absf(key_sun.light_energy - _base_sun_energy) > 0.01:
+			key_sun.light_energy = _base_sun_energy
+			world_env.ambient_light_energy = _base_ambient_energy
 
 	if state == GameState.COUNTDOWN:
 		if _waiting_for_start_press:
@@ -1236,6 +1352,8 @@ func _update_camera(delta: float) -> void:
 			ambient_motes.position = Vector3(_rally_cam_target.x, _rally_cam_target.y + 8.0, _rally_cam_target.z)
 		if rain_particles:
 			rain_particles.position = Vector3(_rally_cam_target.x, _rally_cam_target.y + 34.0, _rally_cam_target.z)
+		if snow_particles:
+			snow_particles.position = Vector3(_rally_cam_target.x, _rally_cam_target.y + 28.0, _rally_cam_target.z)
 		if key_sun:
 			key_sun.directional_shadow_max_distance = 155.0
 		return
@@ -1258,6 +1376,8 @@ func _update_camera(delta: float) -> void:
 		ambient_motes.position = Vector3(0.0, 8.0, 0.0)
 	if rain_particles:
 		rain_particles.position = Vector3(0.0, 38.0, 0.0)
+	if snow_particles:
+		snow_particles.position = Vector3(0.0, 30.0, 0.0)
 	if key_sun:
 		key_sun.directional_shadow_max_distance = 195.0
 

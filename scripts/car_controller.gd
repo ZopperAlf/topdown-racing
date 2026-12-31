@@ -116,6 +116,11 @@ var _shadow_disc: MeshInstance3D
 var _label_marker: MeshInstance3D
 var _smoke_l: CPUParticles3D
 var _smoke_r: CPUParticles3D
+var _gpu_smoke_l: GPUParticles3D
+var _gpu_smoke_r: GPUParticles3D
+var _use_gpu_dust: bool = false
+var _headlights_root: Node3D
+var _headlights_on: bool = false
 var _splash_l: CPUParticles3D
 var _splash_r: CPUParticles3D
 var _spark_l: CPUParticles3D
@@ -297,11 +302,60 @@ func _build_visuals() -> void:
 		_label_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_visual_root.add_child(_label_marker)
 
-	# Billowing warm dust clouds (separate from water splash so colors never bleed!)
+	# Billowing warm dust clouds: GPUParticles3D on Desktop Forward+, CPUParticles3D fallback on Web/Mobile!
+	_use_gpu_dust = not (OS.has_feature("web") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios"))
 	_smoke_l = _make_particle_emitter(Vector3(-0.92, 0.25, 1.35), 0.72, Color(0.84, 0.76, 0.62, 0.48), 3.4, 0.68)
 	_smoke_r = _make_particle_emitter(Vector3( 0.92, 0.25, 1.35), 0.72, Color(0.84, 0.76, 0.62, 0.48), 3.4, 0.68)
 	_smoke_l.amount = 24
 	_smoke_r.amount = 24
+	if _use_gpu_dust:
+		_gpu_smoke_l = _make_gpu_dust_emitter(Vector3(-0.92, 0.25, 1.35))
+		_gpu_smoke_r = _make_gpu_dust_emitter(Vector3( 0.92, 0.25, 1.35))
+
+	# Night headlights: twin shadowless SpotLight3D + glowing lenses & soft volumetric cones
+	_headlights_root = Node3D.new()
+	_headlights_root.visible = false
+	_visual_root.add_child(_headlights_root)
+	var lens_m := SphereMesh.new()
+	lens_m.radius = 0.16
+	lens_m.height = 0.20
+	var lens_mat := BauhausPalette.make_emissive(Color("#FFF2CC"), 4.2, 0.1)
+	var cone_m := CylinderMesh.new()
+	cone_m.top_radius = 0.18
+	cone_m.bottom_radius = 2.65
+	cone_m.height = 11.5
+	cone_m.radial_segments = 16
+	var cone_mat := StandardMaterial3D.new()
+	cone_mat.albedo_color = Color(1.0, 0.93, 0.74, 0.13)
+	cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	cone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cone_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	cone_m.material = cone_mat
+	for sx_hl: float in [-0.62, 0.62]:
+		var lens := MeshInstance3D.new()
+		lens.mesh = lens_m
+		lens.material_override = lens_mat
+		lens.position = Vector3(sx_hl, 0.56, -2.02)
+		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_headlights_root.add_child(lens)
+
+		var cone := MeshInstance3D.new()
+		cone.mesh = cone_m
+		cone.position = Vector3(sx_hl, 0.42, -7.75)
+		cone.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+		cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_headlights_root.add_child(cone)
+
+		var spot := SpotLight3D.new()
+		spot.position = Vector3(sx_hl, 0.68, -2.08)
+		spot.rotation_degrees = Vector3(-11.0, 0.0, 0.0)
+		spot.light_color = Color("#FFECC0")
+		spot.light_energy = 4.2
+		spot.spot_range = 34.0
+		spot.spot_angle = 30.0
+		spot.shadow_enabled = false
+		_headlights_root.add_child(spot)
 
 	# Dedicated crisp water splash emitters (only emit while tires are INSIDE a puddle or stream!)
 	_splash_l = _make_particle_emitter(Vector3(-0.96, 0.26, 0.95), 0.48, Color(0.82, 0.95, 1.0, 0.78), 5.6, 0.34)
@@ -348,6 +402,45 @@ func _build_visuals() -> void:
 	_crash_sparks.initial_velocity_max = 15.0
 	_crash_sparks.gravity = Vector3(0, -22.0, 0)
 	_visual_root.add_child(_crash_sparks)
+
+func set_headlights_enabled(on: bool) -> void:
+	_headlights_on = on
+	if _headlights_root != null:
+		_headlights_root.visible = on
+
+func _make_gpu_dust_emitter(local_pos: Vector3) -> GPUParticles3D:
+	var gp := GPUParticles3D.new()
+	gp.position = local_pos
+	gp.emitting = false
+	gp.amount = 36
+	gp.lifetime = 0.72
+	gp.local_coords = false
+	var pm := ParticleProcessMaterial.new()
+	pm.direction = Vector3(0.0, 0.85, 0.45)
+	pm.spread = 48.0
+	pm.initial_velocity_min = 1.6
+	pm.initial_velocity_max = 4.2
+	pm.gravity = Vector3(0.0, 1.5, 0.0)
+	pm.damping_min = 1.2
+	pm.damping_max = 2.6
+	pm.scale_min = 0.45
+	pm.scale_max = 1.65
+	pm.color = Color(0.84, 0.76, 0.62, 0.48)
+	gp.process_material = pm
+	var sm := SphereMesh.new()
+	sm.radius = 0.34
+	sm.height = 0.68
+	sm.radial_segments = 8
+	sm.rings = 5
+	var smat := StandardMaterial3D.new()
+	smat.albedo_color = Color.WHITE
+	smat.vertex_color_use_as_albedo = true
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.roughness = 0.95
+	sm.material = smat
+	gp.draw_pass_1 = sm
+	_visual_root.add_child(gp)
+	return gp
 
 func _make_particle_emitter(local_pos: Vector3, sz: float, col: Color, vel: float, life: float) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
@@ -1358,13 +1451,21 @@ func _update_visuals(delta: float) -> void:
 	var is_spinning: bool = wheelspin > 0.16 and not airborne
 	var is_sliding: bool = drifting or absf(velocity.dot(get_right_vec())) > 3.6
 	var show_smoke := (is_sliding or is_spinning or (offtrack_level >= 1 and offtrack_level <= 3 and speed > 6.5) or crashing) and (not in_water) and (not airborne or crashing) and (speed > 6.5 or is_spinning)
-	_smoke_l.emitting = show_smoke
-	_smoke_r.emitting = show_smoke
 	var target_dust_col := vis_surf.dust_color
 	# Smoothly blend new dust puff color over time (old puffs keep the color they spawned with!)
 	current_dust_col = current_dust_col.lerp(target_dust_col, 1.0 - exp(-2.6 * delta))
-	_smoke_l.color = current_dust_col
-	_smoke_r.color = current_dust_col
+	if _use_gpu_dust and _gpu_smoke_l != null and _gpu_smoke_r != null:
+		_smoke_l.emitting = false
+		_smoke_r.emitting = false
+		_gpu_smoke_l.emitting = show_smoke
+		_gpu_smoke_r.emitting = show_smoke
+		(_gpu_smoke_l.process_material as ParticleProcessMaterial).color = current_dust_col
+		(_gpu_smoke_r.process_material as ParticleProcessMaterial).color = current_dust_col
+	else:
+		_smoke_l.emitting = show_smoke
+		_smoke_r.emitting = show_smoke
+		_smoke_l.color = current_dust_col
+		_smoke_r.color = current_dust_col
 	var show_sparks := drifting and not airborne and drift_tier >= 1
 	_spark_l.emitting = show_sparks
 	_spark_r.emitting = show_sparks

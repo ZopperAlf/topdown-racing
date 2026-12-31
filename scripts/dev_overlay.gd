@@ -225,11 +225,28 @@ func _build_ui() -> void:
 		time_row.add_child(btn)
 		_time_btns[key] = btn
 
+	body.add_child(_make_section_label("BIOM-SZENARIO"))
+	var bio_grid := GridContainer.new()
+	bio_grid.columns = 2
+	bio_grid.add_theme_constant_override("h_separation", 4)
+	bio_grid.add_theme_constant_override("v_separation", 4)
+	body.add_child(bio_grid)
+	for bi in range(ScenarioCatalog.count()):
+		var bscn: ScenarioTuning = ScenarioCatalog.get_scenario(bi)
+		var bbtn := _make_chip(bscn.display_name, Color(0.20, 0.24, 0.30, 0.92), func():
+			if game and game.has_method("apply_scenario"):
+				game.call("apply_scenario", bscn, true)
+			_refresh_atmosphere_btns()
+		)
+		bbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bio_grid.add_child(bbtn)
+
 	var wx_row := GridContainer.new()
 	wx_row.columns = 3
 	wx_row.add_theme_constant_override("h_separation", 4)
+	wx_row.add_theme_constant_override("v_separation", 4)
 	body.add_child(wx_row)
-	for pair in [["clear", "KLAR"], ["fog", "NEBEL"], ["rain", "REGEN"]]:
+	for pair in [["clear", "KLAR"], ["fog", "NEBEL"], ["rain", "REGEN"], ["storm", "UNWETTER"], ["snow", "SCHNEE"]]:
 		var key: String = pair[0]
 		var btn := _make_chip(pair[1], Color(0.18, 0.21, 0.26, 0.92), func():
 			if game: game.set_weather(key)
@@ -420,7 +437,12 @@ func _refresh_atmosphere_btns() -> void:
 		b.add_theme_stylebox_override("normal", _make_style(Color("#3C628F") if act else Color(0.18, 0.21, 0.26, 0.92), Color("#F0CE74") if act else Color(1, 1, 1, 0.14), 7, 2 if act else 1))
 	for k in _weather_btns.keys():
 		var act: bool = (str(k) == wx)
+		var allowed: bool = true
+		if game != null and game.active_scenario != null:
+			allowed = game.active_scenario.allows_weather(str(k))
 		var b := _weather_btns[k] as Button
+		b.disabled = not allowed
+		b.modulate.a = 1.0 if allowed else 0.38
 		b.add_theme_stylebox_override("normal", _make_style(Color("#2F6E6E") if act else Color(0.18, 0.21, 0.26, 0.92), Color("#F0CE74") if act else Color(1, 1, 1, 0.14), 7, 2 if act else 1))
 	var gq: int = GraphicsSettings.get_quality()
 	for qi in range(_gfx_btns.size()):

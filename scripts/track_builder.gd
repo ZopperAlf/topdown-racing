@@ -110,6 +110,7 @@ const ENDURANCE_DIFFICULTIES: Array[Dictionary] = [
 
 var is_rally_stage: bool = false
 var is_endurance_stage: bool = false
+var scenario: ScenarioTuning = null
 var endurance_difficulty: int = 1
 var endurance_seed: int = 0
 var _endurance_stream_fracs: Array[float] = [0.35, 0.70]
@@ -202,12 +203,13 @@ func _build_spline_grid() -> void:
 				arr.append(i)
 				_spline_grid[key] = arr
 
-func build_begin(p_rally_stage: bool = false, p_stage_index: int = 0, p_endurance_diff: int = 1, p_endurance_seed: int = 0) -> void:
+func build_begin(p_rally_stage: bool = false, p_stage_index: int = 0, p_endurance_diff: int = 1, p_endurance_seed: int = 0, p_scenario: ScenarioTuning = null) -> void:
 	is_rally_stage = p_rally_stage
 	is_endurance_stage = (p_rally_stage and p_stage_index == ENDURANCE_STAGE_INDEX)
 	endurance_difficulty = clampi(p_endurance_diff, 0, ENDURANCE_DIFFICULTIES.size() - 1)
 	endurance_seed = p_endurance_seed if p_endurance_seed > 0 else randi_range(1000, 9999)
 	stage_index = 0 if is_endurance_stage else clampi(p_stage_index, 0, STAGES.size() - 1)
+	scenario = p_scenario if p_scenario != null else ScenarioCatalog.get_for_stage(stage_index)
 	_arch_scene    = _load_cached_scene("res://assets/models/prop_arch.glb")
 	_ramp_scene    = _load_cached_scene("res://assets/models/prop_ramp.glb")
 	_pine_scene    = _load_cached_scene("res://assets/models/prop_pine.glb")
@@ -259,8 +261,8 @@ func build_step(step_idx: int) -> Dictionary:
 			_place_scenic_props()
 			return { "label": "Vegetation (MultiMesh)…", "progress": 1.0, "done": true }
 
-func build(p_rally_stage: bool = false, p_stage_index: int = 0, p_endurance_diff: int = 1, p_endurance_seed: int = 0) -> void:
-	build_begin(p_rally_stage, p_stage_index, p_endurance_diff, p_endurance_seed)
+func build(p_rally_stage: bool = false, p_stage_index: int = 0, p_endurance_diff: int = 1, p_endurance_seed: int = 0, p_scenario: ScenarioTuning = null) -> void:
+	build_begin(p_rally_stage, p_stage_index, p_endurance_diff, p_endurance_seed, p_scenario)
 	for s in range(8):
 		build_step(s)
 
@@ -899,6 +901,11 @@ func _build_rolling_terrain() -> void:
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
+uniform vec3 meadow_olive : source_color = vec3(0.32, 0.40, 0.21);
+uniform vec3 meadow_gold  : source_color = vec3(0.55, 0.47, 0.23);
+uniform vec3 moss_deep    : source_color = vec3(0.20, 0.29, 0.17);
+uniform vec3 ridge_rock   : source_color = vec3(0.42, 0.39, 0.34);
+
 varying vec3 wpos;
 varying vec3 wnor;
 
@@ -927,11 +934,6 @@ void fragment() {
 	float n_med   = vnoise(wpos.xz * 0.14);
 	float n_fine  = vnoise(wpos.xz * 0.55);
 
-	vec3 meadow_olive = vec3(0.32, 0.40, 0.21);
-	vec3 meadow_gold  = vec3(0.55, 0.47, 0.23);
-	vec3 moss_deep    = vec3(0.20, 0.29, 0.17);
-	vec3 ridge_rock   = vec3(0.42, 0.39, 0.34);
-
 	vec3 col = mix(meadow_olive, meadow_gold, smoothstep(0.30, 0.72, n_macro));
 	col = mix(col, moss_deep, smoothstep(0.58, 0.88, n_med) * 0.45);
 	col *= 0.92 + n_fine * 0.16;
@@ -950,6 +952,11 @@ void fragment() {
 """
 	var tmat := ShaderMaterial.new()
 	tmat.shader = terrain_shader
+	if scenario != null:
+		tmat.set_shader_parameter("meadow_olive", scenario.meadow_olive)
+		tmat.set_shader_parameter("meadow_gold", scenario.meadow_gold)
+		tmat.set_shader_parameter("moss_deep", scenario.moss_deep)
+		tmat.set_shader_parameter("ridge_rock", scenario.ridge_rock)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = tmat
@@ -1014,6 +1021,11 @@ func _build_gravel_shoulder() -> void:
 	gsh.code = """
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
+
+uniform vec3 meadow_olive : source_color = vec3(0.32, 0.40, 0.21);
+uniform vec3 meadow_gold  : source_color = vec3(0.55, 0.47, 0.23);
+uniform vec3 moss_deep    : source_color = vec3(0.20, 0.29, 0.17);
+uniform vec3 ridge_rock   : source_color = vec3(0.42, 0.39, 0.34);
 
 varying vec3 wpos;
 
@@ -2292,8 +2304,9 @@ func _place_scenic_props() -> void:
 	# ALL vegetation batched into MultiMeshInstance3D (collapses ~1,400 nodes into ~6 draw calls!)
 	var g_prof_v: Dictionary = GraphicsSettings.get_profile()
 	var veg_shadow: bool = bool(g_prof_v.get("veg_shadow", false))
-	var tree_mult: float = float(g_prof_v.get("tree_scale", 1.0))
-	var rock_mult: float = float(g_prof_v.get("rock_scale", 1.0))
+	var tree_mult: float = float(g_prof_v.get("tree_scale", 1.0)) * (scenario.tree_density_mult if scenario != null else 1.0)
+	var rock_mult: float = float(g_prof_v.get("rock_scale", 1.0)) * (scenario.rock_density_mult if scenario != null else 1.0)
+	var birch_prob: float = scenario.birch_ratio if scenario != null else 0.32
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2026 + stage_index * 31
@@ -2320,7 +2333,7 @@ func _place_scenic_props() -> void:
 		if grove < -0.25 and d < 30.0:
 			continue
 		var y: float = _terrain_height_from_info(x, z, d, float(info_t["y"])) - 0.12
-		var use_birch: bool = rng.randf() < 0.32
+		var use_birch: bool = rng.randf() < birch_prob
 		var sc: float = rng.randf_range(0.80, 1.52)
 		var basis_t := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc * rng.randf_range(0.92, 1.18), sc))
 		var xf_t := Transform3D(basis_t, Vector3(x, y, z))

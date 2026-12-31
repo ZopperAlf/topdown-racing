@@ -26,6 +26,7 @@ var _clip_respawn: AudioStreamWAV
 var _clip_splash: AudioStreamWAV
 var _clip_water_enter: AudioStreamWAV
 var _clip_water_exit: AudioStreamWAV
+var _clip_thunder: AudioStreamWAV
 var _clip_checkpoint: AudioStreamWAV
 var _clip_click: AudioStreamWAV
 
@@ -82,6 +83,7 @@ func _ready() -> void:
 	_clip_splash      = _make_water_splash()
 	_clip_water_enter = _make_water_enter()
 	_clip_water_exit  = _make_water_exit()
+	_clip_thunder     = _make_thunder_rumble()
 	_clip_checkpoint  = _make_arpeggio([587.33, 880.0], 0.065, 0.28)
 	_clip_click      = _make_tone(880.0, 0.045, "square", 0.15, -180.0)
 
@@ -287,6 +289,10 @@ func play_water_enter(intensity: float = 1.0) -> void:
 func play_water_exit(intensity: float = 0.8) -> void:
 	var iv: float = clampf(intensity, 0.0, 1.0)
 	_play(_clip_water_exit, -16.5 + iv * 4.0 + randf_range(-1.0, 0.8), 0.86 + randf() * 0.32)
+
+func play_thunder(intensity: float = 1.0) -> void:
+	var iv: float = clampf(intensity, 0.25, 1.0)
+	_play(_clip_thunder, -11.5 + iv * 5.5 + randf_range(-1.5, 1.0), 0.84 + randf() * 0.28)
 func play_checkpoint() -> void: _play(_clip_checkpoint, -4.5)
 func play_click() -> void: _play(_clip_click, -10.0)
 
@@ -539,6 +545,28 @@ func _make_water_enter() -> AudioStreamWAV:
 		var plunge := sin(phase) * pow(1.0 - u, 2.5) * 0.34
 		var spray := lp2 * minf(u * 12.0, 1.0) * pow(1.0 - u, 1.4) * 0.82
 		s[i] = clampf(plunge + spray, -1.0, 1.0) * 0.52
+	return _pack_wav(s)
+
+func _make_thunder_rumble() -> AudioStreamWAV:
+	# Deep rolling thunderstorm rumble with distant crack & slow fade
+	var dur := 1.45
+	var n := int(SAMPLE_RATE * dur)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	var lp1 := 0.0
+	var lp2 := 0.0
+	for i in range(n):
+		var u := float(i) / float(n)
+		var t := float(i) / float(SAMPLE_RATE)
+		var white := rng.randf_range(-1.0, 1.0)
+		var c := 0.032 + 0.025 * pow(1.0 - u, 2.0)
+		lp1 = lp1 + (white - lp1) * c
+		lp2 = lp2 + (lp1 - lp2) * 0.45
+		var roll := 0.65 + 0.35 * sin(TAU * 4.2 * t + sin(TAU * 1.4 * t))
+		var env := minf(u * 10.0, 1.0) * pow(1.0 - u, 1.35)
+		s[i] = clampf(lp2 * 4.2 * roll * env, -1.0, 1.0) * 0.72
 	return _pack_wav(s)
 
 func _make_water_exit() -> AudioStreamWAV:
