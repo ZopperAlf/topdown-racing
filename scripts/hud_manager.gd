@@ -23,6 +23,12 @@ const CarCatalogScript := preload("res://scripts/car_catalog.gd")
 
 var _menu_root: Control
 var _menu_best_lbl: Label
+var _fullscreen_btn: Button
+var _fullscreen_hint_lbl: Label
+var _web_fs_supported: bool = false
+var _web_fs_active: bool = false
+var _web_fs_poll_timer: float = 0.0
+var _last_layout_profile: String = ""
 var _sel_car_idx: int = 1
 var _car_panel: PanelContainer
 var _car_prev_btn: Button
@@ -527,7 +533,23 @@ func _build_menu() -> void:
 
 	_menu_best_lbl = _make_label("REKORD  --:--.--", 12, Color(0.92, 0.88, 0.80, 0.72), HORIZONTAL_ALIGNMENT_RIGHT)
 	_menu_best_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	hdr_row.add_child(_menu_best_lbl)
+	var hdr_right_vb := VBoxContainer.new()
+	hdr_right_vb.alignment = BoxContainer.ALIGNMENT_END
+	hdr_right_vb.add_theme_constant_override("separation", 6)
+	hdr_row.add_child(hdr_right_vb)
+
+	_fullscreen_btn = _make_button("VOLLBILD", Color(0.18, 0.22, 0.28, 0.92), BauhausPalette.YELLOW, 12)
+	_fullscreen_btn.custom_minimum_size = Vector2(118, 36)
+	_fullscreen_btn.visible = false
+	_fullscreen_btn.pressed.connect(_on_fullscreen_pressed)
+	hdr_right_vb.add_child(_fullscreen_btn)
+
+	_fullscreen_hint_lbl = _make_label("Vollbild hier nicht verfügbar · Tipp: Zum Home-Bildschirm", 11, Color(0.95, 0.84, 0.56, 0.86), HORIZONTAL_ALIGNMENT_RIGHT)
+	_fullscreen_hint_lbl.visible = false
+	hdr_right_vb.add_child(_fullscreen_hint_lbl)
+
+	hdr_right_vb.add_child(_menu_best_lbl)
+	_init_web_fullscreen()
 
 	# Responsive 2-column content area (stacks cleanly vertically in Mobile Portrait!)
 	var cols := BoxContainer.new()
@@ -1553,6 +1575,15 @@ func _process(delta: float) -> void:
 			_joy_nav_cd = 0.18
 	if _menu_root and _menu_root.visible and _preview_pivot != null:
 		_preview_pivot.rotation.y += delta * 0.72
+	if OS.has_feature("web") and _menu_root and _menu_root.visible and _web_fs_supported:
+		_web_fs_poll_timer -= delta
+		if _web_fs_poll_timer <= 0.0:
+			_web_fs_poll_timer = 0.5
+			var is_fs = JavaScriptBridge.eval("!!(document.fullscreenElement || document.webkitFullscreenElement)", true)
+			var active_now: bool = bool(is_fs)
+			if active_now != _web_fs_active:
+				_web_fs_active = active_now
+				_update_web_fullscreen_ui()
 	if _banner_timer > 0.0:
 		_banner_timer -= delta
 		if _banner_timer <= 0.0:
@@ -1902,34 +1933,113 @@ func _set_fs(node: Control, sz: int) -> void:
 	if node:
 		node.add_theme_font_size_override("font_size", sz)
 
+func _init_web_fullscreen() -> void:
+	if not OS.has_feature("web"):
+		if _fullscreen_btn: _fullscreen_btn.visible = false
+		if _fullscreen_hint_lbl: _fullscreen_hint_lbl.visible = false
+		return
+	var ok = JavaScriptBridge.eval("!!(document.fullscreenEnabled || document.webkitFullscreenEnabled)", true)
+	_web_fs_supported = bool(ok)
+	_update_web_fullscreen_ui()
+
+func _on_fullscreen_pressed() -> void:
+	if not OS.has_feature("web") or not _web_fs_supported:
+		return
+	JavaScriptBridge.eval("(function(){var d=document;var el=d.documentElement;if(d.fullscreenElement||d.webkitFullscreenElement){if(d.exitFullscreen){d.exitFullscreen().catch(function(){});}else if(d.webkitExitFullscreen){d.webkitExitFullscreen();}}else{if(el.requestFullscreen){el.requestFullscreen().catch(function(){});}else if(el.webkitRequestFullscreen){el.webkitRequestFullscreen();}}})()", true)
+	_web_fs_poll_timer = 0.15
+
+func _set_web_fullscreen_state(supported: bool, active: bool) -> void:
+	_web_fs_supported = supported
+	_web_fs_active = active
+	_update_web_fullscreen_ui(true)
+
+func _update_web_fullscreen_ui(force_show_web: bool = false) -> void:
+	var is_web: bool = force_show_web or OS.has_feature("web")
+	if not is_web:
+		if _fullscreen_btn: _fullscreen_btn.visible = false
+		if _fullscreen_hint_lbl: _fullscreen_hint_lbl.visible = false
+		return
+	if _web_fs_supported:
+		if _fullscreen_btn:
+			_fullscreen_btn.visible = true
+			_fullscreen_btn.text = "FENSTER" if _web_fs_active else "VOLLBILD"
+		if _fullscreen_hint_lbl:
+			_fullscreen_hint_lbl.visible = false
+	else:
+		if _fullscreen_btn:
+			_fullscreen_btn.visible = false
+		if _fullscreen_hint_lbl:
+			_fullscreen_hint_lbl.visible = true
+
+func _get_safe_margins(vp: Vector2) -> Dictionary:
+	var out := { "left": 0.0, "right": 0.0, "top": 0.0, "bottom": 0.0 }
+	var scr_sz: Vector2i = DisplayServer.screen_get_size()
+	var safe: Rect2i = DisplayServer.get_display_safe_area()
+	if scr_sz.x <= 0 or scr_sz.y <= 0 or safe.size.x <= 0 or safe.size.y <= 0:
+		return out
+	var sx: float = vp.x / float(scr_sz.x)
+	var sy: float = vp.y / float(scr_sz.y)
+	out["left"] = clampf(float(safe.position.x) * sx, 0.0, 120.0)
+	out["top"] = clampf(float(safe.position.y) * sy, 0.0, 120.0)
+	out["right"] = clampf(float(scr_sz.x - (safe.position.x + safe.size.x)) * sx, 0.0, 120.0)
+	out["bottom"] = clampf(float(scr_sz.y - (safe.position.y + safe.size.y)) * sy, 0.0, 120.0)
+	return out
+
+func get_active_layout_profile() -> String:
+	return _last_layout_profile
+
 func _apply_responsive_layout() -> void:
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var is_port: bool = vp.y > vp.x * 1.02
 	var is_mob: bool = _is_mobile_mode() or is_port
+	var profile: String = "mobile_portrait" if is_port else ("mobile_landscape" if is_mob else "desktop")
+	_last_layout_profile = profile
+	var sm := _get_safe_margins(vp)
+	var sa_l: float = float(sm["left"])
+	var sa_r: float = float(sm["right"])
+	var sa_t: float = float(sm["top"])
+	var sa_b: float = float(sm["bottom"])
 
-	# 1. Menu typography & responsive layout (Rallye hero + clean Mobile Portrait/Landscape!)
+	# 1. Dedicated Menu Layouts: PC (desktop), Mobile Portrait, Mobile Landscape (all Safe-Area aware!)
 	if _menu_box:
-		if is_port:
+		if profile == "mobile_portrait":
 			_menu_box.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 			_menu_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-			_menu_box.offset_left = 34.0
-			_menu_box.offset_right = -34.0
-			_menu_box.offset_bottom = -44.0
-			_menu_box.offset_top = -44.0
-		elif is_mob:
+			_menu_box.offset_left = 28.0 + sa_l
+			_menu_box.offset_right = -(28.0 + sa_r)
+			_menu_box.offset_bottom = -(36.0 + sa_b)
+			_menu_box.offset_top = -(36.0 + sa_b)
+		elif profile == "mobile_landscape":
 			_menu_box.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 			_menu_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-			_menu_box.offset_left = 32.0
-			_menu_box.offset_right = -32.0
-			_menu_box.offset_bottom = -24.0
-			_menu_box.offset_top = -24.0
+			_menu_box.offset_left = 28.0 + sa_l
+			_menu_box.offset_right = -(28.0 + sa_r)
+			_menu_box.offset_bottom = -(20.0 + sa_b)
+			_menu_box.offset_top = -(20.0 + sa_b)
 		else:
 			_menu_box.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 			_menu_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 			_menu_box.offset_left = 44.0
-			_menu_box.offset_right = 1120.0
+			_menu_box.offset_right = minf(1120.0, vp.x - 44.0)
 			_menu_box.offset_bottom = -36.0
 			_menu_box.offset_top = -36.0
+
+	if _fullscreen_btn:
+		_set_fs(_fullscreen_btn, 28 if is_port else (19 if is_mob else 13))
+		_fullscreen_btn.custom_minimum_size = Vector2(210.0, 74.0) if is_port else (Vector2(154.0, 52.0) if is_mob else Vector2(118.0, 36.0))
+	if _fullscreen_hint_lbl:
+		_set_fs(_fullscreen_hint_lbl, 22 if is_port else (15 if is_mob else 11))
+		_fullscreen_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+
+	if _tl_box:
+		_tl_box.position = Vector2(28.0 + sa_l, 24.0 + sa_t)
+	if _tr_box:
+		_tr_box.offset_top = 24.0 + sa_t
+		_tr_box.offset_right = -(28.0 + sa_r)
+	if _br_box:
+		_br_box.offset_right = -(28.0 + sa_r)
+	if _bl_box:
+		_bl_box.offset_left = 28.0 + sa_l
 
 	if _menu_cols:
 		_menu_cols.vertical = is_port
@@ -2004,8 +2114,10 @@ func _apply_responsive_layout() -> void:
 		sbar.custom_minimum_size = Vector2(0.0, 18.0 if is_port else (11.0 if is_mob else 8.0))
 
 	if _menu_ctrl_lbl:
-		if is_mob:
-			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Anbremsen = Drift  ·  Oben rechts: Vollbild & Querformat"
+		if profile == "mobile_portrait":
+			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Bremse = Drift"
+		elif profile == "mobile_landscape":
+			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Anbremsen = Drift  ·  Drehen wechselt live"
 		else:
 			_menu_ctrl_lbl.text = "WASD / Pfeile / Stick / D-Pad  ·  Enter / A / R2  OK  ·  Q/E / L1/R1  Auto  ·  R  Reset"
 		_menu_ctrl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2087,6 +2199,8 @@ func _relayout_bottom_hud() -> void:
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var is_port: bool = vp.y > vp.x * 1.02
 	var is_mob: bool = _is_mobile_mode() or is_port
+	var sm := _get_safe_margins(vp)
+	var sb: float = float(sm["bottom"])
 	var br_h: float = 160.0 if is_port else (126.0 if is_mob else 90.0)
 	var bl_h: float = 82.0 if is_port else (56.0 if is_mob else 36.0)
 	if _touch_ui_on:
@@ -2094,24 +2208,24 @@ func _relayout_bottom_hud() -> void:
 			# Single clean row of enlarged Portrait buttons — speedometer sits comfortably right above!
 			var pad_h: float = clampf(vp.y * 0.12, 220.0, 420.0)
 			if _br_box:
-				var br_bot: float = -(36.0 + pad_h + 24.0)
+				var br_bot: float = -(36.0 + sb + pad_h + 24.0)
 				_br_box.offset_top = br_bot - br_h
 				_br_box.offset_bottom = br_bot
 			if _bl_box:
-				var bl_bot: float = -(36.0 + pad_h + 24.0)
+				var bl_bot: float = -(36.0 + sb + pad_h + 24.0)
 				_bl_box.offset_top = bl_bot - bl_h
 				_bl_box.offset_bottom = bl_bot
 		else:
 			if _br_box:
-				_br_box.offset_top = -208.0 - br_h
-				_br_box.offset_bottom = -208.0
+				_br_box.offset_top = -(208.0 + sb) - br_h
+				_br_box.offset_bottom = -(208.0 + sb)
 			if _bl_box:
-				_bl_box.offset_top = -196.0 - bl_h
-				_bl_box.offset_bottom = -196.0
+				_bl_box.offset_top = -(196.0 + sb) - bl_h
+				_bl_box.offset_bottom = -(196.0 + sb)
 	else:
 		if _br_box:
-			_br_box.offset_top = -24.0 - br_h
-			_br_box.offset_bottom = -24.0
+			_br_box.offset_top = -(24.0 + sb) - br_h
+			_br_box.offset_bottom = -(24.0 + sb)
 		if _bl_box:
-			_bl_box.offset_top = -24.0 - bl_h
-			_bl_box.offset_bottom = -24.0
+			_bl_box.offset_top = -(24.0 + sb) - bl_h
+			_bl_box.offset_bottom = -(24.0 + sb)

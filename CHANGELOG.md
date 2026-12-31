@@ -70,3 +70,11 @@
 - **Deutlich kürzere Ladezeiten:** Spatial-Hash-Grid (`16 m` Zellen) über die Spline-Segmente, kein doppeltes `_closest_track_dist_y()` mehr pro Terrain-Vertex sowie statischer `.glb`-Szenen-Cache → **Rally Stage 0: `3.604 ms → 1.529 ms` (`HOCH`, −58 %), `1.052 ms` (`MITTEL`, −71 %), `599 ms` (`NIEDRIG`, −83 %)**.
 - **3 Grafikstufen (`NIEDRIG`, `MITTEL`, `HOCH`, `scripts/graphics_settings.gd`):** Dauerhaft gespeichert in `user://bauhaus_gp_settings.json`, umschaltbar im **Pausenmenü** und im **Dev-Overlay** (steuert Schatten, Schatten-Distanz, Terrain-Auflösung, Vegetationsdichte, Partikel, Post-Processing und `scaling_3d_scale`). Standard auf Web/Mobile: **`MITTEL`**.
 - **Ladebildschirm mit Fortschrittsbalken (`hud_manager.gd`, `main.gd`):** Kurzer, responsiver Bauhaus-Ladebildschirm (`0 % → 100 %`) beim Wechsel **Menü → Strecke** und **Strecke → Menü**. Da der Web-Export ohne Threads läuft (`variant/thread_support=false` für GitHub Pages ohne COOP/COEP-Header), wird der Streckenaufbau **frame-weise progressiv in 8 Stufen** (`build_begin()` / `build_step()`) abgearbeitet – ohne Einfrieren und Web-sicher.
+
+### Eigene Menü-Layouts (Safe Areas) & Web-Vollbild
+- **3 eigenständige Menü-Profile mit Live-Wechsel beim Drehen (`hud_manager.gd`):**
+  - **`desktop` (PC):** kompaktes 2-Spalten-Editorial-Menü unten links (`rally_h=58 px`), Tastatur-/Controller-Hinweis.
+  - **`mobile_landscape` (Mobile quer):** flaches 2-Spalten-Layout über volle Breite innerhalb der linken/rechten/unteren **Safe Areas** (`rally_h=82 px`, gut erreichbare Touch-Flächen).
+  - **`mobile_portrait` (Mobile hochkant):** 1-spaltiges Bottom-Sheet innerhalb der **Safe Areas** mit großen Touch-Buttons (`rally_h=134 px`).
+  - Safe-Area-Abstände (`DisplayServer.get_display_safe_area()`) werden auch auf das Renn-HUD (oben links/rechts, unten links/rechts & Touch-Abstand) angewendet.
+- **Web-Vollbild-Button im Startmenü:** Prüft im Browser `document.fullscreenEnabled || document.webkitFullscreenEnabled`, schaltet zwischen **`VOLLBILD`** und **`FENSTER`** um (inkl. `Esc`-Polling). Wo der Browser kein Vollbild erlaubt (z. B. iOS Safari), wird der Button ausgeblendet und der Hinweis **„Vollbild hier nicht verfügbar · Tipp: Zum Home-Bildschirm“** angezeigt.
