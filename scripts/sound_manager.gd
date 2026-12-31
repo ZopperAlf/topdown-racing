@@ -30,6 +30,23 @@ var _clip_checkpoint: AudioStreamWAV
 var _clip_click: AudioStreamWAV
 
 var muted: bool = false
+var _loops_active: bool = false
+var _app_suspended: bool = false
+var _last_eng_db: float = -80.0
+var _last_eng_pitch: float = 1.0
+var _last_drf_db: float = -80.0
+var _last_drf_pitch: float = 1.0
+
+# Lightweight anomaly / lifecycle logging state
+var _log_timer: float = 0.0
+var _log_sfx_total: int = 0
+var _log_last_eng_playing: bool = false
+var _log_last_drf_playing: bool = false
+var _log_last_bus_mute: bool = false
+var _log_last_bus_db: float = 0.0
+var _log_last_eng_pos: float = -1.0
+var _log_stuck_count: int = 0
+var _log_nan_count: int = 0
 
 func _ready() -> void:
 	_engine_player = AudioStreamPlayer.new()
@@ -68,32 +85,185 @@ func _ready() -> void:
 	_clip_checkpoint  = _make_arpeggio([587.33, 880.0], 0.065, 0.28)
 	_clip_click      = _make_tone(880.0, 0.045, "square", 0.15, -180.0)
 
+	print("[AUDIO INIT] driver=%s mix_rate=%d output_latency=%.3f bus_count=%d master_mute=%s master_db=%.1f players=2+8" % [
+		AudioServer.get_driver_name(),
+		int(AudioServer.get_mix_rate()),
+		AudioServer.get_output_latency(),
+		AudioServer.bus_count,
+		str(AudioServer.is_bus_mute(0)),
+		AudioServer.get_bus_volume_db(0),
+	])
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			_app_suspended = true
+			_log_event("APP_SUSPEND" if what == NOTIFICATION_APPLICATION_PAUSED else "APP_FOCUS_OUT")
+			if _engine_player:
+				_engine_player.stream_paused = true
+			if _drift_player:
+				_drift_player.stream_paused = true
+			for sp: AudioStreamPlayer in _sfx_players:
+				if sp.playing:
+					sp.stop()
+		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED:
+			_app_suspended = false
+			_log_event("APP_RESUME" if what == NOTIFICATION_APPLICATION_RESUMED else "APP_FOCUS_IN")
+			if _loops_active and not muted:
+				start_loops()
+		NOTIFICATION_WM_CLOSE_REQUEST:
+			_log_event("WM_CLOSE_REQUEST")
+
+func _process(delta: float) -> void:
+	var eng_p: bool = _engine_player.playing if _engine_player else false
+	var drf_p: bool = _drift_player.playing if _drift_player else false
+	var b_mute: bool = AudioServer.is_bus_mute(0)
+	var b_db: float = AudioServer.get_bus_volume_db(0)
+
+	if eng_p != _log_last_eng_playing:
+		print("[AUDIO] engine.playing %s -> %s (pos=%.3f db=%.1f pit=%.2f)" % [str(_log_last_eng_playing), str(eng_p), _engine_player.get_playback_position(), _engine_player.volume_db, _engine_player.pitch_scale])
+		_log_last_eng_playing = eng_p
+	if drf_p != _log_last_drf_playing:
+		print("[AUDIO] drift.playing %s -> %s (pos=%.3f db=%.1f pit=%.2f)" % [str(_log_last_drf_playing), str(drf_p), _drift_player.get_playback_position(), _drift_player.volume_db, _drift_player.pitch_scale])
+		_log_last_drf_playing = drf_p
+	if b_mute != _log_last_bus_mute or absf(b_db - _log_last_bus_db) > 0.1:
+		print("[AUDIO] master bus changed mute=%s->%s db=%.1f->%.1f" % [str(_log_last_bus_mute), str(b_mute), _log_last_bus_db, b_db])
+		_log_last_bus_mute = b_mute
+		_log_last_bus_db = b_db
+
+	_log_timer += delta
+	if _log_timer >= 5.0:
+		_log_timer = 0.0
+		var eng_pos: float = _engine_player.get_playback_position() if _engine_player else -1.0
+		var eng_active: bool = eng_p and (not _engine_player.stream_paused) and (not _app_suspended)
+		if eng_active and absf(eng_pos - _log_last_eng_pos) < 0.0001:
+			_log_stuck_count += 1
+			if _log_stuck_count >= 2:
+				print("[AUDIO WARN] engine playback stuck (count=%d, pos=%.3f) -> restarting loop" % [_log_stuck_count, eng_pos])
+				_restart_loop_player(_engine_player)
+				if _loops_active and not muted:
+					_restart_loop_player(_drift_player)
+		else:
+			_log_stuck_count = 0
+		_log_last_eng_pos = eng_pos
+		var sfx_active := 0
+		for sp: AudioStreamPlayer in _sfx_players:
+			if sp.playing:
+				sfx_active += 1
+		if _log_stuck_count > 0 or _log_nan_count > 0 or b_mute:
+			print("[AUDIO HB] t=%.1fs muted=%s app_susp=%s eng=%s paused=%s pos=%.3f(stuck=%d) db=%.1f pit=%.2f | sfx=%d/8 total=%d | bus_mute=%s nan=%d" % [
+				Time.get_ticks_msec() * 0.001,
+				str(muted),
+				str(_app_suspended),
+				str(eng_p),
+				str(_engine_player.stream_paused if _engine_player else true),
+				eng_pos,
+				_log_stuck_count,
+				_engine_player.volume_db if _engine_player else -999.0,
+				_engine_player.pitch_scale if _engine_player else -1.0,
+				sfx_active,
+				_log_sfx_total,
+				str(b_mute),
+				_log_nan_count,
+			])
+
+func _restart_loop_player(p: AudioStreamPlayer) -> void:
+	if p == null or p.stream == null:
+		return
+	p.stop()
+	p.stream_paused = false
+	p.play()
+
+func _log_event(tag: String) -> void:
+	print("[AUDIO EVT] %s t=%.1fs eng=%s pos=%.3f db=%.1f drf=%s bus_mute=%s bus_db=%.1f" % [
+		tag,
+		Time.get_ticks_msec() * 0.001,
+		str(_engine_player.playing if _engine_player else false),
+		_engine_player.get_playback_position() if _engine_player else -1.0,
+		_engine_player.volume_db if _engine_player else -999.0,
+		str(_drift_player.playing if _drift_player else false),
+		str(AudioServer.is_bus_mute(0)),
+		AudioServer.get_bus_volume_db(0),
+	])
+
+func _set_player_params(p: AudioStreamPlayer, db: float, pitch: float, is_engine: bool) -> void:
+	var safe_db: float = clampf(db, -80.0, 6.0) if is_finite(db) else -80.0
+	var safe_pitch: float = clampf(pitch, 0.25, 4.0) if is_finite(pitch) else 1.0
+	if is_engine:
+		if absf(safe_db - _last_eng_db) > 0.08:
+			p.volume_db = safe_db
+			_last_eng_db = safe_db
+		if absf(safe_pitch - _last_eng_pitch) > 0.008:
+			p.pitch_scale = safe_pitch
+			_last_eng_pitch = safe_pitch
+	else:
+		if absf(safe_db - _last_drf_db) > 0.08:
+			p.volume_db = safe_db
+			_last_drf_db = safe_db
+		if absf(safe_pitch - _last_drf_pitch) > 0.008:
+			p.pitch_scale = safe_pitch
+			_last_drf_pitch = safe_pitch
+
 func start_loops() -> void:
+	if _app_suspended:
+		return
+	_loops_active = true
+	if _engine_player.stream_paused:
+		_engine_player.stream_paused = false
 	if not _engine_player.playing:
 		_engine_player.play()
+	if _drift_player.stream_paused:
+		_drift_player.stream_paused = false
 	if not _drift_player.playing:
 		_drift_player.play()
 
 func stop_loops() -> void:
-	_engine_player.volume_db = -80.0
-	_drift_player.volume_db = -80.0
+	_loops_active = false
+	if _engine_player:
+		_engine_player.volume_db = -80.0
+		_engine_player.stream_paused = true
+		_last_eng_db = -80.0
+	if _drift_player:
+		_drift_player.volume_db = -80.0
+		_drift_player.stream_paused = true
+		_last_drf_db = -80.0
 
 func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, airborne: bool, active_racing: bool) -> void:
-	if muted or not active_racing:
-		_engine_player.volume_db = lerpf(_engine_player.volume_db, -80.0, 0.2)
-		_drift_player.volume_db = lerpf(_drift_player.volume_db, -80.0, 0.25)
+	# Self-heal any non-finite input or cached player state (prevents permanent NaN silence!)
+	if not is_finite(speed_ratio) or not is_finite(_last_eng_db) or not is_finite(_last_eng_pitch) or not is_finite(_last_drf_db) or not is_finite(_last_drf_pitch):
+		_log_nan_count += 1
+		if _log_nan_count <= 5 or _log_nan_count % 60 == 0:
+			print("[AUDIO WARN] non-finite state sanitized! sr=%s (count=%d)" % [str(speed_ratio), _log_nan_count])
+		speed_ratio = 0.0 if not is_finite(speed_ratio) else speed_ratio
+		if not is_finite(_last_eng_db): _last_eng_db = -80.0; _engine_player.volume_db = -80.0
+		if not is_finite(_last_eng_pitch): _last_eng_pitch = 1.0; _engine_player.pitch_scale = 1.0
+		if not is_finite(_last_drf_db): _last_drf_db = -80.0; _drift_player.volume_db = -80.0
+		if not is_finite(_last_drf_pitch): _last_drf_pitch = 1.0; _drift_player.pitch_scale = 1.0
+
+	if muted or not active_racing or _app_suspended:
+		if _loops_active or _last_eng_db > -79.5 or _last_drf_db > -79.5:
+			stop_loops()
 		return
 	start_loops()
 	var s := clampf(speed_ratio, 0.0, 1.5)
 	var target_pitch := 0.67 + s * 1.05 + (0.26 if boost_active else 0.0) + (0.11 if airborne else 0.0)
 	var target_eng_db := -18.5 + minf(s, 1.0) * 6.5 + (2.5 if boost_active else 0.0)
-	_engine_player.pitch_scale = lerpf(_engine_player.pitch_scale, target_pitch, 0.18)
-	_engine_player.volume_db = lerpf(_engine_player.volume_db, target_eng_db, 0.18)
+	_set_player_params(
+		_engine_player,
+		lerpf(_last_eng_db, target_eng_db, 0.18),
+		lerpf(_last_eng_pitch, target_pitch, 0.18),
+		true
+	)
 
-	var target_drift_db := (-15.5 + minf(s, 1.0) * 4.0) if (drifting and not airborne and s > 0.22) else -80.0
+	var want_drift: bool = (drifting and not airborne and s > 0.22)
+	var target_drift_db := (-15.5 + minf(s, 1.0) * 4.0) if want_drift else -80.0
 	var target_drift_pitch := 0.90 + s * 0.35
-	_drift_player.volume_db = lerpf(_drift_player.volume_db, target_drift_db, 0.22)
-	_drift_player.pitch_scale = lerpf(_drift_player.pitch_scale, target_drift_pitch, 0.15)
+	_set_player_params(
+		_drift_player,
+		lerpf(_last_drf_db, target_drift_db, 0.22),
+		lerpf(_last_drf_pitch, target_drift_pitch, 0.15),
+		false
+	)
 
 func play_beep() -> void: _play(_clip_beep, -4.0)
 func play_go() -> void: _play(_clip_go, -2.5)
@@ -113,14 +283,36 @@ func play_checkpoint() -> void: _play(_clip_checkpoint, -4.5)
 func play_click() -> void: _play(_clip_click, -10.0)
 
 func _play(clip: AudioStreamWAV, vol_db: float = 0.0, pitch: float = 1.0) -> void:
-	if muted or clip == null:
+	if muted or clip == null or _app_suspended:
 		return
-	var p := _sfx_players[_sfx_idx]
-	_sfx_idx = (_sfx_idx + 1) % _sfx_players.size()
-	p.stream = clip
-	p.volume_db = vol_db
-	p.pitch_scale = pitch
-	p.play()
+	var safe_db: float = clampf(vol_db, -80.0, 6.0) if is_finite(vol_db) else -80.0
+	var safe_pitch: float = clampf(pitch, 0.25, 4.0) if is_finite(pitch) else 1.0
+	if not is_finite(vol_db) or not is_finite(pitch) or pitch <= 0.0:
+		_log_nan_count += 1
+		print("[AUDIO WARN] invalid SFX params sanitized: vol_db=%s pitch=%s (count=%d)" % [str(vol_db), str(pitch), _log_nan_count])
+
+	# Prefer an idle slot in the fixed 8-player pool so active SFX aren't cut off unnecessarily
+	var chosen: AudioStreamPlayer = null
+	var n: int = _sfx_players.size()
+	for step in range(n):
+		var idx: int = (_sfx_idx + step) % n
+		var cand: AudioStreamPlayer = _sfx_players[idx]
+		if not cand.playing:
+			chosen = cand
+			_sfx_idx = (idx + 1) % n
+			break
+	if chosen == null:
+		chosen = _sfx_players[_sfx_idx]
+		_sfx_idx = (_sfx_idx + 1) % n
+
+	# Always stop before swapping stream (prevents Web AudioWorklet voice glitches!)
+	if chosen.playing:
+		chosen.stop()
+	_log_sfx_total += 1
+	chosen.stream = clip
+	chosen.volume_db = safe_db
+	chosen.pitch_scale = safe_pitch
+	chosen.play()
 
 func _pack_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
 	var n := samples.size()

@@ -44,6 +44,10 @@
 - **Vollständige Controller-Menüsteuerung (bekanntes Rennspiel-Schema):**
   - **2D-Navigation über alle sichtbaren Buttons** (Etappe, `RALLYE STARTEN`, Sekundär-Buttons, `KI`-Drawer & Auto-Auswahl) per **D-Pad**, **linkem Stick** (Deadzone + Repeat), **Pfeiltasten** und **WASD**.
   - **Bestätigen** mit **`A` / PlayStation-`✕`** oder **Gas-Trigger (`R2 / RT`, mit Flankenerkennung & Start-Guard)**; **Zurück** mit **`B` / Kreis** (schließt `KI`-Menü / setzt Pause fort / zurück ins Menü); **Auto-Schnellwechsel** mit **`L1 / R1`** (wie `Q / E`).
+- **Mobile-/Web-Audio-Aussetzer behoben (`sound_manager.gd`, `export_presets.cfg`):**
+  - Automatisches **`AudioContext.resume()`** per `html/head_include` (bleibt bei jedem Web-Export erhalten) bei `visibilitychange`, `pageshow`, `focus`, `touchstart`/`touchend`, `pointerdown` & `keydown`.
+  - Sauberes App-/Tab-Lifecycle-Handling (`FOCUS_OUT`/`PAUSED` → `stream_paused = true`, `FOCUS_IN`/`RESUMED` → `start_loops()` + automatischer Loop-Neustart bei hängendem Playback).
+  - Echte Pause in `stop_loops()`, freier Slot + `stop()` vor `stream`-Wechsel im 8er-SFX-Pool, `is_finite()`-Selbstheilung gegen `NaN`-Vergiftung und gedrosselte `volume_db`/`pitch_scale`-Updates.
 - **Deutlich größere UI-Schrift auf dem Handy** über responsives `_apply_responsive_layout()` in `scripts/hud_manager.gd` (separate Profile für Desktop, Handy-Querformat und Hochformat).
 - **Aufgeräumte Touch-Steuerung:** `DRIFT`-Button entfernt – im Hochformat jetzt eine große, klare Reihe (`[ ◀ ] [ ▶ ]  [ BRK ] [ GAS ]`), Utility-Buttons sauber unter der Zeitanzeige.
 - **Portrait-Verfolgungskamera im KI-Rennen** mit weichem, minimalem Geschwindigkeits-Zoom-Out (`+14%`, konstanter `FOV` ohne Verzerrung).
