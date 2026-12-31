@@ -29,6 +29,7 @@ const CarCatalogScript := preload("res://scripts/car_catalog.gd")
 var hud: HudManager
 var touch_controls: TouchControlsScript
 var selected_car_index: int = 1 # Default: Valenza HF (Tier B)
+var selected_stage_index: int = 0 # Default: Nordic Valley (Leicht)
 var ai_car_indices: Array[int] = [0, 2, 3]
 var ghost: GhostRecorder
 var camera: Camera3D
@@ -55,8 +56,10 @@ var _waiting_for_start_press: bool = false
 var _start_press_guard: float = 0.0
 var shake_amount: float = 0.0
 var race_elapsed: float = 0.0
+var best_rally_times: Dictionary = {}
 var best_rally_time: float = INF
 var current_track_is_rally: bool = false
+var current_track_stage_index: int = -1
 var _rally_cam_target: Vector3 = Vector3.ZERO
 var _cam_zoom_smooth: float = 0.0
 
@@ -93,6 +96,7 @@ func _ready() -> void:
 	hud.start_race_pressed.connect(_start_race_mode)
 	hud.start_time_trial_pressed.connect(_start_time_trial_mode)
 	hud.start_rally_pressed.connect(_start_rally_mode)
+	hud.stage_selected.connect(_on_stage_selected)
 	hud.car_selected.connect(_on_car_selected)
 	hud.ai_car_cycle_requested.connect(_on_ai_car_cycle)
 	hud.ai_cars_randomize_requested.connect(_on_ai_cars_randomize)
@@ -150,6 +154,8 @@ func _bind_joy_btn(action: String, btn: JoyButton) -> void:
 	InputMap.action_add_event(action, ev)
 
 func _load_rally_best() -> void:
+	best_rally_times.clear()
+	best_rally_time = INF
 	if not FileAccess.file_exists(RALLY_SAVE_PATH):
 		return
 	var f := FileAccess.open(RALLY_SAVE_PATH, FileAccess.READ)
@@ -158,29 +164,53 @@ func _load_rally_best() -> void:
 	var parsed = JSON.parse_string(f.get_as_text())
 	f.close()
 	if typeof(parsed) == TYPE_DICTIONARY:
-		var bt: float = float(parsed.get("best_time", -1.0))
-		best_rally_time = bt if bt > 0.0 else INF
+		if parsed.has("best_times") and typeof(parsed["best_times"]) == TYPE_DICTIONARY:
+			var bt_dict: Dictionary = parsed["best_times"]
+			for k in bt_dict.keys():
+				best_rally_times[str(k)] = float(bt_dict[k])
+		elif parsed.has("best_time"):
+			var bt: float = float(parsed.get("best_time", -1.0))
+			if bt > 0.0:
+				best_rally_times["0"] = bt
+		_sync_active_rally_best()
+
+func _sync_active_rally_best() -> void:
+	var key := str(selected_stage_index)
+	best_rally_time = float(best_rally_times[key]) if best_rally_times.has(key) else INF
 
 func _save_rally_best(t: float) -> bool:
-	if t < best_rally_time:
+	var key := str(selected_stage_index)
+	var prev: float = float(best_rally_times[key]) if best_rally_times.has(key) else INF
+	if t < prev:
+		best_rally_times[key] = t
 		best_rally_time = t
 		var f := FileAccess.open(RALLY_SAVE_PATH, FileAccess.WRITE)
 		if f != null:
-			f.store_string(JSON.stringify({ "best_time": best_rally_time }))
+			f.store_string(JSON.stringify({ "best_times": best_rally_times, "best_time": best_rally_time }))
 			f.close()
 		return true
 	return false
 
+func _on_stage_selected(idx: int) -> void:
+	var n: int = TrackBuilder.STAGES.size()
+	selected_stage_index = ((idx % n) + n) % n
+	_sync_active_rally_best()
+	sound.play_click()
+	if hud:
+		hud.set_selected_stage(selected_stage_index, best_rally_time)
+
 func _rebuild_track(want_rally: bool) -> void:
-	if current_track_is_rally == want_rally and track != null:
+	var want_stage: int = selected_stage_index if want_rally else -1
+	if current_track_is_rally == want_rally and current_track_stage_index == want_stage and track != null:
 		return
 	current_track_is_rally = want_rally
+	current_track_stage_index = want_stage
 	if track != null:
 		track.queue_free()
 	track = TrackBuilder.new()
 	add_child(track)
 	move_child(track, 0)
-	track.build(want_rally)
+	track.build(want_rally, selected_stage_index)
 
 func _setup_environment() -> void:
 	var we := WorldEnvironment.new()
@@ -396,6 +426,7 @@ func _enter_attract_menu() -> void:
 	_rebuild_track(false)
 	_spawn_cars(true)
 	hud.set_selected_car(selected_car_index)
+	hud.set_selected_stage(selected_stage_index, best_rally_time)
 	hud.set_ai_cars(ai_car_indices)
 	hud.show_menu(ghost.best_time)
 
@@ -434,7 +465,7 @@ func _begin_session() -> void:
 	var start_port_follow: bool = (vp_start.y > vp_start.x * 1.02 and mode == GameMode.RACE)
 	if (mode == GameMode.RALLY or start_port_follow) and player_car != null:
 		var p_start: Vector3 = player_car.global_position
-		_rally_cam_target = Vector3(p_start.x, 0.0, p_start.z)
+		_rally_cam_target = Vector3(p_start.x, p_start.y, p_start.z)
 		var init_off := Vector3(0.0, 62.0, 48.0) if start_port_follow else Vector3(0.0, 54.0, 44.0)
 		camera.position = _rally_cam_target + init_off
 		camera.look_at(_rally_cam_target, Vector3.UP)
@@ -741,13 +772,13 @@ func _update_camera(delta: float) -> void:
 	var use_follow_cam: bool = (state != GameState.MENU and player_car != null and (mode == GameMode.RALLY or use_portrait_race_follow))
 
 	if use_follow_cam:
-		# Calm, rock-steady scrolling telephoto camera (Rallye + Portrait-Mode Race!)
-		var car_xz := Vector3(player_car.global_position.x, 0.0, player_car.global_position.z)
+		# Calm, rock-steady scrolling telephoto camera (follows true 3D hill elevation!)
+		var car_xyz := Vector3(player_car.global_position.x, player_car.global_position.y, player_car.global_position.z)
 		var vel_xz := Vector3(player_car.velocity.x, 0.0, player_car.velocity.z)
 		var lead: Vector3 = vel_xz * 0.14
 		if lead.length() > 4.5:
 			lead = lead.normalized() * 4.5
-		var raw_target: Vector3 = car_xz + lead
+		var raw_target: Vector3 = car_xyz + lead
 		_rally_cam_target = _rally_cam_target.lerp(raw_target, 1.0 - exp(-5.0 * delta))
 
 		# Minimal, ultra-smooth speed-based zoom out (no FOV warping!)
@@ -761,7 +792,7 @@ func _update_camera(delta: float) -> void:
 		camera.fov = BASE_CAM_FOV
 		camera.look_at(_rally_cam_target, Vector3.UP)
 		if ambient_motes:
-			ambient_motes.position = Vector3(_rally_cam_target.x, 8.0, _rally_cam_target.z)
+			ambient_motes.position = Vector3(_rally_cam_target.x, _rally_cam_target.y + 8.0, _rally_cam_target.z)
 		if key_sun:
 			key_sun.directional_shadow_max_distance = 155.0
 		return

@@ -20,6 +20,14 @@
 - **Fahrzeugspezifische Start-Drehzahlanzeige (`LaunchRpmGauge`):** 4 runde analoge Zifferblätter passend zur jeweiligen Ära (*Firth MK2*, *Valenza HF*, *Sapporo B22*, *Alpen 4S*) plus digitales 80er-LED-Segment-Display für das Topmodell *Monza B4* – jeweils mit eigenem Optimalbereich und **ausbalanciertem Start-Bonus** (`PERFEKT`: `1.14× / 0.45 s` + `3.2` Impuls statt altem `8.5`-Ruck).
 
 ### Strecke & Checkpoints
+- **3 neue Rallye-Strecken (insgesamt 4 mit Schwierigkeitsstufen)** inkl. Streckenauswahl im Startmenü und separaten Bestzeiten:
+  - **1. Nordic Valley** *(LEICHT)* — weites Tal, sanfte Hügel, 2 Bäche
+  - **2. Pine Ridge** *(MITTEL)* — Waldgrat mit deutlicher Steigung/Gefälle (`+14 m`), Schotter-Wechsel
+  - **3. Amber Canyon** *(SCHWER)* — Sand-Canyon mit Kuppen, Senken & Felsen-Schikanen
+  - **4. Fjord Hairpins** *(EXPERTE)* — steiler Gebirgspass (`+22 m`) mit engen Kehren, Felsen & Tonnen
+- **Natürliche 3D-Steigungen & Gefälle** (inkl. Schwerkraft-Schub bergab / Widerstand bergauf und Fahrzeug-Nickwinkel); **Sprungschanzen deaktiviert** (Code bleibt erhalten).
+- **Statische & dynamische Hindernisse:** Felsen an Streckenrändern als feste Kollision (`collision_posts`), **Reifenstapel & Ölfässer** als umfahrbare Physik-Props (`knockables`), die beim Treffer weggeschleudert werden.
+- **Unveränderliche Co-Driver-Ansagen (`_build_fixed_pacenotes()`):** Kurventyp, Richtung und Hindernis (z. B. `SCHARFE RECHTS`, `LEICHTE LINKS`, `BACH`, `FELSEN!`) werden einmal fest aus der Streckengeometrie berechnet – nur die Distanz zählt herunter.
 - **Rallye-Checkpoints** gehen jetzt komplett von Mauer zu Mauer (Pfosten bündig an den Außenmauern, `22.1 m` Querbalken, `21.6 m` Bodenstreifen inkl. Curb-Anpassung in Kurven).
 - **Echte Kollision für Checkpoint-Pfosten** (`TrackBuilder.collision_posts` + `StaticBody3D` auf Layer 1) mit Abprall, Sound, Funken und schwerem Crash bei hohem Tempo.
 

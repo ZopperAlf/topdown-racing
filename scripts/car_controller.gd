@@ -381,12 +381,12 @@ func _set_spark_color(col: Color) -> void:
 func reset_to_grid(slot_index: int) -> void:
 	var slot := track.get_grid_transform(slot_index)
 	var pos: Vector3 = slot["pos"]
-	global_position = Vector3(pos.x, track.ROAD_Y, pos.z)
+	global_position = Vector3(pos.x, pos.y + track.ROAD_Y, pos.z)
 	heading = float(slot["yaw"])
 	velocity = Vector3.ZERO
 	speed = 0.0
-	height_y = track.ROAD_Y
-	ground_y = track.ROAD_Y
+	height_y = pos.y + track.ROAD_Y
+	ground_y = pos.y + track.ROAD_Y
 	vert_vel = 0.0
 	airborne = false
 	on_ramp_prev = false
@@ -450,12 +450,12 @@ func reset_to_grid(slot_index: int) -> void:
 func reset_to_track(silent: bool = false) -> void:
 	var sp := track.sample_at_s(current_s)
 	var pos: Vector3 = sp["pos"]
-	global_position = Vector3(pos.x, TrackBuilder.ROAD_Y, pos.z)
+	global_position = Vector3(pos.x, pos.y + TrackBuilder.ROAD_Y, pos.z)
 	heading = atan2(-(sp["tan"] as Vector3).x, -(sp["tan"] as Vector3).z)
 	velocity = Vector3.ZERO
 	speed = 0.0
-	height_y = TrackBuilder.ROAD_Y
-	ground_y = TrackBuilder.ROAD_Y
+	height_y = pos.y + TrackBuilder.ROAD_Y
+	ground_y = pos.y + TrackBuilder.ROAD_Y
 	vert_vel = 0.0
 	airborne = false
 	on_ramp_prev = false
@@ -818,10 +818,18 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 
 	# Solid wall physics (you CAN jump clean over the 1.05m wall, then crash & respawn!)
 	var q := track.query_closest(global_position)
+	var q_pos := q["pos"] as Vector3
 	var q_nor := q["normal"] as Vector3
 	var q_lat := float(q["lateral"])
+	var q_slope := float(q.get("slope", 0.0))
 	var max_lat := TrackBuilder.WALL_HALF_WIDTH - 1.15
-	var wall_top_y := 1.15
+	var wall_top_y := q_pos.y + 1.15
+
+	# Subtle natural gravity pull uphill / acceleration boost downhill on 3D Rallye slopes!
+	if not airborne and not crashing and absf(q_slope) > 0.004:
+		var fwd_dir := get_forward_vec()
+		var aligned_slope: float = q_slope * fwd_dir.dot(q["tan"] as Vector3)
+		velocity -= fwd_dir * (aligned_slope * 13.5 * delta)
 
 	if absf(q_lat) > TrackBuilder.WALL_HALF_WIDTH + 0.35:
 		over_wall = true
@@ -859,7 +867,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 			var pp: Vector3 = post_d["pos"]
 			var pr: float = float(post_d["radius"])
 			var ph: float = float(post_d["height"])
-			if height_y > ph + 0.3:
+			if (height_y - pp.y) > ph + 0.3:
 				continue
 			var dx_p: float = global_position.x - pp.x
 			var dz_p: float = global_position.z - pp.z
@@ -883,6 +891,27 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 						drift_charge = 0.0
 						drift_tier = 0
 
+	# Knockable barrels & tire stacks (scatter dramatically on hit with tiny car bump!)
+	if not over_wall and not track.knockables.is_empty():
+		var car_kp_r: float = 1.18
+		for k_d: Dictionary in track.knockables:
+			if bool(k_d["hit"]):
+				continue
+			var kp: Vector3 = k_d["pos"]
+			var kr: float = float(k_d["radius"])
+			var dx_k: float = kp.x - global_position.x
+			var dz_k: float = kp.z - global_position.z
+			var md_k: float = car_kp_r + kr
+			if dx_k * dx_k + dz_k * dz_k < md_k * md_k:
+				k_d["hit"] = true
+				var pdir := Vector3(dx_k, 0.0, dz_k).normalized()
+				var hit_spd: float = maxf(speed, 7.0)
+				k_d["vel"] = (pdir * 0.55 + (velocity.normalized() if speed > 1.0 else pdir) * 0.75) * (hit_spd * 0.85) + Vector3(0.0, randf_range(3.6, 6.4), 0.0)
+				k_d["ang_vel"] = Vector3(randf_range(-9.0, 9.0), randf_range(-8.0, 8.0), randf_range(-9.0, 9.0))
+				velocity *= 0.94
+				if wall_bump_cooldown <= 0.0:
+					apply_impact(-pdir * 0.8, 0.22, false, false)
+
 	# Boost pads (only inside the track!)
 	if not airborne and not over_wall and not crashing and boost_pad_cooldown <= 0.0:
 		var bp := track.query_boost_pad(global_position)
@@ -896,7 +925,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	# Uses exact analytical previous->current ramp-local coordinates (zero jitter/snags!)
 	# synced millimeter-exact with the Jolt 3D StaticBody3D concave mesh on Layer 2.
 	# ==========================================================================
-	var terrain_floor: float = track.terrain_height(global_position.x, global_position.z) if over_wall else TrackBuilder.ROAD_Y
+	var road_elev: float = q_pos.y + TrackBuilder.ROAD_Y
+	var terrain_floor: float = track.terrain_height(global_position.x, global_position.z) if over_wall else road_elev
 	var on_deck_now := false
 	var deck_y_now: float = terrain_floor
 	var deck_normal_now: Vector3 = Vector3.UP
@@ -1111,6 +1141,9 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 				target_pitch = 0.068 if boost_timer > 0.0 else (0.042 + wheelspin * 0.045)
 			elif want_brake:
 				target_pitch = -0.072
+			# Match true 3D road climb/descent pitch naturally!
+			var road_pitch: float = atan(clampf(q_slope * get_forward_vec().dot(q["tan"] as Vector3), -0.35, 0.35))
+			target_pitch = clampf(target_pitch + road_pitch, -0.38, 0.38)
 		body_pitch = lerpf(body_pitch, target_pitch, clampf(delta * 7.8, 0.0, 1.0))
 
 		var target_roll := clampf(-turn_input * (speed / MAX_SPEED) * 0.165, -0.18, 0.18)

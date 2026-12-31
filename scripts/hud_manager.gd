@@ -8,6 +8,7 @@ extends CanvasLayer
 signal start_race_pressed
 signal start_time_trial_pressed
 signal start_rally_pressed
+signal stage_selected(index: int)
 signal car_selected(index: int)
 signal ai_car_cycle_requested(slot: int)
 signal ai_cars_randomize_requested
@@ -44,6 +45,15 @@ var _ai_rand_btn: Button
 var _ai_row: BoxContainer
 var _ai_car_btns: Array[Button] = []
 var _ai_car_indices: Array[int] = [0, 2, 3]
+var _sel_stage_idx: int = 0
+var _stage_panel: PanelContainer
+var _stage_prev_btn: Button
+var _stage_next_btn: Button
+var _stage_badge_panel: PanelContainer
+var _stage_badge_lbl: Label
+var _stage_name_lbl: Label
+var _stage_desc_lbl: Label
+var _stage_best_lbl: Label
 var _hud_root: Control
 var _pos_card: PanelContainer
 var _pos_big: Label
@@ -88,6 +98,17 @@ class PaceNoteIcon extends Control:
 					var u: float = float(k) / 12.0
 					wpts.append(Vector2(8.0 + u * 46.0, y + sin(u * TAU * 1.5) * 4.0))
 				draw_polyline(wpts, stroke_col, 4.0, true)
+			return
+		if kind == "ROCK":
+			var rpts := PackedVector2Array([
+				Vector2(10.0, 44.0), Vector2(20.0, 18.0), Vector2(36.0, 12.0),
+				Vector2(50.0, 24.0), Vector2(54.0, 44.0)
+			])
+			draw_colored_polygon(rpts, Color(stroke_col.r, stroke_col.g, stroke_col.b, 0.35))
+			draw_polyline(PackedVector2Array([
+				Vector2(10.0, 44.0), Vector2(20.0, 18.0), Vector2(36.0, 12.0),
+				Vector2(50.0, 24.0), Vector2(54.0, 44.0), Vector2(10.0, 44.0)
+			]), stroke_col, 4.0, true)
 			return
 		if kind == "JUMP":
 			var jpts := PackedVector2Array([
@@ -595,6 +616,52 @@ func _build_menu() -> void:
 		_ai_car_btns.append(ab)
 
 	set_ai_cars(_ai_car_indices)
+
+	# Rallye stage selector (4 stages with distinct difficulty, elevation & obstacles!)
+	_stage_panel = PanelContainer.new()
+	var st_sb := BauhausPalette.make_stylebox(Color(1.0, 1.0, 1.0, 0.05), HAIRLINE, 1, Vector2.ZERO, 8)
+	st_sb.content_margin_left = 12
+	st_sb.content_margin_right = 12
+	st_sb.content_margin_top = 8
+	st_sb.content_margin_bottom = 8
+	_stage_panel.add_theme_stylebox_override("panel", st_sb)
+	vb.add_child(_stage_panel)
+
+	var st_row := HBoxContainer.new()
+	st_row.add_theme_constant_override("separation", 10)
+	st_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_stage_panel.add_child(st_row)
+
+	_stage_prev_btn = _make_button("<", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 18)
+	_stage_prev_btn.custom_minimum_size = Vector2(40, 38)
+	_stage_prev_btn.pressed.connect(func(): stage_selected.emit(_sel_stage_idx - 1))
+	st_row.add_child(_stage_prev_btn)
+
+	_stage_badge_panel = PanelContainer.new()
+	_stage_badge_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(BauhausPalette.TEAL, Color(1, 1, 1, 0.24), 1, Vector2.ZERO, 6))
+	_stage_badge_lbl = _make_label("LEICHT", 12, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	_stage_badge_lbl.custom_minimum_size = Vector2(78, 0)
+	_stage_badge_panel.add_child(_stage_badge_lbl)
+	st_row.add_child(_stage_badge_panel)
+
+	var st_txt := VBoxContainer.new()
+	st_txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	st_txt.add_theme_constant_override("separation", 0)
+	st_row.add_child(st_txt)
+	_stage_name_lbl = _make_label("Nordic Valley", 15, BauhausPalette.CREAM)
+	_stage_desc_lbl = _make_label("Weites Tal · Sanfte Hügel · 2 Bäche", 10, Color(0.92, 0.88, 0.80, 0.72))
+	st_txt.add_child(_stage_name_lbl)
+	st_txt.add_child(_stage_desc_lbl)
+
+	_stage_best_lbl = _make_label("--:--.--", 12, BauhausPalette.YELLOW, HORIZONTAL_ALIGNMENT_RIGHT)
+	st_row.add_child(_stage_best_lbl)
+
+	_stage_next_btn = _make_button(">", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 18)
+	_stage_next_btn.custom_minimum_size = Vector2(40, 38)
+	_stage_next_btn.pressed.connect(func(): stage_selected.emit(_sel_stage_idx + 1))
+	st_row.add_child(_stage_next_btn)
+
+	set_selected_stage(0, INF)
 
 	var btn_row := BoxContainer.new()
 	_menu_btn_row = btn_row
@@ -1176,18 +1243,22 @@ func update_pacenote(note: Dictionary) -> void:
 	if kind == "WATER":
 		bg = Color(0.08, 0.30, 0.38, 0.90)
 		accent = Color("#7BE8FF")
-		label_txt = "BACH!"
+		label_txt = str(note.get("label", "BACH!"))
+	elif kind == "ROCK":
+		bg = Color(0.46, 0.24, 0.12, 0.92)
+		accent = Color("#FFCF82")
+		label_txt = str(note.get("label", "FELSEN!"))
 	elif kind == "JUMP":
 		bg = Color(0.46, 0.30, 0.06, 0.90)
 		accent = BauhausPalette.YELLOW
-		label_txt = "SPRUNG"
+		label_txt = str(note.get("label", "SPRUNG"))
 	else:
-		var side_txt := "RECHTS" if dir_sign > 0 else "LINKS"
-		label_txt = "%s %d" % [side_txt, grade]
+		# Use the FIXED immutable label baked from track geometry (never flickers!)
+		label_txt = str(note.get("label", ("RECHTS" if dir_sign > 0 else "LINKS")))
 		if grade <= 2:
 			bg = Color(0.58, 0.14, 0.10, 0.92)
 			accent = Color("#FFD699")
-		elif grade <= 4:
+		elif grade <= 3:
 			bg = Color(0.56, 0.34, 0.08, 0.90)
 			accent = Color("#FFF0C2")
 		else:
@@ -1409,6 +1480,22 @@ func set_selected_car(idx: int) -> void:
 
 	_rebuild_preview_car(spec)
 
+func set_selected_stage(idx: int, stage_best: float) -> void:
+	var n: int = TrackBuilder.STAGES.size()
+	_sel_stage_idx = ((idx % n) + n) % n
+	var cfg: Dictionary = TrackBuilder.STAGES[_sel_stage_idx]
+	var col: Color = cfg.get("col", BauhausPalette.TEAL) as Color
+	if _stage_badge_lbl:
+		_stage_badge_lbl.text = str(cfg.get("difficulty", "LEICHT"))
+	if _stage_badge_panel:
+		_stage_badge_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(col, Color(1, 1, 1, 0.26), 1, Vector2.ZERO, 6))
+	if _stage_name_lbl:
+		_stage_name_lbl.text = "RALLYE %d/%d · %s" % [_sel_stage_idx + 1, n, str(cfg.get("name", ""))]
+	if _stage_desc_lbl:
+		_stage_desc_lbl.text = str(cfg.get("desc", ""))
+	if _stage_best_lbl:
+		_stage_best_lbl.text = "BEST " + format_time(stage_best)
+
 func set_ai_cars(indices: Array[int]) -> void:
 	_ai_car_indices = indices.duplicate()
 	for i in range(mini(_ai_car_btns.size(), indices.size())):
@@ -1511,6 +1598,16 @@ func _apply_responsive_layout() -> void:
 	for ab: Button in _ai_car_btns:
 		_set_fs(ab, 28 if is_port else (18 if is_mob else 12))
 		ab.custom_minimum_size = Vector2(0.0, 74.0 if is_port else (48.0 if is_mob else 34.0))
+	_set_fs(_stage_badge_lbl, 24 if is_port else (18 if is_mob else 12))
+	_set_fs(_stage_name_lbl, 30 if is_port else (22 if is_mob else 15))
+	_set_fs(_stage_desc_lbl, 20 if is_port else (15 if is_mob else 10))
+	_set_fs(_stage_best_lbl, 24 if is_port else (18 if is_mob else 12))
+	if _stage_prev_btn:
+		_set_fs(_stage_prev_btn, 36 if is_port else (24 if is_mob else 18))
+		_stage_prev_btn.custom_minimum_size = Vector2(82.0, 76.0) if is_port else (Vector2(56.0, 52.0) if is_mob else Vector2(40.0, 38.0))
+	if _stage_next_btn:
+		_set_fs(_stage_next_btn, 36 if is_port else (24 if is_mob else 18))
+		_stage_next_btn.custom_minimum_size = Vector2(82.0, 76.0) if is_port else (Vector2(56.0, 52.0) if is_mob else Vector2(40.0, 38.0))
 	if _menu_ctrl_lbl:
 		if is_mob:
 			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Anbremsen = Drift  ·  Blauer Button: Vollbild & Querformat"

@@ -13,12 +13,69 @@ const WALL_HALF_WIDTH := 10.8
 const SAMPLE_COUNT := 260
 const ROAD_Y := 0.06
 
+const STAGES: Array[Dictionary] = [
+	{
+		"id": "nordic_valley",
+		"name": "Nordic Valley",
+		"short": "NORDIC VALLEY",
+		"difficulty": "LEICHT",
+		"stars": 1,
+		"col": Color("#38A882"),
+		"desc": "Weites Tal · Sanfte Hügel · 2 Bäche",
+		"stream_fracs": [0.47, 0.74],
+		"puddle_count": 6,
+		"boulder_count": 2,
+		"prop_count": 10,
+	},
+	{
+		"id": "pine_ridge",
+		"name": "Pine Ridge",
+		"short": "PINE RIDGE",
+		"difficulty": "MITTEL",
+		"stars": 2,
+		"col": Color("#4A85B5"),
+		"desc": "Waldgrat · Steigung & Gefälle · Schotter",
+		"stream_fracs": [0.56],
+		"puddle_count": 5,
+		"boulder_count": 5,
+		"prop_count": 16,
+	},
+	{
+		"id": "amber_canyon",
+		"name": "Amber Canyon",
+		"short": "AMBER CANYON",
+		"difficulty": "SCHWER",
+		"stars": 3,
+		"col": Color("#E09F26"),
+		"desc": "Sand-Canyon · Kuppen & Felsen-Schikanen",
+		"stream_fracs": [],
+		"puddle_count": 2,
+		"boulder_count": 9,
+		"prop_count": 20,
+	},
+	{
+		"id": "fjord_hairpins",
+		"name": "Fjord Hairpins",
+		"short": "FJORD HAIRPINS",
+		"difficulty": "EXPERTE",
+		"stars": 4,
+		"col": Color("#D9422C"),
+		"desc": "Steiler Pass · Kehren · Felsen & Tonnen",
+		"stream_fracs": [0.42],
+		"puddle_count": 4,
+		"boulder_count": 11,
+		"prop_count": 24,
+	},
+]
+
 var is_rally_stage: bool = false
+var stage_index: int = 0
 
 var points: Array[Vector3] = []
 var tangents: Array[Vector3] = []
 var normals: Array[Vector3] = []
 var curvatures: Array[float] = []
+var slopes: Array[float] = []
 var cum_len: Array[float] = []
 var total_length: float = 1.0
 
@@ -26,6 +83,8 @@ var boost_pads: Array[Dictionary] = []
 var ramps: Array[Dictionary] = []
 var checkpoints: Array[Dictionary] = []
 var collision_posts: Array[Dictionary] = []
+var knockables: Array[Dictionary] = []
+var pacenotes: Array[Dictionary] = []
 var puddles: Array[Dictionary] = []
 var streams: Array[Dictionary] = []
 
@@ -40,8 +99,9 @@ var _tribune_scene: PackedScene
 var _boost_shader: Shader
 var _water_shader: Shader
 
-func build(p_rally_stage: bool = false) -> void:
+func build(p_rally_stage: bool = false, p_stage_index: int = 0) -> void:
 	is_rally_stage = p_rally_stage
+	stage_index = clampi(p_stage_index, 0, STAGES.size() - 1)
 	_arch_scene    = load("res://assets/models/prop_arch.glb")
 	_ramp_scene    = load("res://assets/models/prop_ramp.glb")
 	_pine_scene    = load("res://assets/models/prop_pine.glb")
@@ -60,34 +120,130 @@ func build(p_rally_stage: bool = false) -> void:
 	_build_rally_guardrails()
 	_build_start_finish_graphics()
 	collision_posts.clear()
+	knockables.clear()
+	pacenotes.clear()
 	if is_rally_stage:
 		_build_rally_checkpoints()
 		_build_rally_water_features()
-	# Boost pads intentionally disabled per user preference
+		_build_rally_obstacles()
+		_build_fixed_pacenotes()
+	# Boost pads & jump ramps intentionally disabled per user preference (kept on disk for later!)
 	boost_pads.clear()
-	_place_ramps()
+	ramps.clear()
 	_place_scenic_props()
+
+func _physics_process(delta: float) -> void:
+	# Animate knocked barrels & tire stacks with crisp gravity, road bounce & tumble!
+	if knockables.is_empty():
+		return
+	for k_d: Dictionary in knockables:
+		if not bool(k_d["hit"]):
+			continue
+		var node := k_d["node"] as Node3D
+		if node == null or bool(k_d["settled"]):
+			continue
+		var vel: Vector3 = k_d["vel"]
+		var avel: Vector3 = k_d["ang_vel"]
+		vel.y -= 24.0 * delta
+		node.position += vel * delta
+		node.rotation += avel * delta
+		var floor_y: float = float(k_d["floor_y"])
+		if node.position.y < floor_y:
+			node.position.y = floor_y
+			if absf(vel.y) > 2.2:
+				vel.y = absf(vel.y) * 0.36
+				vel.x *= 0.72
+				vel.z *= 0.72
+				avel *= 0.65
+			else:
+				vel.y = 0.0
+				vel.x *= exp(-5.0 * delta)
+				vel.z *= exp(-5.0 * delta)
+				avel *= exp(-5.5 * delta)
+				if vel.length() < 0.25 and avel.length() < 0.3:
+					k_d["settled"] = true
+		k_d["vel"] = vel
+		k_d["ang_vel"] = avel
 
 func _control_points() -> Array[Vector3]:
 	if is_rally_stage:
-		# EPIC long scrolling Nordic A -> B Special Stage (~490m!) winding from South to North!
-		return [
-			Vector3( -6.0, 0.0,   72.0), # A: Start Service Village (fast tarmac launch)
-			Vector3( -6.0, 0.0,   38.0), # Straight launch into first sweeper
-			Vector3( 22.0, 0.0,   14.0), # Fast right 4 -> gravel transition
-			Vector3(  6.0, 0.0,  -16.0), # Left 3 gravel bend
-			Vector3(-34.0, 0.0,  -26.0), # Sweeping left 3 -> Hairpin approach!
-			Vector3(-42.0, 0.0,  -56.0), # Hairpin Right 1 (dramatic rally drift!)
-			Vector3(  4.0, 0.0,  -66.0), # Forest mud sprint + puddles!
-			Vector3( 42.0, 0.0,  -84.0), # First wide flowing stream ford!
-			Vector3( 36.0, 0.0, -122.0), # Tight Left 2 switchback
-			Vector3(-14.0, 0.0, -138.0), # Long wide golden sand sweeper
-			Vector3(-48.0, 0.0, -168.0), # Fast Right 3 crest (jump ramp!)
-			Vector3(-22.0, 0.0, -206.0), # Second sparkling valley stream ford!
-			Vector3( 28.0, 0.0, -222.0), # Gravel chicane + puddles
-			Vector3( 38.0, 0.0, -258.0), # Fast Left 4 onto final tarmac
-			Vector3(  4.0, 0.0, -296.0), # B: Mountain Finish Arch!
-		]
+		match stage_index:
+			1: # PINE RIDGE (Mittel — climbing forest ridge, rolling S-bends, +14m climb & plunge!)
+				return [
+					Vector3( -4.0,  0.0,   78.0),
+					Vector3( -4.0,  1.2,   40.0),
+					Vector3( 24.0,  4.2,   12.0),
+					Vector3( 36.0,  8.4,  -22.0),
+					Vector3(  6.0, 12.2,  -42.0),
+					Vector3(-28.0, 14.0,  -68.0), # Ridge crest!
+					Vector3(-42.0, 11.4, -104.0),
+					Vector3(-12.0,  7.6, -128.0), # Downhill plunge!
+					Vector3( 28.0,  4.2, -148.0),
+					Vector3( 46.0,  2.8, -184.0),
+					Vector3( 14.0,  5.0, -214.0), # Forest stream valley climb
+					Vector3(-24.0,  9.2, -238.0),
+					Vector3(-30.0, 12.0, -278.0),
+					Vector3(  4.0,  8.8, -316.0),
+					Vector3( 22.0,  4.6, -346.0),
+				]
+			2: # AMBER CANYON (Schwer — fast wide sand crests, boulder chicanes, dramatic dips!)
+				return [
+					Vector3(  0.0,  0.0,   84.0),
+					Vector3(  0.0,  2.0,   44.0),
+					Vector3( 34.0,  6.5,   16.0),
+					Vector3( 52.0,  3.2,  -20.0), # Fast dip!
+					Vector3( 22.0,  8.8,  -54.0), # Crest!
+					Vector3(-26.0, 11.5,  -72.0),
+					Vector3(-56.0,  7.0, -106.0),
+					Vector3(-36.0,  2.2, -146.0), # Deep canyon floor!
+					Vector3( 18.0,  5.6, -162.0),
+					Vector3( 56.0, 10.4, -196.0),
+					Vector3( 40.0, 12.6, -236.0),
+					Vector3(-16.0,  9.0, -256.0),
+					Vector3(-48.0,  4.8, -288.0),
+					Vector3(-24.0,  1.8, -326.0),
+					Vector3( 18.0,  3.8, -360.0),
+					Vector3(  8.0,  6.2, -396.0),
+				]
+			3: # FJORD HAIRPINS (Experte — steep mountain pass, consecutive tight switchbacks, +22m!)
+				return [
+					Vector3(  0.0,  0.0,   88.0),
+					Vector3(  0.0,  1.5,   50.0),
+					Vector3( 34.0,  5.2,   28.0),
+					Vector3( 48.0,  9.0,   -4.0), # Switchback 1
+					Vector3(  2.0, 12.4,  -18.0),
+					Vector3(-44.0, 15.6,  -38.0), # Switchback 2
+					Vector3(-38.0, 18.2,  -78.0),
+					Vector3( 12.0, 20.5,  -92.0), # Summit approach
+					Vector3( 50.0, 22.0, -124.0), # Mountain Pass Summit!
+					Vector3( 18.0, 18.0, -152.0), # Steep descent + ford!
+					Vector3(-34.0, 13.4, -168.0),
+					Vector3(-54.0,  9.8, -206.0), # Switchback 3
+					Vector3(-10.0,  6.6, -226.0),
+					Vector3( 42.0,  3.8, -248.0),
+					Vector3( 48.0,  7.4, -288.0), # Final climb
+					Vector3(  4.0, 11.2, -312.0),
+					Vector3(-30.0, 14.2, -346.0),
+					Vector3(  2.0, 16.0, -384.0),
+				]
+			_: # NORDIC VALLEY (Leicht — gentle rolling hills, 2 sparkling streams!)
+				return [
+					Vector3( -6.0, 0.0,   72.0), # A: Start Service Village
+					Vector3( -6.0, 0.6,   38.0),
+					Vector3( 22.0, 2.2,   14.0),
+					Vector3(  6.0, 3.6,  -16.0),
+					Vector3(-34.0, 2.4,  -26.0),
+					Vector3(-42.0, 1.0,  -56.0),
+					Vector3(  4.0, 0.4,  -66.0),
+					Vector3( 42.0, 0.0,  -84.0), # Stream ford 1 (flat bed!)
+					Vector3( 36.0, 1.8, -122.0),
+					Vector3(-14.0, 3.4, -138.0),
+					Vector3(-48.0, 2.0, -168.0),
+					Vector3(-22.0, 0.0, -206.0), # Stream ford 2 (flat bed!)
+					Vector3( 28.0, 1.6, -222.0),
+					Vector3( 38.0, 3.0, -258.0),
+					Vector3(  4.0, 2.0, -296.0), # B: Mountain Finish Arch!
+				]
 	return [
 		Vector3(  0.0, 0.0,  29.0),
 		Vector3( 30.0, 0.0,  29.0),
@@ -127,7 +283,8 @@ func _sample_spline() -> void:
 		for k in range(steps_per_seg):
 			var t: float = float(k) / float(steps_per_seg)
 			var pt: Vector3 = _catmull_rom(p0, p1, p2, p3, t)
-			pt.y = 0.0
+			if not is_rally_stage:
+				pt.y = 0.0
 			if not dense.is_empty():
 				dense_len.append(dense_len[-1] + dense[-1].distance_to(pt))
 			dense.append(pt)
@@ -172,25 +329,27 @@ func _sample_spline() -> void:
 	tangents.clear()
 	normals.clear()
 	curvatures.clear()
+	slopes.clear()
 	for i in range(SAMPLE_COUNT):
 		var prev_idx: int = maxi(i - 1, 0) if is_rally_stage else ((i - 1 + SAMPLE_COUNT) % SAMPLE_COUNT)
 		var next_idx: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
 		var prev: Vector3 = points[prev_idx]
 		var curr: Vector3 = points[i]
 		var next: Vector3 = points[next_idx]
-		var tang: Vector3 = (next - prev).normalized()
-		tang.y = 0.0
-		tang = tang.normalized()
+		var d_raw: Vector3 = next - prev
+		var horz_len: float = maxf(Vector2(d_raw.x, d_raw.z).length(), 0.001)
+		slopes.append(d_raw.y / horz_len)
+		var tang := Vector3(d_raw.x, 0.0, d_raw.z).normalized()
 		tangents.append(tang)
 		normals.append(Vector3(-tang.z, 0.0, tang.x))
-		var v1: Vector3 = (curr - prev)
-		var v2: Vector3 = (next - curr)
+		var v1 := Vector3(curr.x - prev.x, 0.0, curr.z - prev.z)
+		var v2 := Vector3(next.x - curr.x, 0.0, next.z - curr.z)
 		if v1.length_squared() < 0.0001 or v2.length_squared() < 0.0001:
 			curvatures.append(0.0)
 		else:
 			v1 = v1.normalized()
 			v2 = v2.normalized()
-			var seg_l: float = maxf(prev.distance_to(next) * 0.5, 0.001)
+			var seg_l: float = maxf(horz_len * 0.5, 0.001)
 			curvatures.append((v1.x * v2.z - v1.z * v2.x) / seg_l)
 
 func sample_at_s(s: float) -> Dictionary:
@@ -204,14 +363,18 @@ func sample_at_s(s: float) -> Dictionary:
 	var t: Vector3 = tangents[i0].lerp(tangents[i1], u).normalized()
 	var n: Vector3 = Vector3(-t.z, 0.0, t.x)
 	var c: float = lerpf(curvatures[i0], curvatures[i1], u)
-	return { "pos": p, "tan": t, "normal": n, "curvature": c, "index": i0 }
+	var slp: float = lerpf(slopes[i0], slopes[i1], u)
+	return { "pos": p, "tan": t, "normal": n, "curvature": c, "slope": slp, "index": i0 }
 
 func query_closest(world_pos: Vector3) -> Dictionary:
-	var p := Vector3(world_pos.x, 0.0, world_pos.z)
+	var px: float = world_pos.x
+	var pz: float = world_pos.z
 	var best_i := 0
 	var best_d2 := INF
 	for i in range(SAMPLE_COUNT):
-		var d2: float = p.distance_squared_to(points[i])
+		var dx: float = px - points[i].x
+		var dz: float = pz - points[i].z
+		var d2: float = dx * dx + dz * dz
 		if d2 < best_d2:
 			best_d2 = d2
 			best_i = i
@@ -219,38 +382,43 @@ func query_closest(world_pos: Vector3) -> Dictionary:
 	var next_i: int = mini(best_i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((best_i + 1) % SAMPLE_COUNT)
 	var seg_a: Vector3 = points[best_i]
 	var seg_b: Vector3 = points[next_i]
-	var seg_v: Vector3 = seg_b - seg_a
-	var t_next: float = clampf((p - seg_a).dot(seg_v) / maxf(seg_v.length_squared(), 0.001), 0.0, 1.0)
-	var c_next: Vector3 = seg_a + seg_v * t_next
-	var d_next: float = p.distance_squared_to(c_next)
+	var avx: float = seg_b.x - seg_a.x
+	var avz: float = seg_b.z - seg_a.z
+	var t_next: float = clampf(((px - seg_a.x) * avx + (pz - seg_a.z) * avz) / maxf(avx * avx + avz * avz, 0.001), 0.0, 1.0)
+	var c_next: Vector3 = seg_a.lerp(seg_b, t_next)
+	var d_next: float = (px - c_next.x) * (px - c_next.x) + (pz - c_next.z) * (pz - c_next.z)
 
 	var seg_p: Vector3 = points[prev_i]
-	var seg_pv: Vector3 = seg_a - seg_p
-	var t_prev: float = clampf((p - seg_p).dot(seg_pv) / maxf(seg_pv.length_squared(), 0.001), 0.0, 1.0)
-	var c_prev: Vector3 = seg_p + seg_pv * t_prev
-	var d_prev: float = p.distance_squared_to(c_prev)
+	var pvx: float = seg_a.x - seg_p.x
+	var pvz: float = seg_a.z - seg_p.z
+	var t_prev: float = clampf(((px - seg_p.x) * pvx + (pz - seg_p.z) * pvz) / maxf(pvx * pvx + pvz * pvz, 0.001), 0.0, 1.0)
+	var c_prev: Vector3 = seg_p.lerp(seg_a, t_prev)
+	var d_prev: float = (px - c_prev.x) * (px - c_prev.x) + (pz - c_prev.z) * (pz - c_prev.z)
 
 	var seg_len: float = total_length / (float(SAMPLE_COUNT - 1) if is_rally_stage else float(SAMPLE_COUNT))
 	var s_val: float
 	var c_pos: Vector3
 	var tang: Vector3
+	var slp: float
 	if d_prev < d_next and prev_i != best_i:
 		s_val = (float(prev_i) + t_prev) * seg_len
 		c_pos = c_prev
 		tang = tangents[prev_i].lerp(tangents[best_i], t_prev).normalized()
+		slp = lerpf(slopes[prev_i], slopes[best_i], t_prev)
 	else:
 		s_val = (float(best_i) + t_next) * seg_len
 		c_pos = c_next
 		tang = tangents[best_i].lerp(tangents[next_i], t_next).normalized()
+		slp = lerpf(slopes[best_i], slopes[next_i], t_next)
 	if not is_rally_stage:
 		s_val = fposmod(s_val, total_length)
 	else:
 		s_val = clampf(s_val, 0.0, total_length)
 	var n: Vector3 = Vector3(-tang.z, 0.0, tang.x)
-	var signed_lat: float = (p - c_pos).dot(n)
+	var signed_lat: float = (px - c_pos.x) * n.x + (pz - c_pos.z) * n.z
 	return {
 		"s": s_val, "pos": c_pos, "tan": tang, "normal": n,
-		"lateral": signed_lat, "dist": absf(signed_lat),
+		"lateral": signed_lat, "dist": absf(signed_lat), "slope": slp,
 	}
 
 ## Returns road-surface type ID at world position:
@@ -326,20 +494,28 @@ func query_boost_pad(world_pos: Vector3) -> Dictionary:
 			return { "hit": true, "dir": ptan, "pad": pad }
 	return { "hit": false }
 
-# Deterministic rolling Nordic hillside height function (0.0 around track!)
-func _min_dist_to_track(x: float, z: float) -> float:
+# Deterministic rolling Nordic hillside height function (hugs true 3D road elevation!)
+func _closest_track_dist_y(x: float, z: float) -> Dictionary:
 	var best_d2 := INF
-	var p := Vector3(x, 0.0, z)
+	var best_y := 0.0
 	for i in range(0, SAMPLE_COUNT, 2):
-		var d2: float = p.distance_squared_to(points[i])
+		var dx: float = x - points[i].x
+		var dz: float = z - points[i].z
+		var d2: float = dx * dx + dz * dz
 		if d2 < best_d2:
 			best_d2 = d2
-	return sqrt(best_d2)
+			best_y = points[i].y
+	return { "d": sqrt(best_d2), "y": best_y }
+
+func _min_dist_to_track(x: float, z: float) -> float:
+	return float(_closest_track_dist_y(x, z)["d"])
 
 func terrain_height(x: float, z: float) -> float:
-	var d: float = _min_dist_to_track(x, z)
+	var info := _closest_track_dist_y(x, z)
+	var d: float = float(info["d"])
+	var base_y: float = float(info["y"])
 	if d <= 12.2:
-		return 0.0
+		return base_y - 0.14 if is_rally_stage else 0.0
 	var blend: float = smoothstep(12.2, 31.0, d)
 	# Gentle harmonic rolling Scandinavian hills
 	var n1: float = sin(x * 0.032 + 0.6) * cos(z * 0.038 - 0.3)
@@ -349,8 +525,9 @@ func terrain_height(x: float, z: float) -> float:
 	if is_rally_stage:
 		# Scenic canyon valley walls flanking West & East + mountain backdrop past Finish B
 		var valley_wall: float = smoothstep(52.0, 118.0, absf(x)) * (18.0 + 7.0 * sin(z * 0.035))
-		var north_peak: float = (1.0 - smoothstep(-368.0, -304.0, z)) * (22.0 + 8.0 * cos(x * 0.045))
-		return (maxf(hills, 0.0) + valley_wall + north_peak) * blend
+		var end_z: float = points[SAMPLE_COUNT - 1].z
+		var north_peak: float = (1.0 - smoothstep(end_z - 72.0, end_z - 8.0, z)) * (22.0 + 8.0 * cos(x * 0.045))
+		return base_y - 0.14 + (maxf(hills, 0.0) + valley_wall + north_peak) * blend
 	# Dramatic scenic alpine ridge rising behind the north side of the GP track
 	var back_ridge: float = (1.0 - smoothstep(-108.0, -34.0, z)) * (16.5 + 7.5 * sin(x * 0.048 + 0.5))
 	var side_ridge: float = smoothstep(64.0, 128.0, absf(x)) * (9.5 + 4.0 * cos(z * 0.055))
@@ -358,11 +535,24 @@ func terrain_height(x: float, z: float) -> float:
 	return (maxf(hills, 0.0) + back_ridge + side_ridge) * blend * fg_clear
 
 func _build_rolling_terrain() -> void:
+	var min_x := -130.0
+	var max_x := 130.0
+	var min_z := -160.0
+	var max_z := 130.0
+	if is_rally_stage:
+		min_x = INF; max_x = -INF; min_z = INF; max_z = -INF
+		for pt: Vector3 in points:
+			min_x = minf(min_x, pt.x)
+			max_x = maxf(max_x, pt.x)
+			min_z = minf(min_z, pt.z)
+			max_z = maxf(max_z, pt.z)
+		min_x -= 115.0; max_x += 115.0; min_z -= 115.0; max_z += 95.0
 	var nx := 104 if is_rally_stage else 124
 	var nz := 156 if is_rally_stage else 96
-	var w := 260.0 if is_rally_stage else 360.0
-	var d := 520.0 if is_rally_stage else 290.0
-	var z_off := -115.0 if is_rally_stage else -12.0
+	var w: float = (max_x - min_x) if is_rally_stage else 360.0
+	var d: float = (max_z - min_z) if is_rally_stage else 290.0
+	var x_off: float = ((min_x + max_x) * 0.5) if is_rally_stage else 0.0
+	var z_off: float = ((min_z + max_z) * 0.5) if is_rally_stage else -12.0
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
@@ -371,7 +561,7 @@ func _build_rolling_terrain() -> void:
 	for j in range(nz + 1):
 		var vz: float = (float(j) / float(nz) - 0.5) * d + z_off
 		for i in range(nx + 1):
-			var vx: float = (float(i) / float(nx) - 0.5) * w
+			var vx: float = (float(i) / float(nx) - 0.5) * w + x_off
 			var vy: float = terrain_height(vx, vz)
 			grid_p[j * (nx + 1) + i] = Vector3(vx, vy, vz)
 
@@ -772,10 +962,10 @@ func _build_rally_guardrails() -> void:
 			last_i_b = i1_b
 			last_o_b = o1_b
 
-			var i0_t: Vector3 = Vector3(i0_b.x, wall_h, i0_b.z)
-			var i1_t: Vector3 = Vector3(i1_b.x, wall_h, i1_b.z)
-			var o0_t: Vector3 = Vector3(o0_b.x, wall_h, o0_b.z)
-			var o1_t: Vector3 = Vector3(o1_b.x, wall_h, o1_b.z)
+			var i0_t: Vector3 = Vector3(i0_b.x, i0_b.y + 0.05 + wall_h, i0_b.z)
+			var i1_t: Vector3 = Vector3(i1_b.x, i1_b.y + 0.05 + wall_h, i1_b.z)
+			var o0_t: Vector3 = Vector3(o0_b.x, o0_b.y + 0.05 + wall_h, o0_b.z)
+			var o1_t: Vector3 = Vector3(o1_b.x, o1_b.y + 0.05 + wall_h, o1_b.z)
 
 			# Top cap (slightly brighter sunlit concrete)
 			st.set_color(wall_col.lightened(0.08))
@@ -1192,8 +1382,12 @@ func _build_rally_water_features() -> void:
 	streams.clear()
 	puddles.clear()
 
-	# 2 scenic small flowing streams cutting perpendicular across the rally road & valley!
-	var stream_fracs: Array[float] = [0.47, 0.74]
+	# Stage-specific flowing streams cutting perpendicular across the road & valley!
+	var stage_cfg: Dictionary = STAGES[stage_index]
+	var stream_fracs_raw: Array = stage_cfg.get("stream_fracs", [0.47, 0.74])
+	var stream_fracs: Array[float] = []
+	for sf in stream_fracs_raw:
+		stream_fracs.append(float(sf))
 	var stream_mat := ShaderMaterial.new()
 	stream_mat.shader = _water_shader
 	stream_mat.set_shader_parameter("is_stream", 1.0)
@@ -1242,8 +1436,8 @@ func _build_rally_water_features() -> void:
 
 		streams.append({ "pos": pos, "tan": tang, "normal": nor, "half_len": 3.55, "s": s })
 
-	# 7 shimmering rainwater puddles scattered across the longer special stage!
-	var puddle_specs := [
+	# Stage-specific rainwater puddles scattered across the special stage!
+	var all_puddles: Array[Dictionary] = [
 		{ "f": 0.22, "lat":  1.8, "r": 3.0 },
 		{ "f": 0.35, "lat": -1.5, "r": 3.6 },
 		{ "f": 0.41, "lat":  2.0, "r": 3.3 },
@@ -1252,6 +1446,10 @@ func _build_rally_water_features() -> void:
 		{ "f": 0.81, "lat":  1.4, "r": 3.0 },
 		{ "f": 0.89, "lat": -1.6, "r": 2.8 },
 	]
+	var p_count: int = mini(int(stage_cfg.get("puddle_count", 6)), all_puddles.size())
+	var puddle_specs: Array[Dictionary] = []
+	for pi in range(p_count):
+		puddle_specs.append(all_puddles[pi])
 	var puddle_mat := ShaderMaterial.new()
 	puddle_mat.shader = _water_shader
 	puddle_mat.set_shader_parameter("is_stream", 0.0)
@@ -1272,61 +1470,204 @@ func _build_rally_water_features() -> void:
 		# Trigger strictly inside visible puddle water area (not damp rim!)
 		puddles.append({ "pos": ppos, "radius": rad * 0.76 })
 
-## Authentic WRC / Art of Rally co-driver pace-note lookup for upcoming corner, water, or jump!
-func query_upcoming_pacenote(s: float, speed: float) -> Dictionary:
+func _build_rally_obstacles() -> void:
+	# Deterministic stage-specific STATIC boulders + KNOCKABLE tire stacks & rally barrels!
+	var stage_cfg: Dictionary = STAGES[stage_index]
+	var boulder_n: int = int(stage_cfg.get("boulder_count", 2))
+	var prop_n: int = int(stage_cfg.get("prop_count", 10))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4201 + stage_index * 777
+
+	# Materials for knockable rally barrels & stacked tires
+	var mat_barrel_a := BauhausPalette.make_matte(Color("#D1452C"), 0.56, 0.16)
+	var mat_barrel_b := BauhausPalette.make_matte(Color("#E8AA24"), 0.56, 0.14)
+	var mat_band := BauhausPalette.make_matte(Color("#EFE8D8"), 0.50, 0.08)
+	var mat_tire := BauhausPalette.make_matte(Color("#1A1C20"), 0.86, 0.04)
+
+	var barrel_m := CylinderMesh.new()
+	barrel_m.top_radius = 0.44
+	barrel_m.bottom_radius = 0.44
+	barrel_m.height = 1.12
+	barrel_m.radial_segments = 14
+	var band_m := CylinderMesh.new()
+	band_m.top_radius = 0.455
+	band_m.bottom_radius = 0.455
+	band_m.height = 0.24
+	band_m.radial_segments = 14
+	var tire_m := TorusMesh.new()
+	tire_m.inner_radius = 0.24
+	tire_m.outer_radius = 0.54
+	tire_m.rings = 14
+	tire_m.ring_segments = 8
+
+	# 1. Static solid boulders sitting along outer/shoulder hazards (registered in collision_posts!)
+	for bi in range(boulder_n):
+		var frac: float = lerpf(0.14, 0.86, float(bi + 0.5) / float(maxi(boulder_n, 1)))
+		var s: float = frac * total_length
+		# Avoid blocking stream crossings or checkpoints directly
+		var too_close := false
+		for st_d: Dictionary in streams:
+			if absf(s - float(st_d["s"])) < 14.0:
+				too_close = true
+		for cp_d: Dictionary in checkpoints:
+			if absf(s - float(cp_d["s"])) < 11.0:
+				too_close = true
+		if too_close:
+			continue
+		var sp := sample_at_s(s)
+		var pos: Vector3 = sp["pos"]
+		var nor: Vector3 = sp["normal"]
+		var side: float = 1.0 if (bi % 2 == 0) else -1.0
+		var lat: float = side * rng.randf_range(5.4, 7.6) # right on road edge / shoulder!
+		var bpos: Vector3 = pos + nor * lat
+		var scale_f: float = rng.randf_range(0.95, 1.40)
+
+		if _rock_scene:
+			var rk := _rock_scene.instantiate() as Node3D
+			rk.position = bpos + Vector3(0.0, ROAD_Y - 0.16, 0.0)
+			rk.rotation.y = rng.randf() * TAU
+			rk.scale = Vector3(scale_f, scale_f * 0.88, scale_f)
+			add_child(rk)
+
+		collision_posts.append({
+			"pos": bpos,
+			"radius": 0.95 * scale_f,
+			"height": 1.9 * scale_f,
+			"kind": "BOULDER",
+			"s": s,
+		})
+
+	# 2. Knockable tire stacks & oil drums (scatter dramatically when hit!)
+	for pi in range(prop_n):
+		var frac_p: float = lerpf(0.10, 0.92, float(pi + 0.35) / float(maxi(prop_n, 1)))
+		var sp_p := sample_at_s(frac_p * total_length)
+		var pos_p: Vector3 = sp_p["pos"]
+		var nor_p: Vector3 = sp_p["normal"]
+		var side_p: float = -1.0 if (pi % 2 == 0) else 1.0
+		var lat_p: float = side_p * rng.randf_range(4.2, 8.2)
+		var ppos: Vector3 = pos_p + nor_p * lat_p
+
+		var root := Node3D.new()
+		var base_y: float = pos_p.y + ROAD_Y
+		var is_barrel: bool = (pi % 2 == 0)
+		if is_barrel:
+			root.position = Vector3(ppos.x, base_y + 0.56, ppos.z)
+			var bm := MeshInstance3D.new()
+			bm.mesh = barrel_m
+			bm.material_override = mat_barrel_a if (pi % 4 == 0) else mat_barrel_b
+			root.add_child(bm)
+			var st_mi := MeshInstance3D.new()
+			st_mi.mesh = band_m
+			st_mi.material_override = mat_band
+			root.add_child(st_mi)
+		else:
+			root.position = Vector3(ppos.x, base_y + 0.24, ppos.z)
+			for tk in range(2):
+				var tm := MeshInstance3D.new()
+				tm.mesh = tire_m
+				tm.material_override = mat_tire
+				tm.position = Vector3(0.0, float(tk) * 0.30, 0.0)
+				root.add_child(tm)
+		add_child(root)
+
+		knockables.append({
+			"node": root,
+			"pos": ppos,
+			"floor_y": base_y + (0.44 if is_barrel else 0.24),
+			"radius": 0.62 if is_barrel else 0.68,
+			"hit": false,
+			"settled": false,
+			"vel": Vector3.ZERO,
+			"ang_vel": Vector3.ZERO,
+		})
+
+func _build_fixed_pacenotes() -> void:
+	# Precompute FIXED, IMMUTABLE co-driver notes directly from track geometry ONCE!
+	# Labels NEVER flicker or change depending on car speed or lateral position.
+	pacenotes.clear()
 	if not is_rally_stage:
-		return { "active": false }
-	var look_max: float = clampf(56.0 + speed * 2.1, 56.0, 125.0)
-	var look_min: float = 8.0
+		return
 
-	# Priority 1: check upcoming stream ford
+	# 1. Fixed corner segments grouped by contiguous turn sign
+	var i := 4
+	while i < SAMPLE_COUNT - 4:
+		var c: float = curvatures[i]
+		if absf(c) < 0.020:
+			i += 1
+			continue
+		var dir_sign: int = 1 if c > 0.0 else -1
+		var start_i: int = i
+		var peak_abs: float = absf(c)
+		while i < SAMPLE_COUNT - 4 and signf(curvatures[i]) == float(dir_sign) and absf(curvatures[i]) >= 0.016:
+			peak_abs = maxf(peak_abs, absf(curvatures[i]))
+			i += 1
+		var end_i: int = i
+		if end_i - start_i < 3:
+			continue
+
+		var grade := 5
+		var label_prefix := "LEICHTE"
+		if peak_abs >= 0.064:
+			grade = 1
+			label_prefix = "HAARNADEL"
+		elif peak_abs >= 0.045:
+			grade = 2
+			label_prefix = "SCHARFE"
+		elif peak_abs >= 0.030:
+			grade = 3
+			label_prefix = "MITTEL"
+
+		var side_word := "RECHTS" if dir_sign > 0 else "LINKS"
+		var fixed_txt: String = "%s %s" % [label_prefix, side_word] if grade != 3 else "%s %s" % [side_word, label_prefix]
+		pacenotes.append({
+			"kind": "TURN",
+			"dir": dir_sign,
+			"grade": grade,
+			"label": fixed_txt,
+			"s": cum_len[start_i],
+			"s_end": cum_len[mini(end_i, SAMPLE_COUNT - 1)],
+		})
+
+	# 2. Fixed stream ford warnings
 	for st_d: Dictionary in streams:
-		var ds: float = float(st_d["s"]) - s
-		if ds > look_min and ds < look_max * 0.85:
-			return { "active": true, "kind": "WATER", "dir": 0, "grade": 0, "dist": int(roundf(ds)) }
+		var s_st: float = float(st_d["s"])
+		pacenotes.append({
+			"kind": "WATER", "dir": 0, "grade": 0, "label": "BACH",
+			"s": s_st, "s_end": s_st + 8.0,
+		})
 
-	# Priority 2: check upcoming jump ramp
-	for r_d: Dictionary in ramps:
-		var dr: float = float(r_d["s"]) - s
-		if dr > look_min and dr < look_max * 0.85:
-			return { "active": true, "kind": "JUMP", "dir": 0, "grade": 0, "dist": int(roundf(dr)) }
+	# 3. Fixed static boulder hazard warnings
+	for post_d: Dictionary in collision_posts:
+		if str(post_d.get("kind", "")) == "BOULDER":
+			var sb: float = float(post_d.get("s", 0.0))
+			pacenotes.append({
+				"kind": "ROCK", "dir": 0, "grade": 0, "label": "FELSEN!",
+				"s": sb, "s_end": sb + 5.0,
+			})
 
-	# Priority 3: scan ahead for sharpest upcoming corner & grade it 1 (hairpin) .. 6 (slight bend)
-	var peak_c := 0.0
-	var peak_abs := 0.0
-	var peak_d := 0.0
-	var step := 6.0
-	var d: float = look_min
-	while d <= look_max:
-		var sp := sample_at_s(s + d)
-		var c: float = float(sp["curvature"])
-		var ac: float = absf(c)
-		if ac > peak_abs:
-			peak_abs = ac
-			peak_c = c
-			peak_d = d
-		d += step
+	pacenotes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["s"]) < float(b["s"])
+	)
 
-	if peak_abs < 0.016:
+## Returns the FIXED immutable upcoming co-driver note (ONLY distance counts down; type/label NEVER changes!)
+func query_upcoming_pacenote(s: float, _speed: float) -> Dictionary:
+	if not is_rally_stage or pacenotes.is_empty():
 		return { "active": false }
-
-	var grade: int = 6
-	if peak_abs >= 0.068:
-		grade = 1 # Hairpin!
-	elif peak_abs >= 0.052:
-		grade = 2
-	elif peak_abs >= 0.039:
-		grade = 3
-	elif peak_abs >= 0.029:
-		grade = 4
-	elif peak_abs >= 0.021:
-		grade = 5
-	else:
-		grade = 6
-
-	# Positive curvature in our spline turns clockwise/right; negative turns left
-	var dir_sign: int = 1 if peak_c > 0.0 else -1
-	return { "active": true, "kind": "TURN", "dir": dir_sign, "grade": grade, "dist": int(roundf(peak_d)) }
+	const LOOK_AHEAD := 110.0
+	for pn: Dictionary in pacenotes:
+		var s_start: float = float(pn["s"])
+		var s_end: float = float(pn["s_end"])
+		if s <= s_end and (s_start - s) <= LOOK_AHEAD:
+			var dist_val: int = maxi(int(roundf(s_start - s)), 0)
+			return {
+				"active": true,
+				"kind": str(pn["kind"]),
+				"dir": int(pn["dir"]),
+				"grade": int(pn["grade"]),
+				"label": str(pn["label"]),
+				"dist": dist_val,
+			}
+	return { "active": false }
 
 func _create_boost_shader() -> void:
 	_boost_shader = Shader.new()
