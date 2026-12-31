@@ -312,9 +312,9 @@ func _sample_spline() -> void:
 		var u: float = (target - l0) / maxf(l1 - l0, 0.0001)
 		points.append(p0.lerp(p1, clampf(u, 0.0, 1.0)))
 
-	# Gentle Laplacian smoothing passes guarantee generous corner radius (> 14m)
+	# Generous Laplacian smoothing passes guarantee smooth corner radii & hill curves
 	# so offset walls, curbs & earth bands NEVER fold or flicker inside tight hairpins!
-	for _pass in range(4):
+	for _pass in range(6):
 		var smoothed: Array[Vector3] = []
 		smoothed.resize(SAMPLE_COUNT)
 		for i in range(SAMPLE_COUNT):
@@ -494,17 +494,27 @@ func query_boost_pad(world_pos: Vector3) -> Dictionary:
 			return { "hit": true, "dir": ptan, "pad": pad }
 	return { "hit": false }
 
-# Deterministic rolling Nordic hillside height function (hugs true 3D road elevation!)
+# Deterministic rolling Nordic hillside height function (continuous segment projection!)
 func _closest_track_dist_y(x: float, z: float) -> Dictionary:
 	var best_d2 := INF
 	var best_y := 0.0
-	for i in range(0, SAMPLE_COUNT, 2):
-		var dx: float = x - points[i].x
-		var dz: float = z - points[i].z
+	var seg_n: int = (SAMPLE_COUNT - 1) if is_rally_stage else SAMPLE_COUNT
+	for i in range(seg_n):
+		var j: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
+		var a: Vector3 = points[i]
+		var b: Vector3 = points[j]
+		var vx: float = b.x - a.x
+		var vz: float = b.z - a.z
+		var denom: float = vx * vx + vz * vz
+		var t: float = clampf(((x - a.x) * vx + (z - a.z) * vz) / maxf(denom, 0.0001), 0.0, 1.0)
+		var cx: float = a.x + vx * t
+		var cz: float = a.z + vz * t
+		var dx: float = x - cx
+		var dz: float = z - cz
 		var d2: float = dx * dx + dz * dz
 		if d2 < best_d2:
 			best_d2 = d2
-			best_y = points[i].y
+			best_y = lerpf(a.y, b.y, t)
 	return { "d": sqrt(best_d2), "y": best_y }
 
 func _min_dist_to_track(x: float, z: float) -> float:
@@ -514,10 +524,10 @@ func terrain_height(x: float, z: float) -> float:
 	var info := _closest_track_dist_y(x, z)
 	var d: float = float(info["d"])
 	var base_y: float = float(info["y"])
-	if d <= 12.4:
-		# Deep enough below road corridor so coarse terrain chords NEVER poke through slopes!
-		return base_y - 0.65 if is_rally_stage else 0.0
-	var blend: float = smoothstep(12.4, 34.0, d)
+	if d <= 13.5:
+		# Safely buried well underneath road, curbs & retaining walls!
+		return base_y - 2.2 if is_rally_stage else 0.0
+	var blend: float = smoothstep(13.5, 36.0, d)
 	# Gentle harmonic rolling Scandinavian hills
 	var n1: float = sin(x * 0.032 + 0.6) * cos(z * 0.038 - 0.3)
 	var n2: float = sin((x * 0.055 - z * 0.042) + 1.4) * 0.52
@@ -528,7 +538,7 @@ func terrain_height(x: float, z: float) -> float:
 		var valley_wall: float = smoothstep(52.0, 118.0, absf(x)) * (18.0 + 7.0 * sin(z * 0.035))
 		var end_z: float = points[SAMPLE_COUNT - 1].z
 		var north_peak: float = (1.0 - smoothstep(end_z - 72.0, end_z - 8.0, z)) * (22.0 + 8.0 * cos(x * 0.045))
-		return base_y - 0.65 + (maxf(hills, 0.0) + valley_wall + north_peak) * blend
+		return base_y - 2.2 + (maxf(hills, 0.0) + valley_wall + north_peak + 2.0) * blend
 	# Dramatic scenic alpine ridge rising behind the north side of the GP track
 	var back_ridge: float = (1.0 - smoothstep(-108.0, -34.0, z)) * (16.5 + 7.5 * sin(x * 0.048 + 0.5))
 	var side_ridge: float = smoothstep(64.0, 128.0, absf(x)) * (9.5 + 4.0 * cos(z * 0.055))
@@ -558,13 +568,16 @@ func _build_rolling_terrain() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	var grid_p: Array[Vector3] = []
+	var grid_d: Array[float] = []
 	grid_p.resize((nx + 1) * (nz + 1))
+	grid_d.resize((nx + 1) * (nz + 1))
 	for j in range(nz + 1):
 		var vz: float = (float(j) / float(nz) - 0.5) * d + z_off
 		for i in range(nx + 1):
 			var vx: float = (float(i) / float(nx) - 0.5) * w + x_off
-			var vy: float = terrain_height(vx, vz)
-			grid_p[j * (nx + 1) + i] = Vector3(vx, vy, vz)
+			var info_g := _closest_track_dist_y(vx, vz)
+			grid_d[j * (nx + 1) + i] = float(info_g["d"])
+			grid_p[j * (nx + 1) + i] = Vector3(vx, terrain_height(vx, vz), vz)
 
 	for j in range(nz):
 		for i in range(nx):
@@ -572,6 +585,9 @@ func _build_rolling_terrain() -> void:
 			var idx10: int = idx00 + 1
 			var idx01: int = (j + 1) * (nx + 1) + i
 			var idx11: int = idx01 + 1
+			# Skip terrain quads completely inside the solid road+shoulder corridor (zero sand spikes!)
+			if is_rally_stage and grid_d[idx00] < 10.6 and grid_d[idx10] < 10.6 and grid_d[idx01] < 10.6 and grid_d[idx11] < 10.6:
+				continue
 			var p00: Vector3 = grid_p[idx00]
 			var p10: Vector3 = grid_p[idx10]
 			var p01: Vector3 = grid_p[idx01]
@@ -666,9 +682,9 @@ func _build_gravel_shoulder() -> void:
 			var raw_o1: Vector3 = points[j] + normals[j] * (side * outer_w) + Vector3(0, 0.032, 0)
 			var o0: Vector3 = last_out if i > 0 else raw_o0
 			var o1: Vector3 = raw_o1
-			# On tight inner apexes, clamp forward motion cleanly instead of skipping a slice!
+			# On tight inner apexes, clamp forward XZ cleanly while preserving true 3D elevation!
 			if (o1 - o0).dot(tangents[i]) < 0.02:
-				o1 = o0
+				o1 = Vector3(o0.x, p1.y + 0.032, o0.z)
 			last_out = o1
 
 			var v0: float = float(i) / float(SAMPLE_COUNT) * 36.0
@@ -942,8 +958,8 @@ func _build_rally_guardrails() -> void:
 	for side: float in [-1.0, 1.0]:
 		var inner_off: float = side * WALL_HALF_WIDTH
 		var outer_off: float = side * (WALL_HALF_WIDTH + wall_thick)
-		var last_i_b: Vector3 = points[0] + normals[0] * inner_off + Vector3(0, -0.85, 0)
-		var last_o_b: Vector3 = points[0] + normals[0] * outer_off + Vector3(0, -0.85, 0)
+		var last_i_b: Vector3 = points[0] + normals[0] * inner_off + Vector3(0, -2.6, 0)
+		var last_o_b: Vector3 = points[0] + normals[0] * outer_off + Vector3(0, -2.6, 0)
 		for i in range(seg_n):
 			var j: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
 			var p0: Vector3 = points[i]
@@ -958,23 +974,23 @@ func _build_rally_guardrails() -> void:
 			else:
 				wall_col = Color("#C9C0B0") if (i % 4 < 2) else Color("#B3AA9B")
 
-			var i0_b: Vector3 = last_i_b if i > 0 else (p0 + n0 * inner_off + Vector3(0, -0.85, 0))
-			var o0_b: Vector3 = last_o_b if i > 0 else (p0 + n0 * outer_off + Vector3(0, -0.85, 0))
-			var i1_b: Vector3 = p1 + n1 * inner_off + Vector3(0, -0.85, 0)
-			var o1_b: Vector3 = p1 + n1 * outer_off + Vector3(0, -0.85, 0)
+			var i0_b: Vector3 = last_i_b if i > 0 else (p0 + n0 * inner_off + Vector3(0, -2.6, 0))
+			var o0_b: Vector3 = last_o_b if i > 0 else (p0 + n0 * outer_off + Vector3(0, -2.6, 0))
+			var i1_b: Vector3 = p1 + n1 * inner_off + Vector3(0, -2.6, 0)
+			var o1_b: Vector3 = p1 + n1 * outer_off + Vector3(0, -2.6, 0)
 
-			# Seamlessly chain vertices on tight inner bends (NO gaps, NO folded bow-tie Z-fighting!)
+			# Seamlessly chain vertices on tight inner bends while keeping smooth elevation!
 			if (i1_b - i0_b).dot(tangents[i]) < 0.04:
-				i1_b = i0_b
+				i1_b = Vector3(i0_b.x, p1.y - 2.6, i0_b.z)
 			if (o1_b - o0_b).dot(tangents[i]) < 0.04:
-				o1_b = o0_b
+				o1_b = Vector3(o0_b.x, p1.y - 2.6, o0_b.z)
 			last_i_b = i1_b
 			last_o_b = o1_b
 
-			var i0_t: Vector3 = Vector3(i0_b.x, i0_b.y + 0.85 + wall_h, i0_b.z)
-			var i1_t: Vector3 = Vector3(i1_b.x, i1_b.y + 0.85 + wall_h, i1_b.z)
-			var o0_t: Vector3 = Vector3(o0_b.x, o0_b.y + 0.85 + wall_h, o0_b.z)
-			var o1_t: Vector3 = Vector3(o1_b.x, o1_b.y + 0.85 + wall_h, o1_b.z)
+			var i0_t: Vector3 = Vector3(i0_b.x, i0_b.y + 2.6 + wall_h, i0_b.z)
+			var i1_t: Vector3 = Vector3(i1_b.x, i1_b.y + 2.6 + wall_h, i1_b.z)
+			var o0_t: Vector3 = Vector3(o0_b.x, o0_b.y + 2.6 + wall_h, o0_b.z)
+			var o1_t: Vector3 = Vector3(o1_b.x, o1_b.y + 2.6 + wall_h, o1_b.z)
 
 			# Top cap (slightly brighter sunlit concrete)
 			st.set_color(wall_col.lightened(0.08))
@@ -1343,6 +1359,7 @@ func _build_rally_checkpoints() -> void:
 		var xs: Array[float] = [-WALL_HALF_WIDTH, -curb_out_x, -curb_in_x, curb_in_x, curb_out_x, WALL_HALF_WIDTH]
 		var ys: Array[float] = [flat_y, curb_y, flat_y, flat_y, curb_y, flat_y]
 		var hd := 0.62
+		var cp_slope: float = float(sp.get("slope", 0.0))
 		for bi in range(xs.size() - 1):
 			var xa: float = xs[bi]
 			var xb: float = xs[bi + 1]
@@ -1350,10 +1367,10 @@ func _build_rally_checkpoints() -> void:
 			var yb: float = ys[bi + 1]
 			_add_quad_up(
 				strip_st,
-				Vector3(xa, ya, -hd),
-				Vector3(xa, ya,  hd),
-				Vector3(xb, yb,  hd),
-				Vector3(xb, yb, -hd)
+				Vector3(xa, ya - hd * cp_slope, -hd),
+				Vector3(xa, ya + hd * cp_slope,  hd),
+				Vector3(xb, yb + hd * cp_slope,  hd),
+				Vector3(xb, yb - hd * cp_slope, -hd)
 			)
 		strip_st.set_material(mat_bar)
 		var sm := MeshInstance3D.new()
