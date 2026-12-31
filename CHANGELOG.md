@@ -118,3 +118,8 @@
 - **Natürliche Belichtung & satter Kontrast statt ausgewaschenem Look (`main.gd`, `graphics_settings.gd`, `resources/scenarios/*.tres`):**
   - `ambient_light_sky_contribution` (`0.40 → 0.18`) und `fog_light_energy` (`0.85 → 0.42`) deutlich abgesenkt, sodass Schatten nicht mehr milchig aufhellen.
   - `tonemap_exposure`, `sun_energy`, `ambient_energy` und `bounce_energy` über alle 4 Biom-Szenarien und 3 Grafikstufen harmonisch gedrosselt (*Sonnenwald* `exp=0.76`, *Regenwald* `exp=0.78`, *Wüste* `exp=0.72`, *Schneenacht* `exp=0.90`), Terrain-Paletten spürbar tiefer & natürlicher abgestimmt.
+- **Zufalls-Ausdauer (`ENDURANCE`) spürbar schwerer & fahrzeugabhängig berechnet (`track_builder.gd`, `main.gd`, `hud_manager.gd`):**
+  - `compute_endurance_timers()` skaliert Startzeit und Checkpoint-Bonus exakt nach `max_speed` & `accel` des gewählten Autos (`Firth MK2` bis `Monza B4`).
+  - Auf **`SCHWER`** liegt der Zeitbonus jetzt knapp unter der normalen Schnittzeit (`0.98×`), sodass jeder Checkpoint nur mit sauberer Linie gerade noch erreichbar ist (z. B. *Monza B4*: `start=8.9 s`, `+5.7 s` pro `145 m`-Abschnitt; *Firth MK2*: `start=13.2 s`, `+8.9 s`).
+  - Strecken selbst anspruchsvoller: größere Kurvenamplitude (`x_amp=38/52/66`), kürzere Segmentabstände (`z=32..40 m` auf `SCHWER`), mehr Felsen & Tonnen (`boulders=5/10/16`, `props=16/24/32`) und größere CP-Abstände (`135/140/145 m`).
+  - Zeitbonus-Banner zeigt jetzt Zehntelsekunden (`+5.7 SEKUNDEN!`).

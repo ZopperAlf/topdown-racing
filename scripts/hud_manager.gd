@@ -1854,7 +1854,7 @@ func update_endurance_hud(time_left: float, distance_m: float, best_dist_m: floa
 	_delta_lbl.text = "%d m" % int(roundf(distance_m))
 
 func show_time_bonus(bonus_sec: float) -> void:
-	show_banner("+%d SEKUNDEN!" % int(roundf(bonus_sec)), Color("#279A60"), 1.35)
+	show_banner("+%.1f SEKUNDEN!" % bonus_sec, Color("#279A60"), 1.35)
 
 func show_countdown(text: String, bg: Color) -> void:
 	var is_go: bool = (text == "LOS!" or bg == BauhausPalette.TEAL)

@@ -1035,9 +1035,10 @@ func _begin_session() -> void:
 	_begin_session_after_track()
 
 func _begin_session_after_track() -> void:
-	var e_cfg: Dictionary = TrackBuilder.ENDURANCE_DIFFICULTIES[selected_endurance_diff]
-	endurance_time_left = float(e_cfg["start_time"])
-	active_endurance_cp_bonus = float(e_cfg["cp_bonus"])
+	var car_res_e: CarTuning = CarCatalogScript.get_car_resource(selected_car_index)
+	var e_timers: Dictionary = TrackBuilder.compute_endurance_timers(selected_endurance_diff, car_res_e)
+	endurance_time_left = float(e_timers["start_time"])
+	active_endurance_cp_bonus = float(e_timers["cp_bonus"])
 	if track.is_rally_stage:
 		track.update_checkpoint_visuals(0)
 	_spawn_cars(false)

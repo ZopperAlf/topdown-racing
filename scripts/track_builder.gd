@@ -74,39 +74,66 @@ const ENDURANCE_DIFFICULTIES: Array[Dictionary] = [
 		"id": "easy",
 		"label": "LEICHT",
 		"col": Color("#38A882"),
-		"segments": 19,
-		"z_min": 40.0, "z_max": 50.0,
-		"x_amp": 34.0,
-		"y_max": 14.0, "y_step": 5.0,
-		"cp_spacing": 118.0,
-		"start_time": 35.0, "cp_bonus": 16.0,
-		"streams": 1, "puddles": 5, "boulders": 3, "props": 12,
+		"segments": 20,
+		"z_min": 38.0, "z_max": 48.0,
+		"x_amp": 38.0,
+		"y_max": 16.0, "y_step": 6.0,
+		"cp_spacing": 135.0,
+		"eff_speed": 0.61,
+		"start_mult": 2.15, "start_pad": 3.5,
+		"bonus_mult": 1.28,
+		"start_time": 20.0, "cp_bonus": 9.5,
+		"streams": 1, "puddles": 6, "boulders": 5, "props": 16,
 	},
 	{
 		"id": "medium",
 		"label": "MITTEL",
 		"col": Color("#E09F26"),
-		"segments": 23,
-		"z_min": 38.0, "z_max": 47.0,
-		"x_amp": 46.0,
-		"y_max": 22.0, "y_step": 7.5,
-		"cp_spacing": 112.0,
-		"start_time": 30.0, "cp_bonus": 14.0,
-		"streams": 2, "puddles": 7, "boulders": 7, "props": 18,
+		"segments": 24,
+		"z_min": 35.0, "z_max": 44.0,
+		"x_amp": 52.0,
+		"y_max": 25.0, "y_step": 8.5,
+		"cp_spacing": 140.0,
+		"eff_speed": 0.58,
+		"start_mult": 1.65, "start_pad": 2.2,
+		"bonus_mult": 1.10,
+		"start_time": 15.0, "cp_bonus": 8.2,
+		"streams": 2, "puddles": 7, "boulders": 10, "props": 24,
 	},
 	{
 		"id": "hard",
 		"label": "SCHWER",
 		"col": Color("#D9422C"),
-		"segments": 27,
-		"z_min": 36.0, "z_max": 44.0,
-		"x_amp": 56.0,
-		"y_max": 30.0, "y_step": 10.0,
-		"cp_spacing": 110.0,
-		"start_time": 26.0, "cp_bonus": 12.0,
-		"streams": 2, "puddles": 8, "boulders": 12, "props": 24,
+		"segments": 28,
+		"z_min": 32.0, "z_max": 40.0,
+		"x_amp": 66.0,
+		"y_max": 34.0, "y_step": 11.5,
+		"cp_spacing": 145.0,
+		"eff_speed": 0.56,
+		"start_mult": 1.32, "start_pad": 1.2,
+		"bonus_mult": 0.98,
+		"start_time": 11.5, "cp_bonus": 7.5,
+		"streams": 2, "puddles": 8, "boulders": 16, "props": 32,
 	},
 ]
+
+static func compute_endurance_timers(diff_idx: int, car_res: CarTuning) -> Dictionary:
+	var idx: int = clampi(diff_idx, 0, ENDURANCE_DIFFICULTIES.size() - 1)
+	var cfg: Dictionary = ENDURANCE_DIFFICULTIES[idx]
+	var max_spd: float = car_res.max_speed if car_res != null else 34.5
+	var accel_v: float = car_res.accel if car_res != null else 22.5
+	var accel_fac: float = lerpf(0.92, 1.06, clampf((accel_v - 16.0) / 18.0, 0.0, 1.0))
+	var avg_spd: float = maxf(max_spd * float(cfg["eff_speed"]) * accel_fac, 12.0)
+	var cp_spacing: float = float(cfg["cp_spacing"])
+	var expected_cp_s: float = cp_spacing / avg_spd
+	var start_t: float = clampf(expected_cp_s * float(cfg["start_mult"]) + float(cfg["start_pad"]), 7.5, 28.0)
+	var bonus_t: float = clampf(expected_cp_s * float(cfg["bonus_mult"]), 4.6, 14.0)
+	return {
+		"start_time": snappedf(start_t, 0.1),
+		"cp_bonus": snappedf(bonus_t, 0.1),
+		"expected_cp_s": snappedf(expected_cp_s, 0.1),
+		"avg_spd": snappedf(avg_spd, 0.1),
+	}
 
 var is_rally_stage: bool = false
 var is_endurance_stage: bool = false
@@ -662,7 +689,7 @@ func _generate_endurance_control_points() -> Array[Vector3]:
 				side_sign = -side_sign
 			var target_x: float = side_sign * rng.randf_range(x_amp * 0.42, x_amp)
 			# Clamp max lateral swing relative to dz so walls/curbs never fold sharply
-			var max_dx: float = dz * (0.95 if endurance_difficulty == 0 else (1.12 if endurance_difficulty == 1 else 1.24))
+			var max_dx: float = dz * (1.05 if endurance_difficulty == 0 else (1.22 if endurance_difficulty == 1 else 1.38))
 			cur_x = clampf(cur_x + clampf(target_x - cur_x, -max_dx, max_dx), -x_amp, x_amp)
 			cur_y = clampf(cur_y + rng.randf_range(-y_step, y_step), 0.0, y_max)
 		pts.append(Vector3(cur_x, cur_y, cur_z))
