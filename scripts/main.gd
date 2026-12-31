@@ -83,6 +83,8 @@ var race_elapsed: float = 0.0
 var best_rally_times: Dictionary = {}
 var best_rally_time: float = INF
 var selected_endurance_diff: int = 1 # 0=LEICHT, 1=MITTEL, 2=SCHWER
+var selected_scenario_idx: int = 0
+var user_picked_scenario: bool = false
 var active_endurance_seed: int = 0
 var active_endurance_cp_bonus: float = ENDURANCE_CP_BONUS
 var best_endurance_by_diff: Dictionary = {}
@@ -137,6 +139,8 @@ func _ready() -> void:
 	hud.start_rally_pressed.connect(_start_rally_mode)
 	hud.start_endurance_pressed.connect(_start_endurance_mode)
 	hud.endurance_diff_selected.connect(_on_endurance_diff_selected)
+	hud.scenario_cycle_requested.connect(_on_scenario_cycle)
+	hud.weather_cycle_requested.connect(_on_weather_cycle)
 	hud.stage_selected.connect(_on_stage_selected)
 	hud.car_selected.connect(_on_car_selected)
 	hud.ai_car_cycle_requested.connect(_on_ai_car_cycle)
@@ -295,9 +299,40 @@ func _on_stage_selected(idx: int) -> void:
 	var n: int = TrackBuilder.STAGES.size()
 	selected_stage_index = ((idx % n) + n) % n
 	_sync_active_rally_best()
+	if not user_picked_scenario:
+		var stage_scn: ScenarioTuning = ScenarioCatalog.get_for_stage(selected_stage_index)
+		selected_scenario_idx = ScenarioCatalog.PATHS.find("res://resources/scenarios/%s.tres" % stage_scn.id)
+		if selected_scenario_idx < 0: selected_scenario_idx = 0
+		apply_scenario(stage_scn, false)
 	sound.play_click()
 	if hud:
 		hud.set_selected_stage(selected_stage_index, best_rally_time)
+		_sync_menu_scenario_ui()
+
+func _on_scenario_cycle() -> void:
+	user_picked_scenario = true
+	selected_scenario_idx = (selected_scenario_idx + 1) % ScenarioCatalog.count()
+	var scn: ScenarioTuning = ScenarioCatalog.get_scenario(selected_scenario_idx)
+	apply_scenario(scn, false)
+	_sync_menu_scenario_ui()
+	sound.play_click()
+
+func _on_weather_cycle() -> void:
+	if active_scenario == null:
+		return
+	var allowed: PackedStringArray = active_scenario.allowed_weathers
+	if allowed.is_empty():
+		return
+	var cur_i: int = allowed.find(weather)
+	var next_i: int = (cur_i + 1) % allowed.size()
+	weather = str(allowed[next_i])
+	_apply_atmosphere()
+	_sync_menu_scenario_ui()
+	sound.play_click()
+
+func _sync_menu_scenario_ui() -> void:
+	if hud != null and active_scenario != null:
+		hud.set_scenario_weather_ui(active_scenario.display_name, weather, active_scenario.id)
 
 func _on_graphics_quality_selected(q: int) -> void:
 	sound.play_click()
@@ -899,6 +934,7 @@ func _enter_attract_menu() -> void:
 	hud.set_selected_car(selected_car_index)
 	hud.set_selected_stage(selected_stage_index, best_rally_time)
 	hud.set_ai_cars(ai_car_indices)
+	_sync_menu_scenario_ui()
 	hud.show_menu(ghost.best_time)
 
 func _enter_attract_menu_async() -> void:
@@ -913,6 +949,7 @@ func _enter_attract_menu_async() -> void:
 	hud.set_selected_car(selected_car_index)
 	hud.set_selected_stage(selected_stage_index, best_rally_time)
 	hud.set_ai_cars(ai_car_indices)
+	_sync_menu_scenario_ui()
 	hud.show_menu(ghost.best_time)
 
 func _start_race_mode() -> void:
@@ -961,14 +998,16 @@ func _return_to_menu() -> void:
 func _begin_session_async() -> void:
 	get_tree().paused = false
 	if mode == GameMode.RALLY:
-		active_scenario = ScenarioCatalog.get_for_stage(selected_stage_index)
-		weather = active_scenario.default_weather
-		time_of_day = active_scenario.time_of_day
+		if not user_picked_scenario:
+			active_scenario = ScenarioCatalog.get_for_stage(selected_stage_index)
+			weather = active_scenario.default_weather
+			time_of_day = active_scenario.time_of_day
 		_apply_atmosphere()
 	elif mode == GameMode.ENDURANCE:
-		active_scenario = ScenarioCatalog.get_scenario(selected_endurance_diff % ScenarioCatalog.count())
-		weather = active_scenario.default_weather
-		time_of_day = active_scenario.time_of_day
+		if not user_picked_scenario:
+			active_scenario = ScenarioCatalog.get_scenario(selected_endurance_diff % ScenarioCatalog.count())
+			weather = active_scenario.default_weather
+			time_of_day = active_scenario.time_of_day
 		_apply_atmosphere()
 	var want_rally: bool = (mode == GameMode.RALLY or mode == GameMode.ENDURANCE)
 	if mode == GameMode.ENDURANCE and active_endurance_seed <= 0:

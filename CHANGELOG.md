@@ -108,3 +108,6 @@
 - **Schnee & Unwetter mit Blitz und Donner (`main.gd`, `sound_manager.gd`):** Kamera-gekoppelter Schneefall, periodische Himmels-Blitze (`key_sun` + `ambient_light` Puls) und synthetisiertes Donnergrollen (`play_thunder()`).
 - **Staub mit `GPUParticles3D` (+ sparsamer Fallback):** Auf Desktop (`Forward+`) aktive `GPUParticles3D`-Staubwolken (`ParticleProcessMaterial`); auf Web/Mobile (`gl_compatibility`) automatischer Fallback auf leichtgewichtige `CPUParticles3D`.
 - **Dev-Overlay erweitert:** Biom-Szenario-Umschalter (`Sonnenwald`, `Regenwald`, `Wüste`, `Schneenacht`) sowie `UNWETTER` & `SCHNEE` – nicht erlaubte Wetterarten werden automatisch ausgegraut & gesperrt.
+- **Startmenü angepasst (`hud_manager.gd`, `main.gd`):**
+  - Neue **`BIOM`**- und **`WETTER`**-Buttons direkt in der Rallye-Karte (schaltet Live im Hintergrund um; Wetter zeigt nur die für das gewählte Biom erlaubten Arten).
+  - Eigene **`AUSDAUER · ZUFALL`**-Reihe mit 3 direkten Schwierigkeits-Buttons (**`LEICHT`**, **`MITTEL`**, **`SCHWER`**) – touch-groß auf Mobile quer & hochkant und voll per Controller navigierbar.

@@ -10,6 +10,8 @@ signal start_time_trial_pressed
 signal start_rally_pressed
 signal start_endurance_pressed
 signal endurance_diff_selected(diff_idx: int)
+signal scenario_cycle_requested
+signal weather_cycle_requested
 signal stage_selected(index: int)
 signal car_selected(index: int)
 signal ai_car_cycle_requested(slot: int)
@@ -73,7 +75,12 @@ var _race_btn: Button
 var _tt_btn: Button
 var _endurance_btn: Button
 var _endurance_diff_btn: Button
+var _endurance_diff_btns: Array[Button] = []
 var _endurance_diff_idx: int = 1
+var _scenario_btn: Button
+var _weather_btn: Button
+var _endurance_row: HBoxContainer
+var _env_row: HBoxContainer
 var _menu_cols: BoxContainer
 var _menu_left_col: VBoxContainer
 var _menu_hdr_row: HBoxContainer
@@ -641,6 +648,23 @@ func _build_menu() -> void:
 	_stage_next_btn.pressed.connect(func(): stage_selected.emit(_sel_stage_idx + 1))
 	st_row.add_child(_stage_next_btn)
 
+	# Compact Biome/Scenario & Allowed-Weather selector pills right inside the Rallye hero card
+	_env_row = HBoxContainer.new()
+	_env_row.add_theme_constant_override("separation", 8)
+	st_card_vb.add_child(_env_row)
+
+	_scenario_btn = _make_button("BIOM: SONNENWALD", Color(0.18, 0.24, 0.30, 0.92), BauhausPalette.CREAM, 12)
+	_scenario_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scenario_btn.custom_minimum_size = Vector2(0, 38)
+	_scenario_btn.pressed.connect(func(): scenario_cycle_requested.emit())
+	_env_row.add_child(_scenario_btn)
+
+	_weather_btn = _make_button("WETTER: KLAR", Color(0.16, 0.26, 0.30, 0.92), BauhausPalette.YELLOW, 12)
+	_weather_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_weather_btn.custom_minimum_size = Vector2(0, 38)
+	_weather_btn.pressed.connect(func(): weather_cycle_requested.emit())
+	_env_row.add_child(_weather_btn)
+
 	# Bold primary hero CTA!
 	var b_rally := _make_button("RALLYE STARTEN", BauhausPalette.YELLOW, BauhausPalette.INK, 22)
 	_rally_cta_btn = b_rally
@@ -677,21 +701,34 @@ func _build_menu() -> void:
 	b_tt.pressed.connect(func(): start_time_trial_pressed.emit())
 	sec_row.add_child(b_tt)
 
-	var b_end := _make_button("AUSDAUER", Color(0.18, 0.46, 0.36, 0.94), BauhausPalette.CREAM, 15)
+	# Dedicated Randomized Endurance Mode Row with 3 direct difficulty buttons!
+	_endurance_row = HBoxContainer.new()
+	_endurance_row.add_theme_constant_override("separation", 6)
+	left_col.add_child(_endurance_row)
+
+	var b_end := _make_button("AUSDAUER · ZUFALL", Color(0.18, 0.46, 0.36, 0.94), BauhausPalette.CREAM, 14)
 	_endurance_btn = b_end
 	b_end.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_end.custom_minimum_size = Vector2(0, 46)
+	b_end.size_flags_stretch_ratio = 1.25
+	b_end.custom_minimum_size = Vector2(0, 44)
 	b_end.pressed.connect(func(): start_endurance_pressed.emit())
-	sec_row.add_child(b_end)
+	_endurance_row.add_child(b_end)
 
-	_endurance_diff_btn = _make_button("MITTEL", Color("#E09F26"), BauhausPalette.INK, 12)
-	_endurance_diff_btn.custom_minimum_size = Vector2(78, 46)
-	_endurance_diff_btn.pressed.connect(func():
-		_endurance_diff_idx = (_endurance_diff_idx + 1) % TrackBuilder.ENDURANCE_DIFFICULTIES.size()
-		set_endurance_difficulty(_endurance_diff_idx)
-		endurance_diff_selected.emit(_endurance_diff_idx)
-	)
-	sec_row.add_child(_endurance_diff_btn)
+	_endurance_diff_btns.clear()
+	for di in range(TrackBuilder.ENDURANCE_DIFFICULTIES.size()):
+		var d_cap: int = di
+		var d_cfg: Dictionary = TrackBuilder.ENDURANCE_DIFFICULTIES[di]
+		var db := _make_button(str(d_cfg["label"]), Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 11)
+		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		db.size_flags_stretch_ratio = 0.62
+		db.custom_minimum_size = Vector2(0, 44)
+		db.pressed.connect(func():
+			set_endurance_difficulty(d_cap)
+			endurance_diff_selected.emit(d_cap)
+		)
+		_endurance_row.add_child(db)
+		_endurance_diff_btns.append(db)
+	_endurance_diff_btn = _endurance_diff_btns[1] if _endurance_diff_btns.size() > 1 else null
 	set_endurance_difficulty(_endurance_diff_idx)
 
 	# Collapsible AI opponent selector strip (hidden by default so Rallye stays clean!)
@@ -1309,9 +1346,12 @@ func _get_active_nav_buttons() -> Array[Button]:
 			if fb != null and fb.is_visible_in_tree():
 				out.append(fb)
 	elif _menu_root and _menu_root.visible:
-		for b: Button in [_stage_prev_btn, _stage_next_btn, _rally_cta_btn, _race_btn, _ai_toggle_btn, _tt_btn, _endurance_btn, _car_prev_btn, _car_next_btn]:
+		for b: Button in [_stage_prev_btn, _stage_next_btn, _scenario_btn, _weather_btn, _rally_cta_btn, _race_btn, _ai_toggle_btn, _tt_btn, _endurance_btn, _car_prev_btn, _car_next_btn]:
 			if b != null and b.is_visible_in_tree():
 				out.append(b)
+		for db: Button in _endurance_diff_btns:
+			if db != null and db.is_visible_in_tree():
+				out.append(db)
 		if _ai_expanded:
 			if _ai_rand_btn != null and _ai_rand_btn.is_visible_in_tree():
 				out.append(_ai_rand_btn)
@@ -1748,17 +1788,38 @@ func fade_out_countdown() -> void:
 	if _countdown_panel and _countdown_panel.visible:
 		_countdown_fading = true
 
+func set_scenario_weather_ui(scn_name: String, wx_key: String, scn_id: String = "") -> void:
+	if _scenario_btn:
+		_scenario_btn.text = "BIOM: " + scn_name.to_upper()
+		var bg := Color("#3D5836")
+		match scn_id:
+			"regenwald": bg = Color("#1F4F48")
+			"wueste": bg = Color("#7A5226")
+			"schneenacht": bg = Color("#24395E")
+		_scenario_btn.add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(bg, Color(1, 1, 1, 0.24), 1, Vector2(0, 3), 6))
+	if _weather_btn:
+		var wx_label := "KLAR"
+		match wx_key:
+			"fog": wx_label = "NEBEL"
+			"rain": wx_label = "REGEN"
+			"storm": wx_label = "UNWETTER"
+			"snow": wx_label = "SCHNEE"
+		_weather_btn.text = "WETTER: " + wx_label
+
 func set_endurance_difficulty(diff_idx: int) -> void:
 	_endurance_diff_idx = clampi(diff_idx, 0, TrackBuilder.ENDURANCE_DIFFICULTIES.size() - 1)
-	if _endurance_diff_btn == null:
-		return
-	var cfg: Dictionary = TrackBuilder.ENDURANCE_DIFFICULTIES[_endurance_diff_idx]
-	var col: Color = cfg["col"] as Color
-	var fg: Color = BauhausPalette.INK if _endurance_diff_idx == 1 else BauhausPalette.CREAM
-	_endurance_diff_btn.text = str(cfg["label"])
-	_endurance_diff_btn.add_theme_color_override("font_color", fg)
-	_endurance_diff_btn.add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(col, Color(1, 1, 1, 0.25), 1, Vector2(0, 4), 6))
-	_endurance_diff_btn.add_theme_stylebox_override("hover", BauhausPalette.make_stylebox(col.lightened(0.12), BauhausPalette.CREAM, 2, Vector2(0, 6), 6))
+	for i in range(_endurance_diff_btns.size()):
+		var db := _endurance_diff_btns[i]
+		var cfg: Dictionary = TrackBuilder.ENDURANCE_DIFFICULTIES[i]
+		var active: bool = (i == _endurance_diff_idx)
+		var col: Color = cfg["col"] as Color
+		var bg: Color = col if active else Color(0.14, 0.17, 0.21, 0.90)
+		var fg: Color = (BauhausPalette.INK if i == 1 else BauhausPalette.CREAM) if active else Color(0.86, 0.84, 0.78, 0.78)
+		var bdr: Color = BauhausPalette.CREAM if active else Color(1, 1, 1, 0.14)
+		db.text = str(cfg["label"])
+		db.add_theme_color_override("font_color", fg)
+		db.add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(bg, bdr, 2 if active else 1, Vector2(0, 3), 6))
+		db.add_theme_stylebox_override("hover", BauhausPalette.make_stylebox(bg.lightened(0.12), BauhausPalette.CREAM, 2, Vector2(0, 5), 6))
 
 func update_endurance_hud(time_left: float, distance_m: float, best_dist_m: float, cp_done: int, cp_total: int, seed_code: int = 0) -> void:
 	var seed_txt: String = ("  ·  #%d" % seed_code) if seed_code > 0 else ""
@@ -2130,12 +2191,18 @@ func _apply_responsive_layout() -> void:
 	if _tt_btn:
 		_set_fs(_tt_btn, 36 if is_port else (22 if is_mob else 15))
 		_tt_btn.custom_minimum_size = Vector2(0.0, 104.0 if is_port else (66.0 if is_mob else 46.0))
+	if _scenario_btn:
+		_set_fs(_scenario_btn, 25 if is_port else (17 if is_mob else 12))
+		_scenario_btn.custom_minimum_size = Vector2(0.0, 82.0 if is_port else (54.0 if is_mob else 38.0))
+	if _weather_btn:
+		_set_fs(_weather_btn, 25 if is_port else (17 if is_mob else 12))
+		_weather_btn.custom_minimum_size = Vector2(0.0, 82.0 if is_port else (54.0 if is_mob else 38.0))
 	if _endurance_btn:
-		_set_fs(_endurance_btn, 36 if is_port else (22 if is_mob else 15))
-		_endurance_btn.custom_minimum_size = Vector2(0.0, 104.0 if is_port else (66.0 if is_mob else 46.0))
-	if _endurance_diff_btn:
-		_set_fs(_endurance_diff_btn, 24 if is_port else (17 if is_mob else 12))
-		_endurance_diff_btn.custom_minimum_size = Vector2(138.0 if is_port else (104.0 if is_mob else 78.0), 104.0 if is_port else (66.0 if is_mob else 46.0))
+		_set_fs(_endurance_btn, 28 if is_port else (19 if is_mob else 14))
+		_endurance_btn.custom_minimum_size = Vector2(0.0, 96.0 if is_port else (62.0 if is_mob else 44.0))
+	for db: Button in _endurance_diff_btns:
+		_set_fs(db, 22 if is_port else (15 if is_mob else 11))
+		db.custom_minimum_size = Vector2(0.0, 96.0 if is_port else (62.0 if is_mob else 44.0))
 	if _ai_toggle_btn:
 		_set_fs(_ai_toggle_btn, 32 if is_port else (20 if is_mob else 14))
 		_ai_toggle_btn.custom_minimum_size = Vector2(168.0 if is_port else (112.0 if is_mob else 78.0), 104.0 if is_port else (66.0 if is_mob else 46.0))
