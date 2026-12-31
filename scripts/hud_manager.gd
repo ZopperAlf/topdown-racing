@@ -611,7 +611,7 @@ func _build_menu() -> void:
 	b_tt.pressed.connect(func(): start_time_trial_pressed.emit())
 	btn_row.add_child(b_tt)
 
-	var b_rally := _make_button("RALLYE · A → B", BauhausPalette.YELLOW, BauhausPalette.INK, 16)
+	var b_rally := _make_button("RALLYE", BauhausPalette.YELLOW, BauhausPalette.INK, 16)
 	b_rally.custom_minimum_size = Vector2(210, 48)
 	b_rally.pressed.connect(func(): start_rally_pressed.emit())
 	btn_row.add_child(b_rally)
