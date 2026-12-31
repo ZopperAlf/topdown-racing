@@ -25,7 +25,8 @@
   - **2. Pine Ridge** *(MITTEL)* — Waldgrat mit deutlicher Steigung/Gefälle (`+14 m`), Schotter-Wechsel
   - **3. Amber Canyon** *(SCHWER)* — Sand-Canyon mit Kuppen, Senken & Felsen-Schikanen
   - **4. Fjord Hairpins** *(EXPERTE)* — steiler Gebirgspass (`+22 m`) mit engen Kehren, Felsen & Tonnen
-- **Natürliche 3D-Steigungen & Gefälle** (inkl. Schwerkraft-Schub bergab / Widerstand bergauf und Fahrzeug-Nickwinkel); **Sprungschanzen deaktiviert** (Code bleibt erhalten).
+- **Natürliche 3D-Steigungen & Gefälle** (deutlich plastischer auf *Pine Ridge* `+26 m`, *Amber Canyon* `-4..+28 m` und *Fjord Hairpins* `+38 m`, echte 3D-Normalen auf Straße/Bankett, Schwerkraft-Schub bergab / Widerstand bergauf, tiefere Rallye-Kameraperspektive); **Sprungschanzen deaktiviert** (Code bleibt erhalten).
+- **Grafik- & Zelt-Fixes:** Endzelt/Tribüne dynamisch außerhalb der echten Ziellinie jeder Strecke platziert (mit `15 m`-Sicherheitsabstand), Gelände tiefer unter der Fahrbahn (`-0.65 m`), tief verankerte Leitmauern (`-0.85 m`) und an die Straßenneigung gekippte Pfützen/Bäche.
 - **Statische & dynamische Hindernisse:** Felsen an Streckenrändern als feste Kollision (`collision_posts`), **Reifenstapel & Ölfässer** als umfahrbare Physik-Props (`knockables`), die beim Treffer weggeschleudert werden.
 - **Unveränderliche Co-Driver-Ansagen (`_build_fixed_pacenotes()`):** Kurventyp, Richtung und Hindernis (z. B. `SCHARFE RECHTS`, `LEICHTE LINKS`, `BACH`, `HINDERNIS RECHTS` / `HINDERNIS LINKS` inkl. Fahrspur-Ausweichsymbol) werden einmal fest aus der Streckengeometrie berechnet – nur die Distanz zählt herunter.
 - **Rallye-Checkpoints** gehen jetzt komplett von Mauer zu Mauer (Pfosten bündig an den Außenmauern, `22.1 m` Querbalken, `21.6 m` Bodenstreifen inkl. Curb-Anpassung in Kurven).

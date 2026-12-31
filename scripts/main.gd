@@ -466,7 +466,7 @@ func _begin_session() -> void:
 	if (mode == GameMode.RALLY or start_port_follow) and player_car != null:
 		var p_start: Vector3 = player_car.global_position
 		_rally_cam_target = Vector3(p_start.x, p_start.y, p_start.z)
-		var init_off := Vector3(0.0, 62.0, 48.0) if start_port_follow else Vector3(0.0, 54.0, 44.0)
+		var init_off := Vector3(0.0, 62.0, 48.0) if start_port_follow else Vector3(0.0, 44.0, 48.0)
 		camera.position = _rally_cam_target + init_off
 		camera.look_at(_rally_cam_target, Vector3.UP)
 	else:
@@ -786,7 +786,7 @@ func _update_camera(delta: float) -> void:
 		_cam_zoom_smooth = lerpf(_cam_zoom_smooth, target_zoom, 1.0 - exp(-2.8 * delta))
 		var zoom_mult: float = 1.0 + _cam_zoom_smooth * 0.14
 
-		var base_off := Vector3(0.0, 62.0, 48.0) if use_portrait_race_follow else Vector3(0.0, 54.0, 44.0)
+		var base_off := Vector3(0.0, 62.0, 48.0) if use_portrait_race_follow else Vector3(0.0, 44.0, 48.0)
 		var desired_pos: Vector3 = _rally_cam_target + base_off * zoom_mult + shake
 		camera.position = camera.position.lerp(desired_pos, 1.0 - exp(-5.8 * delta))
 		camera.fov = BASE_CAM_FOV

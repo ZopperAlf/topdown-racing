@@ -168,63 +168,63 @@ func _physics_process(delta: float) -> void:
 func _control_points() -> Array[Vector3]:
 	if is_rally_stage:
 		match stage_index:
-			1: # PINE RIDGE (Mittel — climbing forest ridge, rolling S-bends, +14m climb & plunge!)
+			1: # PINE RIDGE (Mittel — unmistakable climbing forest ridge +26m & plunging descent!)
 				return [
 					Vector3( -4.0,  0.0,   78.0),
-					Vector3( -4.0,  1.2,   40.0),
-					Vector3( 24.0,  4.2,   12.0),
-					Vector3( 36.0,  8.4,  -22.0),
-					Vector3(  6.0, 12.2,  -42.0),
-					Vector3(-28.0, 14.0,  -68.0), # Ridge crest!
-					Vector3(-42.0, 11.4, -104.0),
-					Vector3(-12.0,  7.6, -128.0), # Downhill plunge!
-					Vector3( 28.0,  4.2, -148.0),
-					Vector3( 46.0,  2.8, -184.0),
-					Vector3( 14.0,  5.0, -214.0), # Forest stream valley climb
-					Vector3(-24.0,  9.2, -238.0),
-					Vector3(-30.0, 12.0, -278.0),
-					Vector3(  4.0,  8.8, -316.0),
-					Vector3( 22.0,  4.6, -346.0),
+					Vector3( -4.0,  3.0,   40.0),
+					Vector3( 24.0, 10.5,   12.0),
+					Vector3( 36.0, 18.5,  -22.0),
+					Vector3(  6.0, 24.5,  -42.0),
+					Vector3(-28.0, 26.5,  -68.0), # High ridge crest!
+					Vector3(-42.0, 18.0, -104.0),
+					Vector3(-12.0,  9.0, -128.0), # Steep downhill plunge!
+					Vector3( 28.0,  3.5, -148.0),
+					Vector3( 46.0,  4.0, -184.0), # Stream valley floor
+					Vector3( 14.0, 11.0, -214.0), # Second big climb
+					Vector3(-24.0, 19.5, -238.0),
+					Vector3(-30.0, 24.0, -278.0), # Second crest!
+					Vector3(  4.0, 15.0, -316.0),
+					Vector3( 22.0,  6.5, -346.0),
 				]
-			2: # AMBER CANYON (Schwer — fast wide sand crests, boulder chicanes, dramatic dips!)
+			2: # AMBER CANYON (Schwer — epic roller-coaster sand crests & deep canyon dips!)
 				return [
 					Vector3(  0.0,  0.0,   84.0),
-					Vector3(  0.0,  2.0,   44.0),
-					Vector3( 34.0,  6.5,   16.0),
-					Vector3( 52.0,  3.2,  -20.0), # Fast dip!
-					Vector3( 22.0,  8.8,  -54.0), # Crest!
-					Vector3(-26.0, 11.5,  -72.0),
-					Vector3(-56.0,  7.0, -106.0),
-					Vector3(-36.0,  2.2, -146.0), # Deep canyon floor!
-					Vector3( 18.0,  5.6, -162.0),
-					Vector3( 56.0, 10.4, -196.0),
-					Vector3( 40.0, 12.6, -236.0),
-					Vector3(-16.0,  9.0, -256.0),
-					Vector3(-48.0,  4.8, -288.0),
-					Vector3(-24.0,  1.8, -326.0),
-					Vector3( 18.0,  3.8, -360.0),
-					Vector3(  8.0,  6.2, -396.0),
+					Vector3(  0.0,  4.5,   44.0),
+					Vector3( 34.0, 14.0,   16.0), # First steep ramp-up!
+					Vector3( 52.0, 20.5,  -20.0), # High crest!
+					Vector3( 22.0,  8.5,  -54.0), # Dramatic drop!
+					Vector3(-26.0, -4.0,  -72.0), # Deep canyon floor!
+					Vector3(-56.0,  3.0, -106.0),
+					Vector3(-36.0, 14.5, -146.0), # Climbing canyon wall!
+					Vector3( 18.0, 24.0, -162.0), # Mesa crest!
+					Vector3( 56.0, 28.0, -196.0), # High summit!
+					Vector3( 40.0, 16.0, -236.0), # Fast plunge!
+					Vector3(-16.0,  4.0, -256.0),
+					Vector3(-48.0, -3.5, -288.0), # Lower dip!
+					Vector3(-24.0,  6.0, -326.0),
+					Vector3( 18.0, 15.0, -360.0),
+					Vector3(  8.0, 12.0, -396.0),
 				]
-			3: # FJORD HAIRPINS (Experte — steep mountain pass, consecutive tight switchbacks, +22m!)
+			3: # FJORD HAIRPINS (Experte — steep alpine switchback pass +38m!)
 				return [
 					Vector3(  0.0,  0.0,   88.0),
-					Vector3(  0.0,  1.5,   50.0),
-					Vector3( 34.0,  5.2,   28.0),
-					Vector3( 48.0,  9.0,   -4.0), # Switchback 1
-					Vector3(  2.0, 12.4,  -18.0),
-					Vector3(-44.0, 15.6,  -38.0), # Switchback 2
-					Vector3(-38.0, 18.2,  -78.0),
-					Vector3( 12.0, 20.5,  -92.0), # Summit approach
-					Vector3( 50.0, 22.0, -124.0), # Mountain Pass Summit!
-					Vector3( 18.0, 18.0, -152.0), # Steep descent + ford!
-					Vector3(-34.0, 13.4, -168.0),
-					Vector3(-54.0,  9.8, -206.0), # Switchback 3
-					Vector3(-10.0,  6.6, -226.0),
-					Vector3( 42.0,  3.8, -248.0),
-					Vector3( 48.0,  7.4, -288.0), # Final climb
-					Vector3(  4.0, 11.2, -312.0),
-					Vector3(-30.0, 14.2, -346.0),
-					Vector3(  2.0, 16.0, -384.0),
+					Vector3(  0.0,  3.5,   50.0),
+					Vector3( 34.0,  9.5,   28.0),
+					Vector3( 48.0, 16.0,   -4.0), # Switchback 1
+					Vector3(  2.0, 21.5,  -18.0),
+					Vector3(-44.0, 27.0,  -38.0), # Switchback 2
+					Vector3(-38.0, 31.5,  -78.0),
+					Vector3( 12.0, 35.5,  -92.0), # Summit approach
+					Vector3( 50.0, 38.0, -124.0), # Mountain Pass Summit!
+					Vector3( 18.0, 29.0, -152.0), # Steep descent + ford!
+					Vector3(-34.0, 20.0, -168.0),
+					Vector3(-54.0, 13.0, -206.0), # Switchback 3
+					Vector3(-10.0,  8.5, -226.0),
+					Vector3( 42.0,  5.5, -248.0),
+					Vector3( 48.0, 13.5, -288.0), # Final climb
+					Vector3(  4.0, 20.5, -312.0),
+					Vector3(-30.0, 25.0, -346.0),
+					Vector3(  2.0, 22.0, -384.0),
 				]
 			_: # NORDIC VALLEY (Leicht — gentle rolling hills, 2 sparkling streams!)
 				return [
@@ -514,9 +514,10 @@ func terrain_height(x: float, z: float) -> float:
 	var info := _closest_track_dist_y(x, z)
 	var d: float = float(info["d"])
 	var base_y: float = float(info["y"])
-	if d <= 12.2:
-		return base_y - 0.14 if is_rally_stage else 0.0
-	var blend: float = smoothstep(12.2, 31.0, d)
+	if d <= 12.4:
+		# Deep enough below road corridor so coarse terrain chords NEVER poke through slopes!
+		return base_y - 0.65 if is_rally_stage else 0.0
+	var blend: float = smoothstep(12.4, 34.0, d)
 	# Gentle harmonic rolling Scandinavian hills
 	var n1: float = sin(x * 0.032 + 0.6) * cos(z * 0.038 - 0.3)
 	var n2: float = sin((x * 0.055 - z * 0.042) + 1.4) * 0.52
@@ -527,7 +528,7 @@ func terrain_height(x: float, z: float) -> float:
 		var valley_wall: float = smoothstep(52.0, 118.0, absf(x)) * (18.0 + 7.0 * sin(z * 0.035))
 		var end_z: float = points[SAMPLE_COUNT - 1].z
 		var north_peak: float = (1.0 - smoothstep(end_z - 72.0, end_z - 8.0, z)) * (22.0 + 8.0 * cos(x * 0.045))
-		return base_y - 0.14 + (maxf(hills, 0.0) + valley_wall + north_peak) * blend
+		return base_y - 0.65 + (maxf(hills, 0.0) + valley_wall + north_peak) * blend
 	# Dramatic scenic alpine ridge rising behind the north side of the GP track
 	var back_ridge: float = (1.0 - smoothstep(-108.0, -34.0, z)) * (16.5 + 7.5 * sin(x * 0.048 + 0.5))
 	var side_ridge: float = smoothstep(64.0, 128.0, absf(x)) * (9.5 + 4.0 * cos(z * 0.055))
@@ -674,21 +675,25 @@ func _build_gravel_shoulder() -> void:
 			var v1: float = float(i + 1) / float(SAMPLE_COUNT) * 36.0
 			var ux_c := 0.5
 			var ux_o := 1.0 if side > 0.0 else 0.0
-			# Order vertices with guaranteed CW upward winding!
+			# Order vertices with guaranteed CW upward winding + TRUE 3D slope normals!
+			var seg_t: Vector3 = (c1 - c0).normalized()
+			var sn: Vector3 = (normals[i] * side).cross(seg_t).normalized()
+			if sn.y < 0.0:
+				sn = -sn
 			if side > 0.0:
-				st.set_normal(Vector3.UP); st.set_uv(Vector2(ux_c, v0)); st.add_vertex(c0)
-				st.set_normal(Vector3.UP); st.set_uv(Vector2(ux_c, v1)); st.add_vertex(c1)
-				st.set_normal(Vector3.UP); st.set_uv(Vector2(ux_o, v1)); st.add_vertex(o1)
-				st.set_normal(Vector3.UP); st.set_uv(Vector2(ux_c, v0)); st.add_vertex(c0)
-				st.set_normal(Vector3.UP); st.set_uv(Vector2(ux_o, v1)); st.add_vertex(o1)
-				st.set_normal(Vector3.UP); st.set_uv(Vector2(ux_o, v0)); st.add_vertex(o0)
+				st.set_normal(sn); st.set_uv(Vector2(ux_c, v0)); st.add_vertex(c0)
+				st.set_normal(sn); st.set_uv(Vector2(ux_c, v1)); st.add_vertex(c1)
+				st.set_normal(sn); st.set_uv(Vector2(ux_o, v1)); st.add_vertex(o1)
+				st.set_normal(sn); st.set_uv(Vector2(ux_c, v0)); st.add_vertex(c0)
+				st.set_normal(sn); st.set_uv(Vector2(ux_o, v1)); st.add_vertex(o1)
+				st.set_normal(sn); st.set_uv(Vector2(ux_o, v0)); st.add_vertex(o0)
 			else:
-				st.set_normal(Vector3.UP); st.set_uv(Vector2(ux_o, v0)); st.add_vertex(o0)
-				st.set_normal(Vector3.UP); st.set_uv(Vector2(ux_o, v1)); st.add_vertex(o1)
-				st.set_normal(Vector3.UP); st.set_uv(Vector2(ux_c, v1)); st.add_vertex(c1)
-				st.set_normal(Vector3.UP); st.set_uv(Vector2(ux_o, v0)); st.add_vertex(o0)
-				st.set_normal(Vector3.UP); st.set_uv(Vector2(ux_c, v1)); st.add_vertex(c1)
-				st.set_normal(Vector3.UP); st.set_uv(Vector2(ux_c, v0)); st.add_vertex(c0)
+				st.set_normal(sn); st.set_uv(Vector2(ux_o, v0)); st.add_vertex(o0)
+				st.set_normal(sn); st.set_uv(Vector2(ux_o, v1)); st.add_vertex(o1)
+				st.set_normal(sn); st.set_uv(Vector2(ux_c, v1)); st.add_vertex(c1)
+				st.set_normal(sn); st.set_uv(Vector2(ux_o, v0)); st.add_vertex(o0)
+				st.set_normal(sn); st.set_uv(Vector2(ux_c, v1)); st.add_vertex(c1)
+				st.set_normal(sn); st.set_uv(Vector2(ux_c, v0)); st.add_vertex(c0)
 
 	var gsh := Shader.new()
 	gsh.code = """
@@ -777,13 +782,17 @@ func _build_road_mesh() -> void:
 		var l1: Vector3 = p1 - n1 * ROAD_HALF_WIDTH + Vector3(0, ROAD_Y + 0.02, 0)
 		var r1: Vector3 = p1 + n1 * ROAD_HALF_WIDTH + Vector3(0, ROAD_Y + 0.02, 0)
 
-		# CW front-face winding visible from +Y: (l0, l1, r1) and (l0, r1, r0)
-		st.set_normal(Vector3.UP); st.set_uv(Vector2(0.0, v0)); st.add_vertex(l0)
-		st.set_normal(Vector3.UP); st.set_uv(Vector2(0.0, v1)); st.add_vertex(l1)
-		st.set_normal(Vector3.UP); st.set_uv(Vector2(1.0, v1)); st.add_vertex(r1)
-		st.set_normal(Vector3.UP); st.set_uv(Vector2(0.0, v0)); st.add_vertex(l0)
-		st.set_normal(Vector3.UP); st.set_uv(Vector2(1.0, v1)); st.add_vertex(r1)
-		st.set_normal(Vector3.UP); st.set_uv(Vector2(1.0, v0)); st.add_vertex(r0)
+		# CW front-face winding visible from +Y + TRUE 3D slope normal so climbs & drops pop visually!
+		var road_t3: Vector3 = (p1 - p0).normalized()
+		var road_n3: Vector3 = n0.cross(road_t3).normalized()
+		if road_n3.y < 0.0:
+			road_n3 = -road_n3
+		st.set_normal(road_n3); st.set_uv(Vector2(0.0, v0)); st.add_vertex(l0)
+		st.set_normal(road_n3); st.set_uv(Vector2(0.0, v1)); st.add_vertex(l1)
+		st.set_normal(road_n3); st.set_uv(Vector2(1.0, v1)); st.add_vertex(r1)
+		st.set_normal(road_n3); st.set_uv(Vector2(0.0, v0)); st.add_vertex(l0)
+		st.set_normal(road_n3); st.set_uv(Vector2(1.0, v1)); st.add_vertex(r1)
+		st.set_normal(road_n3); st.set_uv(Vector2(1.0, v0)); st.add_vertex(r0)
 
 	# Procedural high-contrast tarmac shader (AND multi-surface Rallye transitions along UV.y!)
 	var rsh := Shader.new()
@@ -933,8 +942,8 @@ func _build_rally_guardrails() -> void:
 	for side: float in [-1.0, 1.0]:
 		var inner_off: float = side * WALL_HALF_WIDTH
 		var outer_off: float = side * (WALL_HALF_WIDTH + wall_thick)
-		var last_i_b: Vector3 = points[0] + normals[0] * inner_off + Vector3(0, -0.05, 0)
-		var last_o_b: Vector3 = points[0] + normals[0] * outer_off + Vector3(0, -0.05, 0)
+		var last_i_b: Vector3 = points[0] + normals[0] * inner_off + Vector3(0, -0.85, 0)
+		var last_o_b: Vector3 = points[0] + normals[0] * outer_off + Vector3(0, -0.85, 0)
 		for i in range(seg_n):
 			var j: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
 			var p0: Vector3 = points[i]
@@ -949,10 +958,10 @@ func _build_rally_guardrails() -> void:
 			else:
 				wall_col = Color("#C9C0B0") if (i % 4 < 2) else Color("#B3AA9B")
 
-			var i0_b: Vector3 = last_i_b if i > 0 else (p0 + n0 * inner_off + Vector3(0, -0.05, 0))
-			var o0_b: Vector3 = last_o_b if i > 0 else (p0 + n0 * outer_off + Vector3(0, -0.05, 0))
-			var i1_b: Vector3 = p1 + n1 * inner_off + Vector3(0, -0.05, 0)
-			var o1_b: Vector3 = p1 + n1 * outer_off + Vector3(0, -0.05, 0)
+			var i0_b: Vector3 = last_i_b if i > 0 else (p0 + n0 * inner_off + Vector3(0, -0.85, 0))
+			var o0_b: Vector3 = last_o_b if i > 0 else (p0 + n0 * outer_off + Vector3(0, -0.85, 0))
+			var i1_b: Vector3 = p1 + n1 * inner_off + Vector3(0, -0.85, 0)
+			var o1_b: Vector3 = p1 + n1 * outer_off + Vector3(0, -0.85, 0)
 
 			# Seamlessly chain vertices on tight inner bends (NO gaps, NO folded bow-tie Z-fighting!)
 			if (i1_b - i0_b).dot(tangents[i]) < 0.04:
@@ -962,10 +971,10 @@ func _build_rally_guardrails() -> void:
 			last_i_b = i1_b
 			last_o_b = o1_b
 
-			var i0_t: Vector3 = Vector3(i0_b.x, i0_b.y + 0.05 + wall_h, i0_b.z)
-			var i1_t: Vector3 = Vector3(i1_b.x, i1_b.y + 0.05 + wall_h, i1_b.z)
-			var o0_t: Vector3 = Vector3(o0_b.x, o0_b.y + 0.05 + wall_h, o0_b.z)
-			var o1_t: Vector3 = Vector3(o1_b.x, o1_b.y + 0.05 + wall_h, o1_b.z)
+			var i0_t: Vector3 = Vector3(i0_b.x, i0_b.y + 0.85 + wall_h, i0_b.z)
+			var i1_t: Vector3 = Vector3(i1_b.x, i1_b.y + 0.85 + wall_h, i1_b.z)
+			var o0_t: Vector3 = Vector3(o0_b.x, o0_b.y + 0.85 + wall_h, o0_b.z)
+			var o1_t: Vector3 = Vector3(o1_b.x, o1_b.y + 0.85 + wall_h, o1_b.z)
 
 			# Top cap (slightly brighter sunlit concrete)
 			st.set_color(wall_col.lightened(0.08))
@@ -1411,8 +1420,13 @@ func _build_rally_water_features() -> void:
 		var smi := MeshInstance3D.new()
 		smi.mesh = st_mesh
 		smi.material_override = stream_mat
-		smi.position = pos + Vector3(0, ROAD_Y + 0.048, 0)
-		smi.rotation.y = yaw
+		smi.position = pos + Vector3(0, ROAD_Y + 0.052, 0)
+		var st_slp: float = float(sp.get("slope", 0.0))
+		var st_t3 := Vector3(tang.x, st_slp, tang.z).normalized()
+		var st_up := nor.cross(st_t3).normalized()
+		if st_up.y < 0.0:
+			st_up = -st_up
+		smi.basis = Basis(st_t3, st_up, nor)
 		smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(smi)
 
@@ -1463,8 +1477,15 @@ func _build_rally_water_features() -> void:
 		var pmi := MeshInstance3D.new()
 		pmi.mesh = pm
 		pmi.material_override = puddle_mat
-		pmi.position = ppos + Vector3(0, ROAD_Y + 0.044, 0)
-		pmi.rotation.y = randf() * TAU
+		pmi.position = ppos + Vector3(0, ROAD_Y + 0.050, 0)
+		var pd_tan: Vector3 = sp["tan"]
+		var pd_nor: Vector3 = sp["normal"]
+		var pd_slp: float = float(sp.get("slope", 0.0))
+		var pd_t3 := Vector3(pd_tan.x, pd_slp, pd_tan.z).normalized()
+		var pd_up := pd_nor.cross(pd_t3).normalized()
+		if pd_up.y < 0.0:
+			pd_up = -pd_up
+		pmi.basis = Basis(pd_t3, pd_up, pd_nor)
 		pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(pmi)
 		# Trigger strictly inside visible puddle water area (not damp rim!)
@@ -1827,13 +1848,20 @@ func _place_scenic_props() -> void:
 		t2.scale = Vector3(0.95, 1.0, 0.95)
 		add_child(t2)
 	elif _tribune_scene and is_rally_stage:
-		var t_fin := _tribune_scene.instantiate() as Node3D
-		t_fin.position = Vector3(-12.0, terrain_height(-12.0, -304.0) - 0.15, -304.0)
-		t_fin.rotation.y = deg_to_rad(18.0)
-		t_fin.scale = Vector3(1.1, 1.1, 1.1)
-		add_child(t_fin)
+		# Dynamically anchored past the actual Finish line of EACH stage (NEVER on the road!)
+		var fin_sp := sample_at_s(total_length)
+		var fin_p: Vector3 = fin_sp["pos"]
+		var fin_t: Vector3 = fin_sp["tan"]
+		var fin_n: Vector3 = fin_sp["normal"]
+		var tfin_pos: Vector3 = fin_p + fin_t * 10.0 - fin_n * 21.0
+		if _min_dist_to_track(tfin_pos.x, tfin_pos.z) >= 15.0:
+			var t_fin := _tribune_scene.instantiate() as Node3D
+			t_fin.position = Vector3(tfin_pos.x, terrain_height(tfin_pos.x, tfin_pos.z) - 0.15, tfin_pos.z)
+			t_fin.rotation.y = atan2(fin_n.x, fin_n.z)
+			t_fin.scale = Vector3(1.1, 1.1, 1.1)
+			add_child(t_fin)
 
-	# Cozy rally spectator & service tents
+	# Cozy rally spectator & service tents (anchored safely outside the actual road corridor!)
 	if _tent_scene:
 		var tent_spots := [
 			{ "p": Vector2(-8.0, 13.5), "r": 12.0 },
@@ -1844,33 +1872,56 @@ func _place_scenic_props() -> void:
 			{ "p": Vector2(-36.0, -44.0), "r": 10.0 },
 		]
 		if is_rally_stage:
-			tent_spots = [
-				{ "p": Vector2(-24.0, 68.0), "r": 80.0 },
-				{ "p": Vector2( 12.0, 66.0), "r": -85.0 },
-				{ "p": Vector2( 12.0, 58.0), "r": -92.0 },
-				{ "p": Vector2(-16.0, -296.0), "r": 45.0 },
-				{ "p": Vector2( 22.0, -296.0), "r": -40.0 },
-				{ "p": Vector2( 58.0, -110.0), "r": -85.0 },
+			tent_spots = []
+			var s_start := sample_at_s(0.0)
+			var s_mid := sample_at_s(total_length * 0.5)
+			var s_end := sample_at_s(total_length)
+			var anchors := [
+				{ "p": (s_start["pos"] as Vector3) - (s_start["normal"] as Vector3) * 19.5 - (s_start["tan"] as Vector3) * 2.0, "r": 80.0 },
+				{ "p": (s_start["pos"] as Vector3) + (s_start["normal"] as Vector3) * 19.5 - (s_start["tan"] as Vector3) * 4.0, "r": -85.0 },
+				{ "p": (s_start["pos"] as Vector3) + (s_start["normal"] as Vector3) * 20.5 + (s_start["tan"] as Vector3) * 8.0, "r": -92.0 },
+				{ "p": (s_end["pos"] as Vector3) - (s_end["normal"] as Vector3) * 19.5 + (s_end["tan"] as Vector3) * 2.0, "r": 45.0 },
+				{ "p": (s_end["pos"] as Vector3) + (s_end["normal"] as Vector3) * 19.5 + (s_end["tan"] as Vector3) * 3.0, "r": -40.0 },
+				{ "p": (s_mid["pos"] as Vector3) + (s_mid["normal"] as Vector3) * 21.0, "r": -85.0 },
 			]
+			for an: Dictionary in anchors:
+				var ap: Vector3 = an["p"]
+				tent_spots.append({ "p": Vector2(ap.x, ap.z), "r": float(an["r"]) })
 		for ts: Dictionary in tent_spots:
 			var xy: Vector2 = ts["p"]
+			if _min_dist_to_track(xy.x, xy.y) < 15.0:
+				continue
 			var tent := _tent_scene.instantiate() as Node3D
 			tent.position = Vector3(xy.x, terrain_height(xy.x, xy.y) - 0.05, xy.y)
 			tent.rotation.y = deg_to_rad(float(ts["r"]))
 			add_child(tent)
 
+	# Compute dynamic bounds across ALL 4 Rallye stages so distant ends never lack trees/rocks!
+	var b_min_x := -108.0
+	var b_max_x := 108.0
+	var b_min_z := -88.0
+	var b_max_z := 56.0
+	if is_rally_stage:
+		b_min_x = INF; b_max_x = -INF; b_min_z = INF; b_max_z = -INF
+		for pt: Vector3 in points:
+			b_min_x = minf(b_min_x, pt.x)
+			b_max_x = maxf(b_max_x, pt.x)
+			b_min_z = minf(b_min_z, pt.z)
+			b_max_z = maxf(b_max_z, pt.z)
+		b_min_x -= 68.0; b_max_x += 68.0; b_min_z -= 55.0; b_max_z += 35.0
+
 	# Lush Scandinavian Pine & Autumn Birch forest groves grounded onto rolling terrain!
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 2026
+	rng.seed = 2026 + stage_index * 31
 	var placed_trees := 0
 	var attempts := 0
 	var is_lite: bool = OS.has_feature("web") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
 	var target_trees := (115 if is_rally_stage else 70) if is_lite else (230 if is_rally_stage else 118)
-	var max_attempts := 1300 if is_rally_stage else 600
+	var max_attempts := 1500 if is_rally_stage else 600
 	while placed_trees < target_trees and attempts < max_attempts:
 		attempts += 1
-		var x: float = rng.randf_range(-108.0, 108.0)
-		var z: float = rng.randf_range(-336.0, 92.0) if is_rally_stage else rng.randf_range(-88.0, 56.0)
+		var x: float = rng.randf_range(b_min_x, b_max_x)
+		var z: float = rng.randf_range(b_min_z, b_max_z)
 		if not is_rally_stage and z > 42.0 and absf(x) < 42.0:
 			continue
 		var d: float = _min_dist_to_track(x, z)
@@ -1900,8 +1951,8 @@ func _place_scenic_props() -> void:
 	var target_rocks := (32 if is_rally_stage else 18) if is_lite else (58 if is_rally_stage else 30)
 	while placed_rocks < target_rocks and attempts < 450:
 		attempts += 1
-		var x: float = rng.randf_range(-95.0, 95.0)
-		var z: float = rng.randf_range(-320.0, 80.0) if is_rally_stage else rng.randf_range(-72.0, 48.0)
+		var x: float = rng.randf_range(b_min_x, b_max_x)
+		var z: float = rng.randf_range(b_min_z, b_max_z)
 		var d: float = _min_dist_to_track(x, z)
 		if d < 13.8 or d > 58.0:
 			continue
