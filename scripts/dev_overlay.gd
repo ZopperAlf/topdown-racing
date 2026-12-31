@@ -24,6 +24,7 @@ var _cam_sliders: Dictionary = {}
 var _surf_btns: Array[Button] = []
 var _time_btns: Dictionary = {}
 var _weather_btns: Dictionary = {}
+var _gfx_btns: Array[Button] = []
 
 func _ready() -> void:
 	if not OS.is_debug_build():
@@ -238,6 +239,23 @@ func _build_ui() -> void:
 		wx_row.add_child(btn)
 		_weather_btns[key] = btn
 
+	body.add_child(_make_section_label("GRAFIKSTUFE"))
+	var gfx_row := GridContainer.new()
+	gfx_row.columns = 3
+	gfx_row.add_theme_constant_override("h_separation", 4)
+	body.add_child(gfx_row)
+	for qi in range(GraphicsSettings.LABELS.size()):
+		var gbtn := _make_chip(GraphicsSettings.LABELS[qi], Color(0.18, 0.21, 0.26, 0.92), func():
+			if game and game.has_method("_apply_graphics_quality"):
+				game.call("_apply_graphics_quality", qi, true)
+			else:
+				GraphicsSettings.set_quality(qi)
+			_refresh_atmosphere_btns()
+		)
+		gbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gfx_row.add_child(gbtn)
+		_gfx_btns.append(gbtn)
+
 	# --- Section 5: Teleport (Stages & Checkpoints) ---
 	body.add_child(_make_section_label("SPRUNG · ETAPPEN & CHECKPOINTS"))
 	var stage_row := GridContainer.new()
@@ -404,6 +422,10 @@ func _refresh_atmosphere_btns() -> void:
 		var act: bool = (str(k) == wx)
 		var b := _weather_btns[k] as Button
 		b.add_theme_stylebox_override("normal", _make_style(Color("#2F6E6E") if act else Color(0.18, 0.21, 0.26, 0.92), Color("#F0CE74") if act else Color(1, 1, 1, 0.14), 7, 2 if act else 1))
+	var gq: int = GraphicsSettings.get_quality()
+	for qi in range(_gfx_btns.size()):
+		var act_g: bool = (qi == gq)
+		_gfx_btns[qi].add_theme_stylebox_override("normal", _make_style(Color("#C98A1A") if act_g else Color(0.18, 0.21, 0.26, 0.92), Color("#FFF0C0") if act_g else Color(1, 1, 1, 0.14), 7, 2 if act_g else 1))
 
 func _set_slider(bucket: Dictionary, key: String, val: float) -> void:
 	if not bucket.has(key):

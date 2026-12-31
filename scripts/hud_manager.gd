@@ -17,6 +17,7 @@ signal menu_pressed
 signal resume_pressed
 signal mute_toggled
 signal touch_toggled
+signal graphics_quality_selected(quality: int)
 
 const CarCatalogScript := preload("res://scripts/car_catalog.gd")
 
@@ -441,6 +442,7 @@ func _ready() -> void:
 	_build_countdown()
 	_build_finish()
 	_build_pause()
+	_build_loading()
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
 	show_menu(INF)
@@ -1131,12 +1133,126 @@ func _build_pause() -> void:
 	vb.add_child(b_res)
 	vb.add_child(b_rst)
 	vb.add_child(b_mnu)
+
+	var gfx_lbl := _make_label("GRAFIKSTUFE", 11, Color(0.92, 0.88, 0.80, 0.68), HORIZONTAL_ALIGNMENT_CENTER)
+	vb.add_child(gfx_lbl)
+	var gfx_row := HBoxContainer.new()
+	gfx_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	gfx_row.add_theme_constant_override("separation", 6)
+	vb.add_child(gfx_row)
+	_gfx_btns.clear()
+	for qi in range(GraphicsSettings.LABELS.size()):
+		var q_btn := _make_button(GraphicsSettings.LABELS[qi], Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 13)
+		q_btn.custom_minimum_size = Vector2(96, 40)
+		q_btn.pressed.connect(func():
+			set_graphics_quality(qi)
+			graphics_quality_selected.emit(qi)
+		)
+		gfx_row.add_child(q_btn)
+		_gfx_btns.append(q_btn)
+	set_graphics_quality(GraphicsSettings.get_quality())
+
 	_pause_buttons = [b_res, b_rst, b_mnu]
 	for i in range(_pause_buttons.size()):
 		var prev_p := _pause_buttons[(i - 1 + _pause_buttons.size()) % _pause_buttons.size()]
 		var next_p := _pause_buttons[(i + 1) % _pause_buttons.size()]
 		_pause_buttons[i].focus_neighbor_top = prev_p.get_path()
 		_pause_buttons[i].focus_neighbor_bottom = next_p.get_path()
+
+var _gfx_btns: Array[Button] = []
+var _loading_root: Control
+var _loading_title: Label
+var _loading_sub: Label
+var _loading_bar: ProgressBar
+var _loading_pct: Label
+
+func set_graphics_quality(q: int) -> void:
+	for i in range(_gfx_btns.size()):
+		var active: bool = (i == q)
+		var bg: Color = Color("#C98A1A") if active else Color(0.16, 0.19, 0.24, 0.92)
+		var bdr: Color = BauhausPalette.CREAM if active else Color(1, 1, 1, 0.16)
+		_gfx_btns[i].add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(bg, bdr, 2 if active else 1, Vector2.ZERO, 6))
+
+func _build_loading() -> void:
+	_loading_root = Control.new()
+	_loading_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading_root.visible = false
+	_loading_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_loading_root)
+
+	var bg := ColorRect.new()
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.055, 0.068, 0.088, 0.92)
+	_loading_root.add_child(bg)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading_root.add_child(cc)
+
+	var card := PanelContainer.new()
+	var sb := BauhausPalette.make_stylebox(Color(0.09, 0.105, 0.13, 0.96), HAIRLINE, 1, Vector2(0, 12), 12)
+	sb.content_margin_left = 34
+	sb.content_margin_right = 34
+	sb.content_margin_top = 26
+	sb.content_margin_bottom = 26
+	card.add_theme_stylebox_override("panel", sb)
+	card.custom_minimum_size = Vector2(360, 0)
+	cc.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	card.add_child(vb)
+
+	var kicker := _make_label("BAUHAUS GP", 12, BauhausPalette.YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
+	vb.add_child(kicker)
+
+	_loading_title = _make_label("LÄDT…", 26, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	vb.add_child(_loading_title)
+
+	_loading_bar = ProgressBar.new()
+	_loading_bar.max_value = 100.0
+	_loading_bar.value = 0.0
+	_loading_bar.show_percentage = false
+	_loading_bar.custom_minimum_size = Vector2(0, 14)
+	var l_bg := StyleBoxFlat.new()
+	l_bg.bg_color = Color(0.04, 0.05, 0.07, 0.88)
+	l_bg.set_corner_radius_all(7)
+	var l_fg := StyleBoxFlat.new()
+	l_fg.bg_color = BauhausPalette.YELLOW
+	l_fg.set_corner_radius_all(7)
+	_loading_bar.add_theme_stylebox_override("background", l_bg)
+	_loading_bar.add_theme_stylebox_override("fill", l_fg)
+	vb.add_child(_loading_bar)
+
+	var bot := HBoxContainer.new()
+	_loading_sub = _make_label("Vorbereitung…", 13, Color(0.92, 0.88, 0.80, 0.78))
+	_loading_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_loading_pct = _make_label("0%", 13, BauhausPalette.YELLOW, HORIZONTAL_ALIGNMENT_RIGHT)
+	bot.add_child(_loading_sub)
+	bot.add_child(_loading_pct)
+	vb.add_child(bot)
+
+func show_loading(title: String, subtitle: String = "Vorbereitung…") -> void:
+	if _loading_root == null:
+		return
+	_loading_title.text = title
+	_loading_sub.text = subtitle
+	_loading_bar.value = 0.0
+	_loading_pct.text = "0%"
+	_loading_root.visible = true
+
+func update_loading(progress_01: float, subtitle: String = "") -> void:
+	if _loading_root == null:
+		return
+	var pct: float = clampf(progress_01, 0.0, 1.0) * 100.0
+	_loading_bar.value = pct
+	_loading_pct.text = "%d%%" % int(roundf(pct))
+	if not subtitle.is_empty():
+		_loading_sub.text = subtitle
+
+func hide_loading() -> void:
+	if _loading_root != null:
+		_loading_root.visible = false
 
 func _get_active_nav_buttons() -> Array[Button]:
 	var out: Array[Button] = []

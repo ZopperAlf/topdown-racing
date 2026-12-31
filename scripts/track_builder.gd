@@ -100,39 +100,122 @@ var _tribune_scene: PackedScene
 var _boost_shader: Shader
 var _water_shader: Shader
 
-func build(p_rally_stage: bool = false, p_stage_index: int = 0) -> void:
+# Spatial hash grid over spline segments -> ~20x faster terrain & placement lookups!
+const GRID_CELL_SIZE := 16.0
+var _spline_grid: Dictionary = {}
+static var _scene_cache: Dictionary = {}
+static var _mesh_parts_cache: Dictionary = {}
+
+static func _load_cached_scene(path: String) -> PackedScene:
+	if _scene_cache.has(path):
+		return _scene_cache[path] as PackedScene
+	var sc := load(path) as PackedScene
+	_scene_cache[path] = sc
+	return sc
+
+static func _get_mesh_parts(path: String) -> Array[Dictionary]:
+	if _mesh_parts_cache.has(path):
+		return _mesh_parts_cache[path]
+	var parts: Array[Dictionary] = []
+	var sc := _load_cached_scene(path)
+	if sc == null:
+		_mesh_parts_cache[path] = parts
+		return parts
+	var inst := sc.instantiate()
+	_collect_mesh_parts_recursive(inst, Transform3D.IDENTITY, parts)
+	inst.free()
+	_mesh_parts_cache[path] = parts
+	return parts
+
+static func _collect_mesh_parts_recursive(node: Node, parent_xf: Transform3D, out: Array[Dictionary]) -> void:
+	var xf := parent_xf
+	if node is Node3D:
+		xf = parent_xf * (node as Node3D).transform
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null:
+			out.append({ "mesh": mi.mesh, "mat": mi.material_override, "xf": xf })
+	for c in node.get_children():
+		_collect_mesh_parts_recursive(c, xf, out)
+
+func _build_spline_grid() -> void:
+	_spline_grid.clear()
+	var seg_n: int = (SAMPLE_COUNT - 1) if is_rally_stage else SAMPLE_COUNT
+	for i in range(seg_n):
+		var j: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
+		var a: Vector3 = points[i]
+		var b: Vector3 = points[j]
+		var min_cx: int = int(floorf(minf(a.x, b.x) / GRID_CELL_SIZE)) - 1
+		var max_cx: int = int(floorf(maxf(a.x, b.x) / GRID_CELL_SIZE)) + 1
+		var min_cz: int = int(floorf(minf(a.z, b.z) / GRID_CELL_SIZE)) - 1
+		var max_cz: int = int(floorf(maxf(a.z, b.z) / GRID_CELL_SIZE)) + 1
+		for cx in range(min_cx, max_cx + 1):
+			for cz in range(min_cz, max_cz + 1):
+				var key: Vector2i = Vector2i(cx, cz)
+				if not _spline_grid.has(key):
+					_spline_grid[key] = PackedInt32Array()
+				var arr: PackedInt32Array = _spline_grid[key]
+				arr.append(i)
+				_spline_grid[key] = arr
+
+func build_begin(p_rally_stage: bool = false, p_stage_index: int = 0) -> void:
 	is_rally_stage = p_rally_stage
 	stage_index = clampi(p_stage_index, 0, STAGES.size() - 1)
-	_arch_scene    = load("res://assets/models/prop_arch.glb")
-	_ramp_scene    = load("res://assets/models/prop_ramp.glb")
-	_pine_scene    = load("res://assets/models/prop_pine.glb")
-	_birch_scene   = load("res://assets/models/prop_birch.glb")
-	_rock_scene    = load("res://assets/models/prop_boulder.glb")
-	_tent_scene    = load("res://assets/models/prop_tent.glb")
-	_tribune_scene = load("res://assets/models/prop_tribune.glb")
+	_arch_scene    = _load_cached_scene("res://assets/models/prop_arch.glb")
+	_ramp_scene    = _load_cached_scene("res://assets/models/prop_ramp.glb")
+	_pine_scene    = _load_cached_scene("res://assets/models/prop_pine.glb")
+	_birch_scene   = _load_cached_scene("res://assets/models/prop_birch.glb")
+	_rock_scene    = _load_cached_scene("res://assets/models/prop_boulder.glb")
+	_tent_scene    = _load_cached_scene("res://assets/models/prop_tent.glb")
+	_tribune_scene = _load_cached_scene("res://assets/models/prop_tribune.glb")
 
-	_create_boost_shader()
-	_create_water_shader()
-	_sample_spline()
-	_prepare_stage_rivers()
-	_build_rolling_terrain()
-	_build_gravel_shoulder()
-	_build_road_mesh()
-	_build_smooth_curbs()
-	_build_rally_guardrails()
-	_build_start_finish_graphics()
-	collision_posts.clear()
-	knockables.clear()
-	pacenotes.clear()
-	if is_rally_stage:
-		_build_rally_checkpoints()
-		_build_rally_water_features()
-		_build_rally_obstacles()
-		_build_fixed_pacenotes()
-	# Boost pads & jump ramps intentionally disabled per user preference (kept on disk for later!)
-	boost_pads.clear()
-	ramps.clear()
-	_place_scenic_props()
+func build_step(step_idx: int) -> Dictionary:
+	const TOTAL_STEPS := 8
+	match step_idx:
+		0:
+			_create_boost_shader()
+			_create_water_shader()
+			_sample_spline()
+			_prepare_stage_rivers()
+			_build_spline_grid()
+			return { "label": "Streckengeometrie…", "progress": 0.14, "done": false }
+		1:
+			_build_rolling_terrain()
+			return { "label": "Landschaft…", "progress": 0.34, "done": false }
+		2:
+			_build_gravel_shoulder()
+			_build_road_mesh()
+			return { "label": "Fahrbahn & Belag…", "progress": 0.50, "done": false }
+		3:
+			_build_smooth_curbs()
+			_build_rally_guardrails()
+			return { "label": "Curbs & Leitplanken…", "progress": 0.64, "done": false }
+		4:
+			_build_start_finish_graphics()
+			collision_posts.clear()
+			knockables.clear()
+			pacenotes.clear()
+			return { "label": "Start & Ziel…", "progress": 0.74, "done": false }
+		5:
+			if is_rally_stage:
+				_build_rally_checkpoints()
+				_build_rally_water_features()
+			return { "label": "Checkpoints & Bäche…", "progress": 0.84, "done": false }
+		6:
+			if is_rally_stage:
+				_build_rally_obstacles()
+				_build_fixed_pacenotes()
+			boost_pads.clear()
+			ramps.clear()
+			return { "label": "Hindernisse & Co-Driver…", "progress": 0.91, "done": false }
+		_:
+			_place_scenic_props()
+			return { "label": "Vegetation (MultiMesh)…", "progress": 1.0, "done": true }
+
+func build(p_rally_stage: bool = false, p_stage_index: int = 0) -> void:
+	build_begin(p_rally_stage, p_stage_index)
+	for s in range(8):
+		build_step(s)
 
 func _physics_process(delta: float) -> void:
 	# Animate knocked barrels & tire stacks with crisp gravity, road bounce & tumble!
@@ -547,11 +630,39 @@ func _prepare_stage_rivers() -> void:
 func _river_center_z(rd: Dictionary, x: float) -> float:
 	return float(rd["river_z"]) + sin((x - float(rd["phase_x"])) * 0.022) * 5.5
 
-# Deterministic rolling Nordic hillside height function (continuous segment projection!)
+# Fast spatial-hash segment projection (falls back to full scan only far outside track corridor!)
 func _closest_track_dist_y(x: float, z: float) -> Dictionary:
 	var best_d2 := INF
 	var best_y := 0.0
 	var seg_n: int = (SAMPLE_COUNT - 1) if is_rally_stage else SAMPLE_COUNT
+	if not _spline_grid.is_empty():
+		var cx: int = int(floorf(x / GRID_CELL_SIZE))
+		var cz: int = int(floorf(z / GRID_CELL_SIZE))
+		var checked_any := false
+		for gx in range(cx - 1, cx + 2):
+			for gz in range(cz - 1, cz + 2):
+				var key := Vector2i(gx, gz)
+				if not _spline_grid.has(key):
+					continue
+				checked_any = true
+				var arr: PackedInt32Array = _spline_grid[key]
+				for idx in arr:
+					var j: int = mini(idx + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((idx + 1) % SAMPLE_COUNT)
+					var a: Vector3 = points[idx]
+					var b: Vector3 = points[j]
+					var vx: float = b.x - a.x
+					var vz: float = b.z - a.z
+					var denom: float = vx * vx + vz * vz
+					var t: float = clampf(((x - a.x) * vx + (z - a.z) * vz) / maxf(denom, 0.0001), 0.0, 1.0)
+					var dx: float = x - (a.x + vx * t)
+					var dz: float = z - (a.z + vz * t)
+					var d2: float = dx * dx + dz * dz
+					if d2 < best_d2:
+						best_d2 = d2
+						best_y = lerpf(a.y, b.y, t)
+		if checked_any and best_d2 < 38.0 * 38.0:
+			return { "d": sqrt(best_d2), "y": best_y }
+
 	for i in range(seg_n):
 		var j: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
 		var a: Vector3 = points[i]
@@ -560,10 +671,8 @@ func _closest_track_dist_y(x: float, z: float) -> Dictionary:
 		var vz: float = b.z - a.z
 		var denom: float = vx * vx + vz * vz
 		var t: float = clampf(((x - a.x) * vx + (z - a.z) * vz) / maxf(denom, 0.0001), 0.0, 1.0)
-		var cx: float = a.x + vx * t
-		var cz: float = a.z + vz * t
-		var dx: float = x - cx
-		var dz: float = z - cz
+		var dx: float = x - (a.x + vx * t)
+		var dz: float = z - (a.z + vz * t)
 		var d2: float = dx * dx + dz * dz
 		if d2 < best_d2:
 			best_d2 = d2
@@ -575,8 +684,9 @@ func _min_dist_to_track(x: float, z: float) -> float:
 
 func terrain_height(x: float, z: float) -> float:
 	var info := _closest_track_dist_y(x, z)
-	var d: float = float(info["d"])
-	var base_y: float = float(info["y"])
+	return _terrain_height_from_info(x, z, float(info["d"]), float(info["y"]))
+
+func _terrain_height_from_info(x: float, z: float, d: float, base_y: float) -> float:
 	if d <= 13.5:
 		# Safely buried well underneath road, curbs & retaining walls!
 		return base_y - 2.2 if is_rally_stage else 0.0
@@ -620,8 +730,10 @@ func _build_rolling_terrain() -> void:
 			min_z = minf(min_z, pt.z)
 			max_z = maxf(max_z, pt.z)
 		min_x -= 115.0; max_x += 115.0; min_z -= 115.0; max_z += 95.0
-	var nx := 104 if is_rally_stage else 124
-	var nz := 156 if is_rally_stage else 96
+	var g_prof: Dictionary = GraphicsSettings.get_profile()
+	var t_scale: float = float(g_prof.get("terrain_scale", 1.0))
+	var nx := maxi(int(roundf((104 if is_rally_stage else 124) * t_scale)), 48)
+	var nz := maxi(int(roundf((156 if is_rally_stage else 96) * t_scale)), 48)
 	var w: float = (max_x - min_x) if is_rally_stage else 360.0
 	var d: float = (max_z - min_z) if is_rally_stage else 290.0
 	var x_off: float = ((min_x + max_x) * 0.5) if is_rally_stage else 0.0
@@ -638,8 +750,9 @@ func _build_rolling_terrain() -> void:
 		for i in range(nx + 1):
 			var vx: float = (float(i) / float(nx) - 0.5) * w + x_off
 			var info_g := _closest_track_dist_y(vx, vz)
-			grid_d[j * (nx + 1) + i] = float(info_g["d"])
-			grid_p[j * (nx + 1) + i] = Vector3(vx, terrain_height(vx, vz), vz)
+			var dg: float = float(info_g["d"])
+			grid_d[j * (nx + 1) + i] = dg
+			grid_p[j * (nx + 1) + i] = Vector3(vx, _terrain_height_from_info(vx, vz, dg, float(info_g["y"])), vz)
 
 	for j in range(nz):
 		for i in range(nx):
@@ -722,7 +835,7 @@ void fragment() {
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = tmat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if bool(g_prof.get("terrain_shadow", true)) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
 func _build_gravel_shoulder() -> void:
@@ -2042,20 +2155,29 @@ func _place_scenic_props() -> void:
 		b_min_x -= 68.0; b_max_x += 68.0; b_min_z -= 55.0; b_max_z += 35.0
 
 	# Lush Scandinavian Pine & Autumn Birch forest groves grounded onto rolling terrain!
+	# ALL vegetation batched into MultiMeshInstance3D (collapses ~1,400 nodes into ~6 draw calls!)
+	var g_prof_v: Dictionary = GraphicsSettings.get_profile()
+	var veg_shadow: bool = bool(g_prof_v.get("veg_shadow", false))
+	var tree_mult: float = float(g_prof_v.get("tree_scale", 1.0))
+	var rock_mult: float = float(g_prof_v.get("rock_scale", 1.0))
+
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2026 + stage_index * 31
 	var placed_trees := 0
 	var attempts := 0
-	var is_lite: bool = OS.has_feature("web") or OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("ios")
-	var target_trees := (115 if is_rally_stage else 70) if is_lite else (230 if is_rally_stage else 118)
+	var base_trees := 220 if is_rally_stage else 112
+	var target_trees := maxi(int(roundf(float(base_trees) * tree_mult)), 36)
 	var max_attempts := 1500 if is_rally_stage else 600
+	var pine_xfs: Array[Transform3D] = []
+	var birch_xfs: Array[Transform3D] = []
 	while placed_trees < target_trees and attempts < max_attempts:
 		attempts += 1
 		var x: float = rng.randf_range(b_min_x, b_max_x)
 		var z: float = rng.randf_range(b_min_z, b_max_z)
 		if not is_rally_stage and z > 42.0 and absf(x) < 42.0:
 			continue
-		var d: float = _min_dist_to_track(x, z)
+		var info_t := _closest_track_dist_y(x, z)
+		var d: float = float(info_t["d"])
 		if d < 14.8:
 			continue
 		if not is_rally_stage and absf(z - (-43.0)) < 9.5 and x > -30.0 and x < 44.0:
@@ -2063,36 +2185,57 @@ func _place_scenic_props() -> void:
 		var grove: float = sin(x * 0.075 + 0.5) * cos(z * 0.085 - 0.2)
 		if grove < -0.25 and d < 30.0:
 			continue
-		var y: float = terrain_height(x, z) - 0.12
+		var y: float = _terrain_height_from_info(x, z, d, float(info_t["y"])) - 0.12
 		var use_birch: bool = rng.randf() < 0.32
-		var scene_use: PackedScene = _birch_scene if use_birch else _pine_scene
-		if scene_use == null:
-			continue
-		var tree_node := scene_use.instantiate() as Node3D
-		tree_node.position = Vector3(x, y, z)
-		tree_node.rotation.y = rng.randf_range(0.0, TAU)
 		var sc: float = rng.randf_range(0.80, 1.52)
-		tree_node.scale = Vector3(sc, sc * rng.randf_range(0.92, 1.18), sc)
-		add_child(tree_node)
+		var basis_t := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc * rng.randf_range(0.92, 1.18), sc))
+		var xf_t := Transform3D(basis_t, Vector3(x, y, z))
+		if use_birch:
+			birch_xfs.append(xf_t)
+		else:
+			pine_xfs.append(xf_t)
 		placed_trees += 1
 
-	# Sculpted granite hillside boulders
+	_add_multimesh_batch(_get_mesh_parts("res://assets/models/prop_pine.glb"), pine_xfs, veg_shadow)
+	_add_multimesh_batch(_get_mesh_parts("res://assets/models/prop_birch.glb"), birch_xfs, veg_shadow)
+
+	# Sculpted granite hillside boulders batched via MultiMeshInstance3D
 	var placed_rocks := 0
 	attempts = 0
-	var target_rocks := (32 if is_rally_stage else 18) if is_lite else (58 if is_rally_stage else 30)
+	var base_rocks := 56 if is_rally_stage else 28
+	var target_rocks := maxi(int(roundf(float(base_rocks) * rock_mult)), 10)
+	var rock_xfs: Array[Transform3D] = []
 	while placed_rocks < target_rocks and attempts < 450:
 		attempts += 1
 		var x: float = rng.randf_range(b_min_x, b_max_x)
 		var z: float = rng.randf_range(b_min_z, b_max_z)
-		var d: float = _min_dist_to_track(x, z)
+		var info_r := _closest_track_dist_y(x, z)
+		var d: float = float(info_r["d"])
 		if d < 13.8 or d > 58.0:
 			continue
-		if _rock_scene == null:
-			continue
-		var rk := _rock_scene.instantiate() as Node3D
-		rk.position = Vector3(x, terrain_height(x, z) - 0.22, z)
-		rk.rotation.y = rng.randf_range(0.0, TAU)
+		var y_r: float = _terrain_height_from_info(x, z, d, float(info_r["y"])) - 0.22
 		var sc: float = rng.randf_range(0.75, 1.75)
-		rk.scale = Vector3(sc, sc * rng.randf_range(0.75, 1.15), sc)
-		add_child(rk)
+		var basis_r := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc * rng.randf_range(0.75, 1.15), sc))
+		rock_xfs.append(Transform3D(basis_r, Vector3(x, y_r, z)))
 		placed_rocks += 1
+
+	_add_multimesh_batch(_get_mesh_parts("res://assets/models/prop_boulder.glb"), rock_xfs, veg_shadow)
+
+func _add_multimesh_batch(parts: Array[Dictionary], transforms: Array[Transform3D], cast_shadow: bool) -> void:
+	if parts.is_empty() or transforms.is_empty():
+		return
+	var n: int = transforms.size()
+	for part: Dictionary in parts:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = part["mesh"] as Mesh
+		mm.instance_count = n
+		var local_xf: Transform3D = part["xf"] as Transform3D
+		for i in range(n):
+			mm.set_instance_transform(i, transforms[i] * local_xf)
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		if part["mat"] != null:
+			mmi.material_override = part["mat"] as Material
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mmi)

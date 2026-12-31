@@ -77,6 +77,7 @@ var current_track_is_rally: bool = false
 var current_track_stage_index: int = -1
 var _rally_cam_target: Vector3 = Vector3.ZERO
 var _cam_zoom_smooth: float = 0.0
+var _is_loading: bool = false
 
 func _ready() -> void:
 	is_lite_platform = (
@@ -125,6 +126,9 @@ func _ready() -> void:
 	hud.resume_pressed.connect(_toggle_pause)
 	hud.mute_toggled.connect(_toggle_mute)
 	hud.touch_toggled.connect(_toggle_touch_controls)
+	hud.graphics_quality_selected.connect(_on_graphics_quality_selected)
+
+	_apply_graphics_quality(GraphicsSettings.get_quality(), false)
 
 	touch_controls = TouchControlsScript.new()
 	add_child(touch_controls)
@@ -226,6 +230,47 @@ func _on_stage_selected(idx: int) -> void:
 	if hud:
 		hud.set_selected_stage(selected_stage_index, best_rally_time)
 
+func _on_graphics_quality_selected(q: int) -> void:
+	sound.play_click()
+	_apply_graphics_quality(q, true)
+
+func _apply_graphics_quality(q: int, rebuild_active_track: bool = true) -> void:
+	GraphicsSettings.set_quality(q)
+	var prof: Dictionary = GraphicsSettings.get_profile(q)
+	if hud:
+		hud.set_graphics_quality(q)
+	var vp := get_viewport()
+	if vp != null:
+		vp.scaling_3d_scale = float(prof.get("render_scale", 1.0))
+	if key_sun != null:
+		key_sun.shadow_enabled = bool(prof.get("shadow_enabled", true))
+		key_sun.directional_shadow_max_distance = float(prof.get("shadow_max_distance", 195.0))
+		key_sun.shadow_opacity = float(prof.get("shadow_opacity", 0.88))
+		key_sun.light_energy = float(prof.get("sun_energy", 1.65))
+	if world_env != null:
+		world_env.ambient_light_energy = float(prof.get("ambient_energy", 0.42))
+		world_env.fog_aerial_perspective = float(prof.get("aerial_perspective", 0.25))
+		world_env.tonemap_exposure = float(prof.get("exposure", 0.96))
+		world_env.glow_enabled = bool(prof.get("use_glow", false))
+		world_env.ssao_enabled = bool(prof.get("use_ssao", false))
+		world_env.ssil_enabled = bool(prof.get("use_ssil", false))
+		world_env.adjustment_enabled = bool(prof.get("use_adjustment", false))
+	if ambient_motes != null:
+		var m_amt: int = int(prof.get("mote_amount", 28))
+		ambient_motes.emitting = m_amt > 0
+		if m_amt > 0:
+			ambient_motes.amount = m_amt
+	if rain_particles != null:
+		rain_particles.amount = int(prof.get("rain_amount", 140))
+	_apply_atmosphere()
+	if rebuild_active_track and track != null and not _is_loading:
+		var want_r: bool = current_track_is_rally
+		var want_s: int = current_track_stage_index
+		current_track_stage_index = -999 # force rebuild with new MultiMesh/terrain density
+		if want_r:
+			selected_stage_index = clampi(want_s, 0, TrackBuilder.STAGES.size() - 1)
+		_rebuild_track(want_r)
+
 func _rebuild_track(want_rally: bool) -> void:
 	var want_stage: int = selected_stage_index if want_rally else -1
 	if current_track_is_rally == want_rally and current_track_stage_index == want_stage and track != null:
@@ -238,6 +283,31 @@ func _rebuild_track(want_rally: bool) -> void:
 	add_child(track)
 	move_child(track, 0)
 	track.build(want_rally, selected_stage_index)
+
+func _rebuild_track_async(want_rally: bool, title_txt: String) -> void:
+	var want_stage: int = selected_stage_index if want_rally else -1
+	if current_track_is_rally == want_rally and current_track_stage_index == want_stage and track != null:
+		return
+	_is_loading = true
+	hud.show_loading(title_txt, "Strecke wird vorbereitet…")
+	await get_tree().process_frame
+	current_track_is_rally = want_rally
+	current_track_stage_index = want_stage
+	if track != null:
+		remove_child(track)
+		track.queue_free()
+	track = TrackBuilder.new()
+	add_child(track)
+	move_child(track, 0)
+	track.build_begin(want_rally, selected_stage_index)
+	for step_i in range(8):
+		var st_info: Dictionary = track.build_step(step_i)
+		hud.update_loading(float(st_info["progress"]), str(st_info["label"]))
+		await get_tree().process_frame
+	hud.update_loading(1.0, "Bereit!")
+	await get_tree().process_frame
+	hud.hide_loading()
+	_is_loading = false
 
 func _setup_environment() -> void:
 	var we := WorldEnvironment.new()
@@ -678,33 +748,67 @@ func _enter_attract_menu() -> void:
 	hud.set_ai_cars(ai_car_indices)
 	hud.show_menu(ghost.best_time)
 
+func _enter_attract_menu_async() -> void:
+	if _is_loading:
+		return
+	state = GameState.MENU
+	sound.stop_loops()
+	if touch_controls:
+		touch_controls.set_active_allowed(false)
+	await _rebuild_track_async(false, "HAUPTMENÜ")
+	_spawn_cars(true)
+	hud.set_selected_car(selected_car_index)
+	hud.set_selected_stage(selected_stage_index, best_rally_time)
+	hud.set_ai_cars(ai_car_indices)
+	hud.show_menu(ghost.best_time)
+
 func _start_race_mode() -> void:
+	if _is_loading:
+		return
 	sound.play_click()
 	mode = GameMode.RACE
-	_begin_session()
+	_begin_session_async()
 
 func _start_time_trial_mode() -> void:
+	if _is_loading:
+		return
 	sound.play_click()
 	mode = GameMode.TIME_TRIAL
-	_begin_session()
+	_begin_session_async()
 
 func _start_rally_mode() -> void:
+	if _is_loading:
+		return
 	sound.play_click()
 	mode = GameMode.RALLY
-	_begin_session()
+	_begin_session_async()
 
 func _restart_current() -> void:
+	if _is_loading:
+		return
 	sound.play_click()
-	_begin_session()
+	_begin_session_async()
 
 func _return_to_menu() -> void:
+	if _is_loading:
+		return
 	sound.play_click()
 	get_tree().paused = false
-	_enter_attract_menu()
+	_enter_attract_menu_async()
+
+func _begin_session_async() -> void:
+	get_tree().paused = false
+	var want_rally: bool = (mode == GameMode.RALLY)
+	var load_title: String = str(TrackBuilder.STAGES[selected_stage_index]["short"]) if want_rally else ("ZEITFAHREN" if mode == GameMode.TIME_TRIAL else "GP-RENNEN")
+	await _rebuild_track_async(want_rally, load_title)
+	_begin_session_after_track()
 
 func _begin_session() -> void:
 	get_tree().paused = false
 	_rebuild_track(mode == GameMode.RALLY)
+	_begin_session_after_track()
+
+func _begin_session_after_track() -> void:
 	if track.is_rally_stage:
 		track.update_checkpoint_visuals(0)
 	_spawn_cars(false)

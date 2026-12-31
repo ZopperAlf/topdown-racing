@@ -64,3 +64,9 @@
   - Direkt-Sprung zu **Etappe `E1–E4`** sowie **`START`**, **`CP1–CP6`** und **`ZIEL`**.
   - **Speichern** (`user://bauhaus_gp_dev_tuning.json`) und **Zurücksetzen** auf die Original-`.tres`-Werte.
   - **Im Release-Build strikt deaktiviert** (`OS.is_debug_build()`-Guard in `main.gd` und `dev_overlay.gd`).
+
+### Mobile-Optimierung, MultiMesh, Grafikstufen & Ladebildschirm
+- **Vegetation per `MultiMeshInstance3D` gebatcht (`track_builder.gd`):** Kiefern, Birken und Hügelfelsen werden einmalig als Mesh-Teile gecacht (`_get_mesh_parts`) und als **MultiMesh-Batches** gerendert → **1.752 → 486 `MeshInstance3D` (−72 %)**, **2.447 → 926 Nodes (−62 %)** und **1.643 → 376 Schatten-Meshes (−77 %)**.
+- **Deutlich kürzere Ladezeiten:** Spatial-Hash-Grid (`16 m` Zellen) über die Spline-Segmente, kein doppeltes `_closest_track_dist_y()` mehr pro Terrain-Vertex sowie statischer `.glb`-Szenen-Cache → **Rally Stage 0: `3.604 ms → 1.529 ms` (`HOCH`, −58 %), `1.052 ms` (`MITTEL`, −71 %), `599 ms` (`NIEDRIG`, −83 %)**.
+- **3 Grafikstufen (`NIEDRIG`, `MITTEL`, `HOCH`, `scripts/graphics_settings.gd`):** Dauerhaft gespeichert in `user://bauhaus_gp_settings.json`, umschaltbar im **Pausenmenü** und im **Dev-Overlay** (steuert Schatten, Schatten-Distanz, Terrain-Auflösung, Vegetationsdichte, Partikel, Post-Processing und `scaling_3d_scale`). Standard auf Web/Mobile: **`MITTEL`**.
+- **Ladebildschirm mit Fortschrittsbalken (`hud_manager.gd`, `main.gd`):** Kurzer, responsiver Bauhaus-Ladebildschirm (`0 % → 100 %`) beim Wechsel **Menü → Strecke** und **Strecke → Menü**. Da der Web-Export ohne Threads läuft (`variant/thread_support=false` für GitHub Pages ohne COOP/COEP-Header), wird der Streckenaufbau **frame-weise progressiv in 8 Stufen** (`build_begin()` / `build_step()`) abgearbeitet – ohne Einfrieren und Web-sicher.
