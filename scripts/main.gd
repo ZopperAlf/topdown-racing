@@ -398,8 +398,8 @@ func _begin_session() -> void:
 		camera.look_at(BASE_CAM_TARGET, Vector3.UP)
 	ghost.reset_recording()
 	race_elapsed = 0.0
-	# 5 lamps * 0.56s + randomized 0.45..1.15s suspense hold before GREEN!
-	countdown_duration = 2.80 + randf_range(0.45, 1.15)
+	# 4-stage Rallye start: ROT -> ROT -> GELB -> ALLE GRÜN (3 * 0.65s + randomized 0.40..0.95s hold)
+	countdown_duration = 1.95 + randf_range(0.40, 0.95)
 	countdown_timer = countdown_duration
 	countdown_step = -1
 	_held_gas_before_go = 0.0
@@ -476,7 +476,7 @@ func _process(delta: float) -> void:
 			_held_gas_before_go = maxf(_held_gas_before_go - delta * 1.6, 0.0)
 
 		var elapsed_cd: float = countdown_duration - countdown_timer
-		var lit: int = clampi(int(floorf(elapsed_cd / 0.56)) + 1, 1, 5)
+		var lit: int = clampi(int(floorf(elapsed_cd / 0.65)) + 1, 1, 3)
 		if countdown_timer > 0.0:
 			if lit != countdown_step:
 				countdown_step = lit
@@ -488,16 +488,16 @@ func _process(delta: float) -> void:
 			for c in cars:
 				c.controls_enabled = true
 			# Evaluate instant Perfect Launch if gas is timed cleanly at GREEN!
-			if player_car != null and thr_cd > 0.50 and _held_gas_before_go <= 1.25:
+			if player_car != null and thr_cd > 0.50 and _held_gas_before_go <= 1.05:
 				_launch_evaluated = true
 				player_car.trigger_boost(0.82, 1.28)
 				player_car.wheelspin = maxf(player_car.wheelspin, 1.22)
-				hud.show_countdown_lights(5, true, "PERFEKT!")
+				hud.show_countdown_lights(3, true, "PERFEKT!")
 				hud.show_banner("PERFEKT-START!", BauhausPalette.YELLOW, 1.2)
 			else:
 				_launch_window_timer = 0.36
 				_launch_evaluated = false
-				hud.show_countdown_lights(5, true)
+				hud.show_countdown_lights(3, true)
 			get_tree().create_timer(0.85).timeout.connect(func():
 				if state == GameState.RACING:
 					hud.fade_out_countdown()
@@ -512,7 +512,7 @@ func _process(delta: float) -> void:
 				_launch_evaluated = true
 				player_car.trigger_boost(0.82, 1.28)
 				player_car.wheelspin = maxf(player_car.wheelspin, 1.22)
-				hud.show_countdown_lights(5, true, "PERFEKT!")
+				hud.show_countdown_lights(3, true, "PERFEKT!")
 				hud.show_banner("PERFEKT-START!", BauhausPalette.YELLOW, 1.2)
 		if player_car != null and mode == GameMode.TIME_TRIAL:
 			ghost.record_sample(player_car.race_time, player_car.global_position, player_car.heading + player_car.visual_slip, player_car.body_pitch, player_car.body_roll, delta)
