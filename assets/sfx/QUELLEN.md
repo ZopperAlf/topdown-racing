@@ -24,12 +24,13 @@ frei nutzbar, auch verändert und kommerziell, ohne Pflicht zur Namensnennung. W
 | Water Puddle Splash | cookies+policy | https://freesound.org/people/cookies+policy/sounds/563021/ | CC0 1.0 | `splash_*`, `water_in` |
 | Watersplash | Sheyvan | https://freesound.org/people/Sheyvan/sounds/469608/ | CC0 1.0 | `splash_*`, `water_in`, `water_out` |
 | Walking through water | rosenberg3 | https://freesound.org/people/rosenberg3/sounds/627004/ | CC0 1.0 | `splash_*`, `water_in`, `water_out` |
+| G38-07-Horse Whinnies.wav | craigsmith | https://freesound.org/people/craigsmith/sounds/437100/ | CC0 1.0 | `horn_mucki`, `horn_macki` |
 
 Die Funkansagen `voice_*` (`tools/make_copilot.py`) sind mit dem Sprachprogramm Piper (https://github.com/OHF-voice/piper1-gpl, nur als Werkzeug benutzt, nicht im Spiel enthalten)
 und der Stimme „thorsten medium“ erzeugt (https://huggingface.co/rhasspy/piper-voices). Sie beruht auf den Aufnahmen von Thorsten Müller, **CC0 1.0**: https://github.com/thorstenMueller/Thorsten-Voice. Danke!
 Funkklang, Rauschen und Knacken sind synthetisch.
 
-Vollständig synthetisch ist der Elektromotor `eng_e_scooter_*` (`tools/make_scooter_sound.py`), ebenso alle Hupen `horn_*` samt der eigenen Melodie (`tools/make_horns.py`). Hufe `hoof_*` und Wiehern `horn_mucki`/`horn_macki` stammen aus `tools/make_pony_sound.py`.
+Vollständig synthetisch ist der Elektromotor `eng_e_scooter_*` (`tools/make_scooter_sound.py`), ebenso alle Hupen der Autos `horn_*` samt der eigenen Melodie (`tools/make_horns.py`). Die Hufe `hoof_*` sind ebenfalls synthetisch und stammen wie die Bearbeitung des Wieherns aus `tools/make_pony_sound.py`.
 
 Alle Aufnahmen wurden geschnitten, auf konstante Drehzahl umgerechnet, entrauscht und im Klang angepasst.
 Fünf- und Sechszylinder (Monza, Alpen) sind aus den Vierzylinder-Aufnahmen umgebaut.
