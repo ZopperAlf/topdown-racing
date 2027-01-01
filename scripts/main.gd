@@ -1211,6 +1211,7 @@ func _spawn_cars(attract: bool) -> void:
 			c.finished_race.connect(_on_ai_finished)
 			c.ai_mistake.connect(_on_ai_mistake)
 		cars.append(c)
+	track.cars = cars
 	if count > 1:
 		for c in cars:
 			c.rivals = cars.duplicate()
@@ -1442,6 +1443,13 @@ func _update_music() -> void:
 		climbed = clampf(player_car.ground_y / maxf(track.points[-1].y, 1.0), 0.0, 1.0)
 	var quiet := -9.0 if state == GameState.PAUSED else (-5.0 if state == GameState.MENU else 0.0)
 	sound.set_ambience(active_scenario.id if active_scenario != null else "sonnenwald", weather, time_of_day == "night", climbed, quiet)
+	var crowd: Crowd = track.crowd if track != null else null
+	if crowd != null and is_instance_valid(crowd) and (state == GameState.RACING or state == GameState.FINISHED):
+		sound.set_crowd(crowd.closeness, crowd.arrived, crowd.scared)
+		crowd.arrived = false
+		crowd.scared = false
+	else:
+		sound.set_crowd(0.0, false, false)
 	if state == GameState.MENU:
 		sound.set_music("menu")
 	else:

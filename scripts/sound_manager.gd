@@ -20,19 +20,21 @@ var _music_player: AudioStreamPlayer
 
 ## Quiet surroundings, rendered by tools/make_ambience.mjs. Beds are loops that fade over, calls are single animals.
 const AMB_DB := -13.5
-const AMB_BEDS: Array[String] = ["wind", "howl", "sand", "rain", "crickets"]
+const AMB_BEDS: Array[String] = ["wind", "howl", "sand", "rain", "crickets", "crowd"]
 ## biome -> [calls by day, calls by night, shortest and longest pause in seconds]
 const AMB_CALLS := {
-	"sonnenwald": [["finch", "tit", "blackbird", "finch", "tit", "cuckoo", "woodpecker"], ["owl"], 2.5, 7.0],
-	"regenwald": [["blackbird", "sheep", "tit", "raven", "finch", "sheep"], ["owl", "frog"], 3.5, 9.0],
-	"wueste": [["hawk"], ["owl"], 14.0, 28.0],
-	"schneenacht": [["raven"], ["owl"], 12.0, 26.0],
+	"sonnenwald": [["finch", "tit", "blackbird", "finch", "tit", "cuckoo", "woodpecker", "crane", "elk"], ["owl", "elk"], 2.5, 7.0],
+	"regenwald": [["blackbird", "sheep", "curlew", "raven", "finch", "sheep", "curlew"], ["owl", "frog"], 3.5, 9.0],
+	"wueste": [["hawk", "goat", "oud", "camel", "goat", "drums"], ["owl", "oud", "drums"], 7.0, 15.0],
+	"schneenacht": [["raven", "husky", "bells", "reindeer"], ["owl", "husky", "bells"], 8.0, 17.0],
 }
 var _amb_beds: Dictionary = {} # name -> AudioStreamPlayer
 var _amb_db: Dictionary = {} # name -> loudness now
 var _amb_want: Dictionary = {} # name -> wanted loudness relative to AMB_DB
 var _amb_calls: Dictionary = {} # name -> AudioStreamWAV
 var _amb_voices: Array[AudioStreamPlayer] = []
+var _crowd_clips: Dictionary = {} # country -> how they greet a car there, "gasp"
+var _crowd_pause: float = 0.0
 var _amb_key: String = ""
 var _amb_biome: String = ""
 var _amb_night: bool = false
@@ -151,6 +153,8 @@ func _ready() -> void:
 	for row: Array in AMB_CALLS.values():
 		for id: String in row[0] + row[1]:
 			_amb_calls[id] = load("res://assets/sfx/amb_%s.wav" % id)
+	for id: String in AMB_CALLS.keys() + ["gasp"]:
+		_crowd_clips[id] = load("res://assets/sfx/amb_crowd_%s.wav" % id)
 	for i in range(2):
 		var vp := AudioStreamPlayer.new()
 		add_child(vp)
@@ -264,7 +268,21 @@ func set_ambience(biome: String, weather: String, night: bool, height: float, le
 	if weather == "storm":
 		_amb_want["howl"] = maxf(float(_amb_want.get("howl", -80.0)), 0.0)
 
+## Spectators: the closer, the louder. arrived / scared: the player has just reached them / one had to jump aside.
+func set_crowd(closeness: float, arrived: bool, scared: bool) -> void:
+	if closeness > 0.01:
+		_amb_want["crowd"] = lerpf(-22.0, 7.0, sqrt(closeness))
+	else:
+		_amb_want.erase("crowd")
+	if scared and _crowd_pause <= 0.0:
+		_crowd_pause = 1.6
+		_play(_crowd_clips["gasp"], -7.0, randf_range(0.95, 1.08))
+	elif arrived and _crowd_pause <= 0.0 and _crowd_clips.has(_amb_biome):
+		_crowd_pause = 3.0
+		_play(_crowd_clips[_amb_biome], -9.0, randf_range(0.97, 1.03))
+
 func _update_ambience(delta: float) -> void:
+	_crowd_pause -= delta
 	var silent: bool = muted or _app_suspended
 	_amb_t += delta
 	var gust: float = sin(_amb_t * 0.23) * 1.6 + sin(_amb_t * 0.61 + 1.0) * 1.2

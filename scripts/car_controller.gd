@@ -988,6 +988,10 @@ func _compute_ai_input(delta: float) -> Dictionary:
 		aim = inside * float(ai_style["apex"])
 		if hold_lane:
 			aim = lerpf(aim, ai_lane_offset, 0.6)
+	# Without a guard rail on the inside a tight line ends in the ditch
+	var open_inside := curv > 0.02 and not on_joker and (track.is_open_near(current_s + look_dist, inside, 6.0) or track.is_open_near(current_s, inside, 6.0))
+	if open_inside:
+		aim = clampf(aim, -1.5, 1.5)
 	aim += clampf(make_room, -5.0, 5.0)
 	for b: Dictionary in track.blocks:
 		var to_block := wrapf(float(b["s"]) - current_s, -track.total_length * 0.5, track.total_length * 0.5)
@@ -1007,7 +1011,8 @@ func _compute_ai_input(delta: float) -> Dictionary:
 	if _ai_mistake_t > 0.0 and not passing_split:
 		_ai_mistake_t -= delta
 		aim = -inside * 3.6
-	var target_pos: Vector3 = (ahead["pos"] as Vector3) + (ahead["normal"] as Vector3) * clampf(aim, -5.4, 5.4)
+	var reach_lat: float = minf(float(ahead["hw"]), TrackBuilder.ROAD_HALF_WIDTH) - 1.2
+	var target_pos: Vector3 = (ahead["pos"] as Vector3) + (ahead["normal"] as Vector3) * clampf(aim, -reach_lat, reach_lat)
 	var to_t := target_pos - global_position
 	to_t.y = 0.0
 	var desired_heading := atan2(-to_t.x, -to_t.z)
@@ -1036,6 +1041,12 @@ func _compute_ai_input(delta: float) -> Dictionary:
 	elif absf(angle_err) > 0.95:
 		throttle = 0.5
 		want_brake = velocity.dot(get_forward_vec()) > 7.0 # braking at a standstill would be reverse gear
+	# Narrow, or no guard rail on the inside that would stop a short cut: lift off in time
+	if curv > 0.02 and not on_joker:
+		var room := minf(float(ahead["hw"]), float(far_ahead["hw"]))
+		if (room < 5.9 or open_inside) and speed > (4.2 if offtrack_level in [7, 8] else 4.9) / sqrt(curv):
+			throttle = 0.2
+			want_brake = absf(steer) < 0.28 # braking while steering would start a slide
 	if passing_split and curv > 0.02 and speed > 24.0:
 		throttle = 0.0
 		want_brake = absf(steer) < 0.28 or speed > 28.0 # braking while steering would start a slide
@@ -1218,6 +1229,11 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		target_grip_mult *= car_offroad_grip
 		target_spd_mult = minf(1.0, target_spd_mult * lerpf(1.0, car_offroad_grip, 0.28))
 
+	if absf(float(q_pre["lateral"])) > float(q_pre["hw"]) + TrackBuilder.SHOULDER + 0.3: # off into the meadow
+		target_spd_mult = minf(target_spd_mult, 0.5)
+		target_drag_add += 0.5
+		target_grip_mult *= 0.8
+
 	if pony != "": # mud, ice and water are no trouble for it
 		target_spd_mult = 1.0
 		target_drag_add = 0.0
@@ -1301,7 +1317,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	var q_lat := float(q["lateral"])
 	lane_lat = q_lat
 	var q_slope := float(q.get("slope", 0.0))
-	var max_lat := TrackBuilder.WALL_HALF_WIDTH - 1.15
+	var barrier := float(q["barrier"])
+	var max_lat := barrier - 1.15
 	var wall_top_y := q_pos.y + 1.15
 
 	# Slopes: gravity pulls along the road, crests take weight off the wheels, dips press the car down.
@@ -1321,12 +1338,12 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		if float(q["bank"]) != 0.0:
 			velocity -= q_nor * (float(q["bank"]) * GRAVITY * 1.4 * delta) # banked bends carry the car
 
-	if absf(q_lat) > TrackBuilder.WALL_HALF_WIDTH + 0.35:
+	if absf(q_lat) > barrier + 0.35:
 		over_wall = true
 	elif absf(q_lat) < max_lat - 0.5:
 		over_wall = false
 
-	if absf(q_lat) > max_lat and not over_wall:
+	if absf(q_lat) > max_lat and not over_wall and float(q["open"]) < TrackBuilder.OPEN_FROM:
 		if height_y > wall_top_y and airborne:
 			# Cleared the retaining wall in mid-air -> keep flying over instead of snagging!
 			over_wall = true
@@ -1403,7 +1420,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 				k_d["vel"] = (pdir * 0.55 + (velocity.normalized() if speed > 1.0 else pdir) * 0.75) * (hit_spd * 0.85) + Vector3(0.0, randf_range(3.6, 6.4), 0.0)
 				k_d["ang_vel"] = Vector3(randf_range(-9.0, 9.0), randf_range(-8.0, 8.0), randf_range(-9.0, 9.0))
 				if pony == "":
-					velocity *= 0.94
+					velocity *= 0.985 if k_d["light"] else 0.94
 				if wall_bump_cooldown <= 0.0:
 					hit_kind = str(k_d["kind"])
 					hit_force = speed / 28.0

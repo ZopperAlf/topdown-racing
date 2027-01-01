@@ -9,7 +9,9 @@ extends Node3D
 const ROAD_HALF_WIDTH := 6.6
 const GRAVEL_WIDTH := 2.25 # 6.6..8.85 = SAND, 8.85..10.8 = ERDE
 const CURB_WIDTH := 1.05
-const WALL_HALF_WIDTH := 10.8
+const WALL_HALF_WIDTH := 10.8 # where the road has its normal width
+const SHOULDER := WALL_HALF_WIDTH - ROAD_HALF_WIDTH
+const RUN_OFF := 7.0 # open sections: grass beside the shoulder, then the ditch
 const CLASSIC_SAMPLES := 260 # tracks from before the catalog: their courses must not change, ghosts depend on them
 const ROAD_Y := 0.06
 
@@ -82,6 +84,11 @@ var endurance_difficulty: int = 1
 var endurance_seed: int = 0
 var _endurance_stream_fracs: Array[float] = [0.35, 0.70]
 var sample_n: int = CLASSIC_SAMPLES
+var half_w: PackedFloat32Array = [] # half width of the road, see _plan_widths()
+var open_l: PackedFloat32Array = [] # 0 = guard rail right behind the shoulder, 1 = none; in between it bends away
+var open_r: PackedFloat32Array = []
+var open_parts: Array[Dictionary] = [] # { side, a, b }: samples without guard rail
+var narrows: Array[Vector2] = [] # start and end (m)
 var banks: PackedFloat32Array = [] # sideways tilt of the road: height per metre to the right
 var _surf_id: PackedInt32Array = [] # road surface sections ...
 var _surf_s: PackedFloat32Array = [] # ... and where they begin (m)
@@ -143,6 +150,8 @@ var _chunk_hint: int = 0 # chunk of the previous hit (neighbouring lookups usual
 # Nodes whose density depends on the graphics tier (terrain & vegetation), see rebuild_quality_detail()
 var _terrain_nodes: Array[Node] = []
 var _scenic_nodes: Array[Node] = []
+var crowd: Crowd
+var cars: Array = [] # everyone driving here, set by the game
 var _terrain_mat: ShaderMaterial
 static var _scene_cache: Dictionary = {}
 static var _shader_cache: Dictionary = {} # code -> Shader: building one takes long in browsers, so tracks share them
@@ -291,6 +300,7 @@ func build_step(step_idx: int) -> Dictionary:
 			_build_spline_chunks()
 			_read_surfaces()
 			_build_joker_line()
+			_plan_widths()
 			return { "label": "Streckengeometrie…", "progress": 0.14, "done": false }
 		1:
 			_build_replaceable(_terrain_nodes, _build_rolling_terrain)
@@ -538,8 +548,12 @@ func _build_height_boards() -> void:
 		if points[i].y - points[0].y < next:
 			continue
 		var side: float = 1.0 if int(next / 25.0) % 2 == 0 else -1.0
+		if is_open_near(cum_len[i], side, 6.0):
+			if is_open_near(cum_len[i], -side, 6.0):
+				continue
+			side = -side
 		var board_node := Node3D.new()
-		board_node.position = points[i] + normals[i] * (side * (WALL_HALF_WIDTH + 2.4))
+		board_node.position = points[i] + normals[i] * (side * (half_w[i] + SHOULDER + 2.4))
 		board_node.rotation.y = atan2(-tangents[i].x, -tangents[i].z)
 		add_child(board_node)
 		for part: Array in [[Vector3(6.6, 2.3, 0.25), Vector3(0, 3.5, 0), HazardLook.SIGNAL_YELLOW], [Vector3(0.3, 6.4, 0.2), Vector3(-2.6, 0.2, -0.1), HazardLook.BLACK], [Vector3(0.3, 6.4, 0.2), Vector3(2.6, 0.2, -0.1), HazardLook.BLACK]]:
@@ -643,6 +657,11 @@ func _sample_spline() -> void:
 
 	banks.resize(sample_n)
 	banks.fill(0.0)
+	half_w.resize(sample_n)
+	half_w.fill(ROAD_HALF_WIDTH)
+	for side_open: PackedFloat32Array in [open_l, open_r]:
+		side_open.resize(sample_n)
+		side_open.fill(0.0)
 	_bounds = Rect2(points[0].x, points[0].z, 0.0, 0.0)
 	for p: Vector3 in points:
 		_bounds = _bounds.expand(Vector2(p.x, p.z))
@@ -682,7 +701,162 @@ func sample_at_s(s: float) -> Dictionary:
 	var n: Vector3 = Vector3(-t.z, 0.0, t.x)
 	var c: float = lerpf(curvatures[i0], curvatures[i1], u)
 	var slp: float = lerpf(slopes[i0], slopes[i1], u)
-	return { "pos": p, "tan": t, "normal": n, "curvature": c, "slope": slp, "vcurv": lerpf(vcurvs[i0], vcurvs[i1], u) }
+	return { "pos": p, "tan": t, "normal": n, "curvature": c, "slope": slp, "vcurv": lerpf(vcurvs[i0], vcurvs[i1], u), "hw": lerpf(half_w[i0], half_w[i1], u) }
+
+## Height of the open ground beside the shoulder relative to the road: gentle edge, then a ditch.
+static func verge(beyond: float) -> float:
+	return -0.30 * smoothstep(0.0, 3.0, beyond) - 1.5 * smoothstep(6.6, 8.6, beyond) * (1.0 - smoothstep(9.0, 11.5, beyond))
+
+func _checkpoint_fracs() -> Array[float]:
+	if not is_rally_stage:
+		return []
+	if not is_endurance_stage:
+		return [0.16, 0.32, 0.48, 0.64, 0.78, 0.90]
+	var out: Array[float] = []
+	var spacing: float = float(ENDURANCE_DIFFICULTIES[endurance_difficulty]["cp_spacing"])
+	var s: float = spacing
+	while s < total_length - 85.0:
+		out.append(s / maxf(total_length, 1.0))
+		s += spacing
+	return out
+
+## Distance along the road; on a circuit the short way round.
+func _gap(a: float, b: float) -> float:
+	return absf(a - b) if is_rally_stage else _lap_dist(a, b)
+
+## Narrow and wide stretches, and stretches without guard rail. Start, finish, gates, fords, jumps and junctions keep
+## the normal width. Always the same for the same track.
+func _plan_widths() -> void:
+	open_parts.clear()
+	narrows.clear()
+	var ds: float = total_length / float(sample_n)
+	var level: int = { "LEICHT": 0, "MITTEL": 1, "SCHWER": 2, "EXPERTE": 3 }.get(str(spec.get("difficulty", "")), mini(endurance_difficulty, 3))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash("width%s%d%d" % [spec["id"], endurance_seed, endurance_difficulty])
+	var fixed: Array[Vector2] = [Vector2(0.0, 50.0), Vector2(total_length, 42.0)] # position, reach
+	for f: float in _checkpoint_fracs():
+		fixed.append(Vector2(f * total_length, 9.0))
+	for rd: Dictionary in _river_defs:
+		fixed.append(Vector2(float(rd["s"]), 40.0))
+	for d: float in ditches:
+		fixed.append(Vector2(d, 14.0))
+	for b: Dictionary in blocks:
+		fixed.append(Vector2(float(b["s"]), 26.0))
+	for c: float in crests:
+		fixed.append(Vector2(c, 16.0))
+	if not is_rally_stage:
+		for b: Array in spec["bumps"]:
+			fixed.append(Vector2(float(b[0]) * total_length, 18.0))
+		for j: float in [joker_from, joker_to]:
+			fixed.append(Vector2(j, 62.0))
+	# Room beside the road: other parts of the track, rivers and banked bends need the guard rail
+	var room_l: PackedByteArray = []
+	var room_r: PackedByteArray = []
+	room_l.resize(sample_n)
+	room_r.resize(sample_n)
+	var sharpest: float = [0.020, 0.034, 0.060, 0.060][level]
+	for i in range(sample_n):
+		var s: float = cum_len[i]
+		var free: bool = banks[i] == 0.0 and not fixed.any(func(v: Vector2) -> bool: return _gap(v.x, s) < v.y)
+		for side: float in [-1.0, 1.0]:
+			var ok: bool = free and side * curvatures[i] < 0.016 and absf(curvatures[i]) < sharpest
+			if ok:
+				var p: Vector3 = points[i] + normals[i] * side * 27.0
+				ok = float(_closest_track_dist_y(p.x, p.z)["d"]) > 25.0
+				for rd: Dictionary in _river_defs:
+					ok = ok and absf(p.z - _river_center_z(rd, p.x)) > 32.0
+			(room_l if side < 0.0 else room_r)[i] = int(ok)
+
+	# 1. Widths
+	var want: PackedFloat32Array = []
+	want.resize(sample_n)
+	want.fill(ROAD_HALF_WIDTH)
+	var at: float = 50.0
+	var last := 0
+	while at < total_length - 50.0:
+		var run: float = rng.randf_range(42.0, 88.0)
+		var kind: int = [0, -1, 1, -1, 1][rng.randi() % 5]
+		if kind == last:
+			kind = -kind if kind != 0 else (1 if rng.randf() < 0.5 else -1)
+		last = kind
+		var tight: float = [5.5, 5.1, 4.7, 4.5][level] if is_rally_stage else 5.5
+		var w: float = ROAD_HALF_WIDTH if kind == 0 else (tight + rng.randf_range(0.0, 0.5) if kind < 0 else rng.randf_range(8.2, 9.8))
+		for i in range(int(at / ds), mini(int((at + run) / ds), sample_n)):
+			want[i] = w
+		at += run
+	for i in range(sample_n):
+		if fixed.any(func(v: Vector2) -> bool: return _gap(v.x, cum_len[i]) < v.y + 11.0):
+			want[i] = ROAD_HALF_WIDTH
+		elif want[i] > ROAD_HALF_WIDTH:
+			want[i] = clampf(0.44 / maxf(absf(curvatures[i]), 0.001), ROAD_HALF_WIDTH, want[i])
+			for side: float in [-1.0, 1.0]:
+				var p: Vector3 = points[i] + normals[i] * side * 19.0
+				if float(_closest_track_dist_y(p.x, p.z)["d"]) < 18.6:
+					want[i] = ROAD_HALF_WIDTH
+	# Circuits and the easier stages do not get narrower in the middle of a sharp bend
+	if not is_rally_stage or level < 2:
+		var reach: int = int(20.0 / ds)
+		for i in range(sample_n):
+			if absf(curvatures[i]) > 0.042:
+				for k in range(i - reach, i + reach + 1):
+					var at_k: int = clampi(k, 0, sample_n - 1) if is_rally_stage else posmod(k, sample_n)
+					want[at_k] = maxf(want[at_k], ROAD_HALF_WIDTH)
+	half_w = _soften(_soften(want, 7.0), 5.0)
+	var i0 := -1
+	for i in range(sample_n):
+		var tight_here: bool = half_w[i] < 5.9
+		if tight_here and i0 < 0:
+			i0 = i
+		elif not tight_here and i0 >= 0:
+			if cum_len[i] - cum_len[i0] > 20.0:
+				narrows.append(Vector2(cum_len[i0], cum_len[i]))
+			i0 = -1
+
+	# 2. Stretches without guard rail, the longest free ones first
+	var runs: Array[Dictionary] = []
+	for side: float in [-1.0, 1.0]:
+		var room: PackedByteArray = room_l if side < 0.0 else room_r
+		var k := 1
+		while k < sample_n - 1:
+			var k0: int = k
+			while k < sample_n - 1 and room[k] == 1 and cum_len[k] - cum_len[k0] < 105.0:
+				k += 1
+			if cum_len[k] - cum_len[k0] > 42.0:
+				runs.append({ "side": side, "a": k0, "b": k - 1, "rank": cum_len[k] - cum_len[k0] + rng.randf_range(0.0, 60.0) })
+				k += int(14.0 / ds) # a piece of guard rail before the next one
+			k += 1
+	runs.sort_custom(func(p: Dictionary, q: Dictionary) -> bool: return p["rank"] > q["rank"])
+	var budget: float = total_length * float([0.22, 0.30, 0.38, 0.44][level])
+	for run: Dictionary in runs:
+		if budget <= 0.0:
+			break
+		budget -= cum_len[run["b"]] - cum_len[run["a"]]
+		open_parts.append(run)
+		var target: PackedFloat32Array = open_l if run["side"] < 0.0 else open_r
+		for i in range(run["a"], run["b"] + 1):
+			target[i] = smoothstep(0.0, 15.0, minf(cum_len[i] - cum_len[run["a"]], cum_len[run["b"]] - cum_len[i]))
+
+func _soften(src: PackedFloat32Array, reach: float) -> PackedFloat32Array:
+	var k: int = maxi(int(roundf(reach / (total_length / float(sample_n)))), 1)
+	var out: PackedFloat32Array = []
+	out.resize(sample_n)
+	for i in range(sample_n):
+		var sum := 0.0
+		for j in range(i - k, i + k + 1):
+			sum += src[clampi(j, 0, sample_n - 1) if is_rally_stage else posmod(j, sample_n)]
+		out[i] = sum / float(2 * k + 1)
+	return out
+
+func open_at(i: int, side: float) -> float:
+	return open_l[i] if side < 0.0 else open_r[i]
+
+## Guard rail, or where the ditch begins: distance from the center line.
+func barrier_at(i: int, side: float) -> float:
+	return half_w[i] + SHOULDER + RUN_OFF * open_at(i, side)
+
+## True close to a stretch without guard rail.
+func is_open_near(s: float, side: float, reach: float) -> bool:
+	return open_parts.any(func(o: Dictionary) -> bool: return float(o["side"]) == signf(side) and s > cum_len[o["a"]] - reach and s < cum_len[o["b"]] + reach)
 
 ## Closest road position; on a circuit that may be the joker road. Its s is mapped into the lap, so positions stay
 ## comparable; "js" is then the real distance on the joker road.
@@ -743,6 +917,9 @@ func _query_line(world_pos: Vector3) -> Dictionary:
 	var slp: float
 	var vcv: float
 	var bank: float
+	var ia: int = best_i
+	var ib: int = next_i
+	var along: float = t_next
 	if d_prev < d_next and prev_i != best_i:
 		s_val = (float(prev_i) + t_prev) * seg_len
 		c_pos = c_prev
@@ -750,6 +927,9 @@ func _query_line(world_pos: Vector3) -> Dictionary:
 		slp = lerpf(slopes[prev_i], slopes[best_i], t_prev)
 		vcv = lerpf(vcurvs[prev_i], vcurvs[best_i], t_prev)
 		bank = lerpf(banks[prev_i], banks[best_i], t_prev)
+		ia = prev_i
+		ib = best_i
+		along = t_prev
 	else:
 		s_val = (float(best_i) + t_next) * seg_len
 		c_pos = c_next
@@ -764,19 +944,25 @@ func _query_line(world_pos: Vector3) -> Dictionary:
 	var n: Vector3 = Vector3(-tang.z, 0.0, tang.x)
 	var signed_lat: float = (px - c_pos.x) * n.x + (pz - c_pos.z) * n.z
 	c_pos.y += bank * clampf(signed_lat, -WALL_HALF_WIDTH, WALL_HALF_WIDTH) # road height right below the car
+	var hw: float = lerpf(half_w[ia], half_w[ib], along)
+	var sides: PackedFloat32Array = open_l if signed_lat < 0.0 else open_r
+	var open: float = lerpf(sides[ia], sides[ib], along)
+	if open > 0.0:
+		c_pos.y += verge(absf(signed_lat) - hw - SHOULDER)
 	return {
 		"s": s_val, "pos": c_pos, "tan": tang, "normal": n, "d2": minf(d_prev, d_next), "bank": bank,
 		"lateral": signed_lat, "dist": absf(signed_lat), "slope": slp, "vcurv": vcv,
+		"hw": hw, "open": open, "barrier": hw + SHOULDER + RUN_OFF * open,
 	}
 
 ## Returns the surface ID at a world position, see SurfaceCatalog (4 = puddle, 5 = stream)
 func query_surface_at(world_pos: Vector3, q: Dictionary) -> int:
 	var s: float = float(q["s"])
-	var lat_dist: float = absf(float(q["lateral"]))
+	var lat_dist: float = absf(float(q["lateral"])) - float(q["hw"]) + ROAD_HALF_WIDTH # as if the road had its normal width
 	# Streams take highest priority — match the EXACT visible East-West meandering river sheet!
 	for rd: Dictionary in _river_defs:
 		var rcz: float = _river_center_z(rd, world_pos.x)
-		if absf(world_pos.z - rcz) <= float(rd["half_w"]) - 0.45 and absf(s - float(rd["s"])) <= 28.0 and float(q["dist"]) <= WALL_HALF_WIDTH + 0.5:
+		if absf(world_pos.z - rcz) <= float(rd["half_w"]) - 0.45 and absf(s - float(rd["s"])) <= 28.0 and lat_dist <= WALL_HALF_WIDTH + 0.5:
 			return 5 # BACH
 	for pd: Dictionary in puddles:
 		if _is_in_puddle(pd, world_pos):
@@ -800,6 +986,8 @@ func query_surface_at(world_pos: Vector3, q: Dictionary) -> int:
 	var bias: float = clampf((lat_dist - 6.6) / 4.2, 0.0, 1.0) * 0.35
 	var v: float = zone_val + bias
 	var zones: Array = BIOME_GROUND[spec["biome"]]["shoulder"]
+	if lat_dist > WALL_HALF_WIDTH:
+		return int(zones[2])
 	return int(zones[0 if v < -0.18 else (1 if v < 0.42 else 2)])
 
 func query_ramp_height(world_pos: Vector3) -> Dictionary:
@@ -1115,9 +1303,12 @@ func _river_level(rd: Dictionary, x: float) -> float:
 func _river_center_z(rd: Dictionary, x: float) -> float:
 	return float(rd["river_z"]) + sin((x - float(rd["phase_x"])) * 0.022) * 5.5
 
-# Exact closest-segment projection; chunks that cannot beat the current best are skipped. x = squared distance, y = height
-func _line_closest(x: float, z: float) -> Vector2:
+# Exact closest-segment projection; chunks that cannot beat the current best are skipped.
+# x = squared distance, y = height, z = sample, w = side of the road
+func _line_closest(x: float, z: float) -> Vector4:
 	var best_d2 := INF
+	var best_i := 0.0
+	var best_side := 1.0
 	var best_y := 0.0
 	var seg_n: int = (sample_n - 1) if is_rally_stage else sample_n
 	var chunk_n: int = _chunk_min.size()
@@ -1139,24 +1330,32 @@ func _line_closest(x: float, z: float) -> Vector2:
 			if d2 < best_d2:
 				best_d2 = d2
 				best_y = lerpf(a.y, b.y, t)
+				best_i = float(i) + t
+				best_side = 1.0 if dz * vx - dx * vz >= 0.0 else -1.0
 				_chunk_hint = c
 			a = b
-	return Vector2(best_d2, best_y)
+	return Vector4(best_d2, best_y, best_i, best_side)
 
 func _closest_track_dist_y(x: float, z: float) -> Dictionary:
 	var c := _line_closest(x, z)
+	var line: TrackBuilder = self
 	if joker != null:
 		var j := joker._line_closest(x, z)
 		if j.x < c.x:
 			c = j
-	var best_d2: float = c.x
+			line = joker
 	var best_y: float = c.y
-	var d: float = sqrt(best_d2)
+	var i0: int = int(c.z) % line.sample_n
+	var i1: int = mini(i0 + 1, line.sample_n - 1) if is_rally_stage else (i0 + 1) % line.sample_n
+	var u: float = c.z - floorf(c.z)
+	# Measured as if the road had its normal width, so hills and everything on them keep clear of wide stretches
+	var d: float = sqrt(c.x) - lerpf(line.half_w[i0], line.half_w[i1], u) + ROAD_HALF_WIDTH
+	var open: float = lerpf(line.open_at(i0, c.w), line.open_at(i1, c.w), u)
 	# Away from the road the hill follows all nearby road sections, otherwise cliffs appear halfway between two of them
-	var far_w: float = smoothstep(13.5, 44.0, d)
+	var far_w: float = smoothstep(lerpf(13.5, 22.5, open), lerpf(44.0, 50.0, open), d)
 	if far_w > 0.0 and not _far_heights.is_empty():
 		best_y = lerpf(best_y, _far_height(x, z), far_w)
-	return { "d": d, "y": best_y }
+	return { "d": d, "y": best_y, "open": open, "clear": d - 10.0 * open }
 
 ## Average of all road heights weighted by distance. Too slow for every terrain vertex, so it is read from a coarse grid.
 func _far_height(x: float, z: float) -> float:
@@ -1185,17 +1384,29 @@ func _far_height(x: float, z: float) -> float:
 	return lerpf(lerpf(_far_grid[a], _far_grid[a + 1], fu), lerpf(_far_grid[a + _far_nx], _far_grid[a + _far_nx + 1], fu), v - floorf(v))
 
 func _min_dist_to_track(x: float, z: float) -> float:
-	return float(_closest_track_dist_y(x, z)["d"])
+	return float(_closest_track_dist_y(x, z)["clear"])
 
 func terrain_height(x: float, z: float) -> float:
 	var info := _closest_track_dist_y(x, z)
-	return _terrain_height_from_info(x, z, float(info["d"]), float(info["y"]))
+	return _ground_height(x, z, info)
 
-func _terrain_height_from_info(x: float, z: float, d: float, base_y: float) -> float:
-	if d <= 13.5:
+## Visible ground. Where the guard rail is missing it reaches up to the shoulder, see _build_verges().
+func _ground_height(x: float, z: float, info: Dictionary, sunk: bool = false) -> float:
+	var d: float = info["d"]
+	var base_y: float = info["y"]
+	var open: float = info["open"]
+	if open <= 0.0:
+		return _terrain_height_from_info(x, z, d, base_y)
+	var beside: float = base_y + verge(d - WALL_HALF_WIDTH) + _terrain_height_from_info(x, z, d, base_y, 22.5) - base_y + 2.2
+	if sunk: # the coarse hills stay below the fine ground beside the road
+		beside -= 2.2 * (1.0 - smoothstep(22.5, 27.0, d))
+	return lerpf(_terrain_height_from_info(x, z, d, base_y), beside, open)
+
+func _terrain_height_from_info(x: float, z: float, d: float, base_y: float, from: float = 13.5) -> float:
+	if d <= from:
 		# Safely buried well underneath road, curbs & retaining walls!
 		return base_y - 2.2
-	var blend: float = smoothstep(13.5, 36.0, d)
+	var blend: float = smoothstep(from, from + 22.5, d)
 	# Gentle harmonic rolling Scandinavian hills
 	var n1: float = sin(x * 0.032 + 0.6) * cos(z * 0.038 - 0.3)
 	var n2: float = sin((x * 0.055 - z * 0.042) + 1.4) * 0.52
@@ -1283,7 +1494,7 @@ func _build_rolling_terrain() -> void:
 				var info_g := _closest_track_dist_y(vx, vz)
 				var dg: float = float(info_g["d"])
 				grid_d[j * stride + i] = dg
-				grid_p[j * stride + i] = Vector3(vx, _terrain_height_from_info(vx, vz, dg, float(info_g["y"])), vz)
+				grid_p[j * stride + i] = Vector3(vx, _ground_height(vx, vz, info_g, true), vz)
 	var grid_n: PackedVector3Array = []
 	grid_n.resize(grid_p.size())
 	for j in range(nz + 1):
@@ -1394,12 +1605,58 @@ void fragment() {
 		mi.material_override = tmat
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if bool(g_prof.get("terrain_shadow", true)) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
+	_build_verges(tmat)
+
+## Ground between the shoulder and the hills where the guard rail is missing, finer than the rest of the landscape.
+func _build_verges(mat: Material) -> void:
+	const ROWS: Array[float] = [-0.15, 1.5, 3.2, 5.0, 6.6, 7.6, 8.7, 10.0, 11.6, 14.0, 17.0]
+	for part: Dictionary in open_parts:
+		var side: float = part["side"]
+		var verts: PackedVector3Array = []
+		var idx: PackedInt32Array = []
+		var n: int = ROWS.size()
+		for i in range(int(part["a"]), int(part["b"]) + 1):
+			var w: float = half_w[i] + SHOULDER
+			var open: float = open_at(i, side)
+			for u: float in ROWS:
+				var p: Vector3 = points[i] + normals[i] * side * (w + u)
+				var flat_y: float = p.y + 0.02 + verge(u)
+				var near: float = clampf(RUN_OFF * open + 1.6 - u, 0.0, 1.0)
+				p.y = lerpf(terrain_height(p.x, p.z), flat_y, near) if near < 1.0 else flat_y
+				if u >= ROWS[-1]:
+					p.y -= 1.2
+				verts.append(p)
+		var rows: int = verts.size() / n
+		for a in range(rows - 1):
+			for b in range(n - 1):
+				var q: int = a * n + b
+				if side > 0.0:
+					idx.append_array([q, q + n, q + n + 1, q, q + n + 1, q + 1])
+				else:
+					idx.append_array([q, q + n + 1, q + n, q, q + 1, q + n + 1])
+		var nor: PackedVector3Array = []
+		for a in range(rows):
+			for b in range(n):
+				var across: Vector3 = verts[a * n + mini(b + 1, n - 1)] - verts[a * n + maxi(b - 1, 0)]
+				var ahead: Vector3 = verts[mini(a + 1, rows - 1) * n + b] - verts[maxi(a - 1, 0) * n + b]
+				var v: Vector3 = across.cross(ahead).normalized()
+				nor.append(v if v.y > 0.0 else -v)
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = nor
+		arrays[Mesh.ARRAY_INDEX] = idx
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var mi := MeshInstance3D.new()
+		mi.mesh = am
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
 
 func _build_gravel_shoulder() -> void:
 	# Airtight left & right shoulder ribbons starting AT THE ROAD EDGE (never under the asphalt!)
 	# -> Mathematically IMPOSSIBLE for grey gravel / yellow sand spikes to poke through the road!
-	var inner_w: float = ROAD_HALF_WIDTH - 0.02
-	var outer_w: float = WALL_HALF_WIDTH + 0.18
 	var sh_y: float = 0.045 - (JOKER_ROAD_DROP if _main != null else 0.0)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1407,16 +1664,19 @@ func _build_gravel_shoulder() -> void:
 
 	for side: float in [-1.0, 1.0]:
 		var init_c: float = curvatures[0]
-		var init_ow: float = maxf(inner_w + 0.25, minf(outer_w, 0.88 / maxf(absf(init_c), 0.001))) if (side * init_c > 0.005) else outer_w
+		var in0: float = half_w[0] - 0.02
+		var init_ow: float = maxf(in0 + 0.25, minf(in0 + 4.4, 0.88 / maxf(absf(init_c), 0.001))) if (side * init_c > 0.005) else in0 + 4.4
 		var last_out: Vector3 = points[0] + normals[0] * (side * init_ow) + Vector3(0, sh_y + banks[0] * side * init_ow, 0)
 		for i in range(seg_n):
 			var j: int = mini(i + 1, sample_n - 1) if is_rally_stage else ((i + 1) % sample_n)
-			var c0: Vector3 = points[i] + normals[i] * (side * inner_w) + Vector3(0, sh_y + banks[i] * side * inner_w, 0)
-			var c1: Vector3 = points[j] + normals[j] * (side * inner_w) + Vector3(0, sh_y + banks[j] * side * inner_w, 0)
+			var in_i: float = half_w[i] - 0.02
+			var in_j: float = half_w[j] - 0.02
+			var c0: Vector3 = points[i] + normals[i] * (side * in_i) + Vector3(0, sh_y + banks[i] * side * in_i, 0)
+			var c1: Vector3 = points[j] + normals[j] * (side * in_j) + Vector3(0, sh_y + banks[j] * side * in_j, 0)
 			var ci: float = curvatures[i]
 			var cj: float = curvatures[j]
-			var wi: float = maxf(inner_w + 0.25, minf(outer_w, 0.88 / maxf(absf(ci), 0.001))) if (side * ci > 0.005) else outer_w
-			var wj: float = maxf(inner_w + 0.25, minf(outer_w, 0.88 / maxf(absf(cj), 0.001))) if (side * cj > 0.005) else outer_w
+			var wi: float = maxf(in_i + 0.25, minf(in_i + 4.4, 0.88 / maxf(absf(ci), 0.001))) if (side * ci > 0.005) else in_i + 4.4
+			var wj: float = maxf(in_j + 0.25, minf(in_j + 4.4, 0.88 / maxf(absf(cj), 0.001))) if (side * cj > 0.005) else in_j + 4.4
 			var raw_o0: Vector3 = points[i] + normals[i] * (side * wi) + Vector3(0, sh_y + banks[i] * side * wi, 0)
 			var raw_o1: Vector3 = points[j] + normals[j] * (side * wj) + Vector3(0, sh_y + banks[j] * side * wj, 0)
 			var o0: Vector3 = last_out if i > 0 else raw_o0
@@ -1430,8 +1690,8 @@ func _build_gravel_shoulder() -> void:
 
 			var v0: float = cum_len[i] / 20.0
 			var v1: float = cum_len[i] / 20.0 + total_length / float(sample_n) / 20.0
-			var ux_c := 0.5
-			var ux_o := 1.0 if side > 0.0 else 0.0
+			var ux_c := ROAD_HALF_WIDTH - 0.02 # metres from the center, as if the road had its normal width
+			var ux_o := ROAD_HALF_WIDTH + 4.38
 			var seg_t: Vector3 = (c1 - c0).normalized()
 			var sn: Vector3 = (normals[i] * side).cross(seg_t).normalized()
 			if sn.y < 0.0:
@@ -1472,7 +1732,7 @@ void vertex() {
 }
 
 void fragment() {
-	float dist_m = abs(UV.x - 0.5) * 2.0 * 10.98;
+	float dist_m = UV.x;
 	vec2 wp = wpos.xz;
 	float n_fine  = vnoise(wp * 1.45);
 	float n_med   = vnoise(wp * 0.42);
@@ -1522,6 +1782,12 @@ void fragment() {
 const ROAD_UV_LENGTH := 600.0 # metres per 1.0 of UV.y
 const MAX_SURF := 12
 
+const ROAD_STRIPS: Array[float] = [-1.0, -0.88, 0.0, 0.88, 1.0]
+
+## Point of the road surface across from sample i; e: -1 left edge, 1 right edge.
+func _road_corner(i: int, e: float) -> Vector3:
+	return points[i] + (normals[i] + Vector3(0, banks[i], 0)) * (half_w[i] * e)
+
 func _build_road_mesh() -> void:
 	var road_y: float = ROAD_Y + 0.02 - (JOKER_ROAD_DROP if _main != null else 0.0)
 	var st := SurfaceTool.new()
@@ -1532,26 +1798,30 @@ func _build_road_mesh() -> void:
 		var p0: Vector3 = points[i]
 		var p1: Vector3 = points[j]
 		var n0: Vector3 = normals[i]
-		var n1: Vector3 = normals[j]
 		var v0: float = cum_len[i] / ROAD_UV_LENGTH
 		var v1: float = (cum_len[i] + total_length / float(seg_n)) / ROAD_UV_LENGTH
-
-		var l0: Vector3 = p0 - n0 * ROAD_HALF_WIDTH + Vector3(0, road_y - banks[i] * ROAD_HALF_WIDTH, 0)
-		var r0: Vector3 = p0 + n0 * ROAD_HALF_WIDTH + Vector3(0, road_y + banks[i] * ROAD_HALF_WIDTH, 0)
-		var l1: Vector3 = p1 - n1 * ROAD_HALF_WIDTH + Vector3(0, road_y - banks[j] * ROAD_HALF_WIDTH, 0)
-		var r1: Vector3 = p1 + n1 * ROAD_HALF_WIDTH + Vector3(0, road_y + banks[j] * ROAD_HALF_WIDTH, 0)
 
 		# CW front-face winding visible from +Y + TRUE 3D slope normal so climbs & drops pop visually!
 		var road_t3: Vector3 = (p1 - p0).normalized()
 		var road_n3: Vector3 = n0.cross(road_t3).normalized()
 		if road_n3.y < 0.0:
 			road_n3 = -road_n3
-		st.set_normal(road_n3); st.set_uv(Vector2(0.0, v0)); st.add_vertex(l0)
-		st.set_normal(road_n3); st.set_uv(Vector2(0.0, v1)); st.add_vertex(l1)
-		st.set_normal(road_n3); st.set_uv(Vector2(1.0, v1)); st.add_vertex(r1)
-		st.set_normal(road_n3); st.set_uv(Vector2(0.0, v0)); st.add_vertex(l0)
-		st.set_normal(road_n3); st.set_uv(Vector2(1.0, v1)); st.add_vertex(r1)
-		st.set_normal(road_n3); st.set_uv(Vector2(1.0, v0)); st.add_vertex(r0)
+		# Several strips side by side, so that the painted lines stay straight where the road gets wider or narrower
+		for k in range(ROAD_STRIPS.size() - 1):
+			var e0: float = ROAD_STRIPS[k]
+			var e1: float = ROAD_STRIPS[k + 1]
+			var l0: Vector3 = _road_corner(i, e0) + Vector3(0, road_y, 0)
+			var r0: Vector3 = _road_corner(i, e1) + Vector3(0, road_y, 0)
+			var l1: Vector3 = _road_corner(j, e0) + Vector3(0, road_y, 0)
+			var r1: Vector3 = _road_corner(j, e1) + Vector3(0, road_y, 0)
+			var u0: float = 0.5 + 0.5 * e0
+			var u1: float = 0.5 + 0.5 * e1
+			st.set_normal(road_n3); st.set_uv(Vector2(u0, v0)); st.add_vertex(l0)
+			st.set_normal(road_n3); st.set_uv(Vector2(u0, v1)); st.add_vertex(l1)
+			st.set_normal(road_n3); st.set_uv(Vector2(u1, v1)); st.add_vertex(r1)
+			st.set_normal(road_n3); st.set_uv(Vector2(u0, v0)); st.add_vertex(l0)
+			st.set_normal(road_n3); st.set_uv(Vector2(u1, v1)); st.add_vertex(r1)
+			st.set_normal(road_n3); st.set_uv(Vector2(u1, v0)); st.add_vertex(r0)
 
 	# Procedural high-contrast tarmac shader (AND multi-surface Rallye transitions along UV.y!)
 	var rsh := _shared_shader("""
@@ -1674,8 +1944,6 @@ func _build_smooth_curbs() -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var seg_n: int = (sample_n - 1) if is_rally_stage else sample_n
 	for side: float in [-1.0, 1.0]:
-		var inner_off: float = side * (ROAD_HALF_WIDTH - 0.08)
-		var outer_off: float = side * (ROAD_HALF_WIDTH + CURB_WIDTH)
 		for i in range(seg_n):
 			if not _has_curb(road_surface_at(cum_len[i])):
 				continue
@@ -1689,10 +1957,10 @@ func _build_smooth_curbs() -> void:
 			var n1: Vector3 = normals[j]
 			var stripe_col: Color = Color("#D93D26") if (i % 2 == 0) else Color("#F5EFE0")
 
-			var a: Vector3 = p0 + n0 * inner_off + Vector3(0, ROAD_Y + 0.045 + banks[i] * inner_off, 0)
-			var b: Vector3 = p0 + n0 * outer_off + Vector3(0, ROAD_Y + 0.19 + banks[i] * outer_off, 0)
-			var c: Vector3 = p1 + n1 * outer_off + Vector3(0, ROAD_Y + 0.19 + banks[j] * outer_off, 0)
-			var d: Vector3 = p1 + n1 * inner_off + Vector3(0, ROAD_Y + 0.045 + banks[j] * inner_off, 0)
+			var a: Vector3 = p0 + n0 * side * (half_w[i] - 0.08) + Vector3(0, ROAD_Y + 0.045 + banks[i] * side * (half_w[i] - 0.08), 0)
+			var b: Vector3 = p0 + n0 * side * (half_w[i] + CURB_WIDTH) + Vector3(0, ROAD_Y + 0.19 + banks[i] * side * (half_w[i] + CURB_WIDTH), 0)
+			var c: Vector3 = p1 + n1 * side * (half_w[j] + CURB_WIDTH) + Vector3(0, ROAD_Y + 0.19 + banks[j] * side * (half_w[j] + CURB_WIDTH), 0)
+			var d: Vector3 = p1 + n1 * side * (half_w[j] - 0.08) + Vector3(0, ROAD_Y + 0.045 + banks[j] * side * (half_w[j] - 0.08), 0)
 			# Skip cramped folded inner-apex curb segments
 			if (d - a).dot(tangents[i]) <= 0.08 or (c - b).dot(tangents[i]) <= 0.08:
 				continue
@@ -1731,6 +1999,8 @@ func _add_quad_up(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector
 	st.set_normal(Vector3.UP); st.add_vertex(c)
 	st.set_normal(Vector3.UP); st.add_vertex(d)
 
+const OPEN_FROM := 0.97 # from here on the guard rail is gone
+
 func _build_rally_guardrails() -> void:
 	# Continuous solid Alpine concrete/stone retaining walls matching WALL_HALF_WIDTH exactly!
 	# Zero invisible boundaries: the visible wall IS the physical barrier.
@@ -1741,8 +2011,8 @@ func _build_rally_guardrails() -> void:
 
 	var seg_n: int = (sample_n - 1) if is_rally_stage else sample_n
 	for side: float in [-1.0, 1.0]:
-		var inner_off: float = side * WALL_HALF_WIDTH
-		var outer_off: float = side * (WALL_HALF_WIDTH + wall_thick)
+		var inner_off: float = side * barrier_at(0, side)
+		var outer_off: float = inner_off + side * wall_thick
 		var last_i_b: Vector3 = points[0] + normals[0] * inner_off + Vector3(0, -2.6 + banks[0] * inner_off, 0)
 		var last_o_b: Vector3 = points[0] + normals[0] * outer_off + Vector3(0, -2.6 + banks[0] * outer_off, 0)
 		for i in range(seg_n):
@@ -1751,8 +2021,14 @@ func _build_rally_guardrails() -> void:
 			var p1: Vector3 = points[j]
 			var n0: Vector3 = normals[i]
 			var n1: Vector3 = normals[j]
+			var open_i: float = open_at(i, side)
+			var open_j: float = open_at(j, side)
+			inner_off = side * barrier_at(i, side)
+			outer_off = inner_off + side * wall_thick
+			var inner_j: float = side * barrier_at(j, side)
+			var outer_j: float = inner_j + side * wall_thick
 
-			var sharp: bool = maxf(absf(curvatures[i]), absf(curvatures[j])) > 0.028
+			var sharp: bool = maxf(absf(curvatures[i]), absf(curvatures[j])) > 0.028 or absf(half_w[j] - half_w[i]) > 0.04 * (cum_len[1] - cum_len[0]) or open_i + open_j > 0.0
 			var wall_col: Color
 			if sharp:
 				wall_col = BauhausPalette.RED if (i % 2 == 0) else BauhausPalette.CREAM
@@ -1761,23 +2037,26 @@ func _build_rally_guardrails() -> void:
 
 			var i0_b: Vector3 = last_i_b if i > 0 else (p0 + n0 * inner_off + Vector3(0, -2.6 + banks[i] * inner_off, 0))
 			var o0_b: Vector3 = last_o_b if i > 0 else (p0 + n0 * outer_off + Vector3(0, -2.6 + banks[i] * outer_off, 0))
-			var i1_b: Vector3 = p1 + n1 * inner_off + Vector3(0, -2.6 + banks[j] * inner_off, 0)
-			var o1_b: Vector3 = p1 + n1 * outer_off + Vector3(0, -2.6 + banks[j] * outer_off, 0)
+			var i1_b: Vector3 = p1 + n1 * inner_j + Vector3(0, -2.6 + banks[j] * inner_j, 0)
+			var o1_b: Vector3 = p1 + n1 * outer_j + Vector3(0, -2.6 + banks[j] * outer_j, 0)
 
 			# Seamlessly chain vertices on tight inner bends while keeping smooth elevation!
 			if (i1_b - i0_b).dot(tangents[i]) < 0.04:
-				i1_b = Vector3(i0_b.x, p1.y - 2.6 + banks[j] * inner_off, i0_b.z)
+				i1_b = Vector3(i0_b.x, p1.y - 2.6 + banks[j] * inner_j, i0_b.z)
 			if (o1_b - o0_b).dot(tangents[i]) < 0.04:
-				o1_b = Vector3(o0_b.x, p1.y - 2.6 + banks[j] * outer_off, o0_b.z)
+				o1_b = Vector3(o0_b.x, p1.y - 2.6 + banks[j] * outer_j, o0_b.z)
 			last_i_b = i1_b
 			last_o_b = o1_b
-			if _blocked_by_other_road((i0_b + i1_b) * 0.5, WALL_HALF_WIDTH - 0.3):
+			if _blocked_by_other_road((i0_b + i1_b) * 0.5, WALL_HALF_WIDTH - 0.3) or (open_i >= OPEN_FROM and open_j >= OPEN_FROM):
 				continue
 
-			var i0_t: Vector3 = Vector3(i0_b.x, i0_b.y + 2.6 + wall_h, i0_b.z)
-			var i1_t: Vector3 = Vector3(i1_b.x, i1_b.y + 2.6 + wall_h, i1_b.z)
-			var o0_t: Vector3 = Vector3(o0_b.x, o0_b.y + 2.6 + wall_h, o0_b.z)
-			var o1_t: Vector3 = Vector3(o1_b.x, o1_b.y + 2.6 + wall_h, o1_b.z)
+			# Where the rail bends away from the road its end sinks into the ground
+			var top_i := Vector3(0, 2.6 + wall_h - (wall_h + 0.5) * smoothstep(0.72, 1.0, open_i), 0)
+			var top_j := Vector3(0, 2.6 + wall_h - (wall_h + 0.5) * smoothstep(0.72, 1.0, open_j), 0)
+			var i0_t: Vector3 = i0_b + top_i
+			var i1_t: Vector3 = i1_b + top_j
+			var o0_t: Vector3 = o0_b + top_i
+			var o1_t: Vector3 = o1_b + top_j
 
 			# Top cap (slightly brighter sunlit concrete)
 			st.set_color(wall_col.lightened(0.08))
@@ -1822,19 +2101,21 @@ func _build_rally_guardrails() -> void:
 		var c: float = curvatures[i]
 		for side: float in [-1.0, 1.0]:
 			# Skip cramped inner apex posts so they never overlap & flicker
-			if side * c > 0.032:
+			if side * c > 0.032 or open_at(i, side) > 0.6:
 				continue
-			var p_pos: Vector3 = points[i] + normals[i] * (side * (WALL_HALF_WIDTH + wall_thick * 0.5))
+			var rail: float = barrier_at(i, side)
+			var p_pos: Vector3 = points[i] + normals[i] * (side * (rail + wall_thick * 0.5))
 			if _blocked_by_other_road(p_pos, WALL_HALF_WIDTH + 0.4):
 				continue
-			p_pos.y += banks[i] * side * WALL_HALF_WIDTH
+			p_pos.y += banks[i] * side * rail
 			posts.append(Transform3D(Basis(Vector3.UP, yaw), p_pos + Vector3(0, 0.66, 0)))
 		if absf(c) > 0.028:
 			var outer_side: float = -1.0 if c > 0.0 else 1.0
-			var b_pos: Vector3 = points[i] + normals[i] * (outer_side * (WALL_HALF_WIDTH + wall_thick + 0.35))
+			var b_off: float = half_w[i] + SHOULDER + wall_thick + 0.35 + (RUN_OFF + 3.4) * smoothstep(0.0, 0.3, open_at(i, outer_side)) # behind the ditch
+			var b_pos: Vector3 = points[i] + normals[i] * (outer_side * b_off)
 			if _blocked_by_other_road(b_pos, WALL_HALF_WIDTH + 1.4):
 				continue
-			b_pos.y += banks[i] * outer_side * WALL_HALF_WIDTH
+			b_pos.y += banks[i] * outer_side * b_off
 			boards.append(Transform3D(Basis(Vector3.UP, yaw), b_pos + Vector3(0, 1.48, 0)))
 			bcols.append(BauhausPalette.YELLOW if (i % 10 == 0) else BauhausPalette.INK)
 
@@ -2214,16 +2495,7 @@ func compute_endurance_times(car: CarTuning) -> Array[float]:
 
 func _build_rally_checkpoints() -> void:
 	checkpoints.clear()
-	var cp_fracs: Array[float] = []
-	if is_endurance_stage:
-		var cfg_e: Dictionary = ENDURANCE_DIFFICULTIES[endurance_difficulty]
-		var spacing: float = float(cfg_e["cp_spacing"])
-		var s_cur: float = spacing
-		while s_cur < total_length - 85.0:
-			cp_fracs.append(s_cur / maxf(total_length, 1.0))
-			s_cur += spacing
-	else:
-		cp_fracs = [0.16, 0.32, 0.48, 0.64, 0.78, 0.90]
+	var cp_fracs := _checkpoint_fracs()
 	var pillar_off: float = WALL_HALF_WIDTH - 0.55 # flush with outer retaining wall, inner face at 9.70m
 	var pillar_w := 1.10
 	var pillar_h := 5.20
@@ -2502,12 +2774,12 @@ func _road_basis(sp: Dictionary) -> Basis:
 		up = -up
 	return Basis(t3, up, n)
 
-## Height of the road mesh and distance from its center line (+ = side of the normal) at a spot close to s.
-func _deck_at(x: float, z: float, s: float) -> Vector2:
+## Height of the road mesh, distance from its center line (+ = side of the normal) and half road width close to s.
+func _deck_at(x: float, z: float, s: float) -> Vector3:
 	var ds: float = total_length / float(sample_n)
 	var mid: int = int(s / ds)
 	var best := INF
-	var out := Vector2.ZERO
+	var out := Vector3.ZERO
 	for k in range(mid - int(14.0 / ds), mid + int(14.0 / ds) + 1):
 		var i: int = clampi(k, 0, sample_n - 2) if is_rally_stage else posmod(k, sample_n)
 		var j: int = (i + 1) % sample_n
@@ -2518,7 +2790,7 @@ func _deck_at(x: float, z: float, s: float) -> Vector2:
 		if off.length_squared() < best:
 			best = off.length_squared()
 			var lat: float = off.dot(Vector2(normals[i].x, normals[i].z))
-			out = Vector2(lerpf(points[i].y, points[j].y, t) + lerpf(banks[i], banks[j], t) * lat, lat)
+			out = Vector3(lerpf(points[i].y, points[j].y, t) + lerpf(banks[i], banks[j], t) * lat, lat, lerpf(half_w[i], half_w[j], t))
 	# In steep bends the two triangles of a road piece differ a little from that, so the real ones decide
 	var top := -INF
 	for k in range(mid - int(14.0 / ds), mid + int(14.0 / ds) + 1):
@@ -2526,15 +2798,18 @@ func _deck_at(x: float, z: float, s: float) -> Vector2:
 		if Vector2(points[i].x - x, points[i].z - z).length_squared() > 80.0:
 			continue
 		var j: int = (i + 1) % sample_n
-		var side: float = ROAD_HALF_WIDTH
-		var l0: Vector3 = points[i] - normals[i] * side - Vector3(0, banks[i] * side, 0)
-		var r0: Vector3 = points[i] + normals[i] * side + Vector3(0, banks[i] * side, 0)
-		var l1: Vector3 = points[j] - normals[j] * side - Vector3(0, banks[j] * side, 0)
-		var r1: Vector3 = points[j] + normals[j] * side + Vector3(0, banks[j] * side, 0)
-		for tri: Array in [[l0, l1, r1], [l0, r1, r0]]:
-			var w: Vector3 = Geometry3D.get_triangle_barycentric_coords(Vector3(x, 0, z), _floor_of(tri[0]), _floor_of(tri[1]), _floor_of(tri[2]))
-			if minf(w.x, minf(w.y, w.z)) >= -0.001:
-				top = maxf(top, w.x * (tri[0] as Vector3).y + w.y * (tri[1] as Vector3).y + w.z * (tri[2] as Vector3).y)
+		var here: float = (Vector3(x, 0, z) - points[i]).dot(normals[i]) / half_w[i]
+		for m in range(ROAD_STRIPS.size() - 1):
+			if here < ROAD_STRIPS[m] - 0.4 or here > ROAD_STRIPS[m + 1] + 0.4:
+				continue
+			var l0 := _road_corner(i, ROAD_STRIPS[m])
+			var r0 := _road_corner(i, ROAD_STRIPS[m + 1])
+			var l1 := _road_corner(j, ROAD_STRIPS[m])
+			var r1 := _road_corner(j, ROAD_STRIPS[m + 1])
+			for tri: Array in [[l0, l1, r1], [l0, r1, r0]]:
+				var w: Vector3 = Geometry3D.get_triangle_barycentric_coords(Vector3(x, 0, z), _floor_of(tri[0]), _floor_of(tri[1]), _floor_of(tri[2]))
+				if minf(w.x, minf(w.y, w.z)) >= -0.001:
+					top = maxf(top, w.x * (tri[0] as Vector3).y + w.y * (tri[1] as Vector3).y + w.z * (tri[2] as Vector3).y)
 	if top > -INF:
 		out.x = top
 	return out
@@ -2555,7 +2830,7 @@ func _drape(center: Vector3, axes: Basis, half: Vector2, s: float) -> ArrayMesh:
 			var p: Vector3 = center + axes.x * ((uv.x * 2.0 - 1.0) * half.x) + axes.z * ((uv.y * 2.0 - 1.0) * half.y)
 			var deck := _deck_at(p.x, p.z, s)
 			st.set_uv(uv)
-			st.set_color(Color(1, 1, 1, 1.0 - smoothstep(ROAD_HALF_WIDTH - 0.75, ROAD_HALF_WIDTH - 0.1, absf(deck.y))))
+			st.set_color(Color(1, 1, 1, 1.0 - smoothstep(deck.z - 0.75, deck.z - 0.1, absf(deck.y))))
 			st.add_vertex(Vector3(p.x, deck.x + ROAD_Y + 0.062, p.z))
 	for j in range(nz):
 		for i in range(nx):
@@ -2668,7 +2943,8 @@ func _build_rally_obstacles() -> void:
 		var pos: Vector3 = sp["pos"]
 		var nor: Vector3 = sp["normal"]
 		var side: float = 1.0 if (bi % 2 == 0) else -1.0
-		var lat: float = side * (rng.randf_range(3.2, 5.2) if is_climb() else rng.randf_range(5.4, 7.6)) # rockfall on mountain roads, else right on road edge / shoulder!
+		var wider: float = float(sp["hw"]) - ROAD_HALF_WIDTH
+		var lat: float = side * ((rng.randf_range(3.2, 5.2) if is_climb() else rng.randf_range(5.4, 7.6)) + wider) # rockfall on mountain roads, else right on road edge / shoulder!
 		var bpos: Vector3 = pos + nor * lat
 		if _is_near_puddle(bpos, 2.4) and not _is_near_puddle(pos - nor * lat, 2.4):
 			side = -side # never half inside a puddle
@@ -2679,7 +2955,7 @@ func _build_rally_obstacles() -> void:
 		var rk := MeshInstance3D.new()
 		if solid == "log":
 			# Fallen trunk, slanted across the edge of the road: three round posts match its length
-			bpos = pos + nor * side * (5.4 if is_climb() else 7.3)
+			bpos = pos + nor * side * ((5.4 if is_climb() else 7.3) + wider)
 			var dir: Vector3 = nor.rotated(Vector3.UP, rng.randf_range(-0.45, 0.45))
 			rk.mesh = SceneryKit.mesh("log")
 			rk.material_override = mat_log
@@ -2716,10 +2992,19 @@ func _build_rally_obstacles() -> void:
 		var sp_p := sample_at_s(s)
 		var side_p: float = -1.0 if (pi % 2 == 0) else 1.0
 		# On circuits they line the track limits, rivals would clear them away otherwise
-		var lat_p: float = side_p * (rng.randf_range(4.2, 8.2) if is_rally_stage else rng.randf_range(7.9, 9.4))
+		var lat_p: float = side_p * ((rng.randf_range(4.2, 8.2) if is_rally_stage else rng.randf_range(7.9, 9.4)) + float(sp_p["hw"]) - ROAD_HALF_WIDTH)
 		if _near_split(s) or near_step:
 			continue
 		_add_knockable(str(loose[pi % loose.size()]), (sp_p["pos"] as Vector3) + (sp_p["normal"] as Vector3) * lat_p, atan2((sp_p["tan"] as Vector3).x, (sp_p["tan"] as Vector3).z), pi)
+
+	# 3. Markers where the guard rail is missing
+	for part: Dictionary in open_parts:
+		var s: float = cum_len[part["a"]] + 9.0
+		while s < cum_len[part["b"]] - 5.0:
+			var q := sample_at_s(s)
+			var p: Vector3 = (q["pos"] as Vector3) + (q["normal"] as Vector3) * float(part["side"]) * (float(q["hw"]) + SHOULDER - 0.2)
+			_add_knockable("pole_" + str(spec["biome"]), p, 0.0, 0)
+			s += 11.0
 
 var _loose_meshes: Dictionary = {}
 
@@ -2763,12 +3048,16 @@ func _add_knockable(kind: String, pos: Vector3, yaw: float, variant: int) -> voi
 	else:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _loose_meshes["barrel"] if kind == "barrel" else SceneryKit.mesh(kind)
-		mi.material_override = _loose_meshes[("barrel_a" if variant % 4 == 0 else "barrel_b") if kind == "barrel" else kind]
+		mi.material_override = _loose_meshes.get(("barrel_a" if variant % 4 == 0 else "barrel_b") if kind == "barrel" else kind)
 		if kind == "hay":
 			mi.position.y = -0.78 # the model stands on the ground, the node is its center
 			lift = 0.78
 			rest = 0.72
 			radius = 0.85
+		elif kind.begins_with("pole"):
+			mi.material_override = SceneryKit.paint_material()
+			rest = 0.12
+			radius = 0.16
 		elif kind == "cone":
 			lift = 0.50
 			rest = 0.30
@@ -2778,7 +3067,7 @@ func _add_knockable(kind: String, pos: Vector3, yaw: float, variant: int) -> voi
 	root.rotation.y = yaw + float(variant % 5) * 0.35
 	add_child(root)
 	knockables.append({
-		"node": root, "home": root.transform, "pos": pos, "floor_y": base_y + rest, "radius": radius, "kind": kind,
+		"node": root, "home": root.transform, "pos": pos, "floor_y": base_y + rest, "radius": radius, "kind": "cone" if kind.begins_with("pole") else kind, "light": kind.begins_with("pole"),
 		"hit": false, "settled": false, "vel": Vector3.ZERO, "ang_vel": Vector3.ZERO,
 	})
 
@@ -2957,6 +3246,9 @@ func _build_fixed_pacenotes() -> void:
 		var sp: float = float(pt["s"])
 		pacenotes.append({ "kind": "ROCK", "dir": int(pt["side"]), "grade": 0, "label": SOFT_NAMES[pt["surface"]], "s": sp, "s_end": sp + 5.0 })
 
+	for nw: Vector2 in narrows:
+		pacenotes.append({ "kind": "NARROW", "dir": 0, "grade": 0, "label": "ENGSTELLE", "s": nw.x, "s_end": nw.x + 5.0 })
+
 	# 4. Crests & steep descents
 	for cs: float in crests:
 		pacenotes.append({ "kind": "CREST", "dir": 0, "grade": 0, "label": "SPRUNG", "s": cs - 8.0, "s_end": cs + 4.0 })
@@ -3010,12 +3302,16 @@ func _place_scenic_props() -> void:
 	var biome: String = scenario.id # the menu shows its circuit in every biome
 	var is_climb: bool = str(spec["kind"]) == "hill"
 	var snow_from: float = float(spec.get("snow_line", -INF if biome == "schneenacht" else INF))
-	_place_village()
+	var stands := _place_village()
 	if is_climb:
 		_build_height_boards()
 		mountain_view = MountainView.new()
 		add_child(mountain_view)
 		mountain_view.setup(_bounds, points[-1].y, spec["biome"], float(spec["cliff"]), hash(str(spec["id"])))
+
+	crowd = Crowd.new()
+	add_child(crowd)
+	crowd.setup(self, biome, stands, clampf(tree_scale, 0.6, 1.0))
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2026 + hash(str(spec["id"])) % 10000
@@ -3023,7 +3319,7 @@ func _place_scenic_props() -> void:
 	var size_f: float = clampf(area.get_area() / 105000.0, 0.8, 2.6)
 	var sets: Dictionary = {} # kind -> Array[Transform3D]
 
-	# 1. Forest (or cacti & rock towers in the desert)
+	# 1. Forest (or palms & rock towers in the desert)
 	var birch_prob: float = scenario.birch_ratio
 	var density: float = scenario.tree_density_mult if biome != "wueste" else 0.42
 	var target: int = maxi(int(220.0 * tree_scale * density * size_f), 30)
@@ -3035,9 +3331,9 @@ func _place_scenic_props() -> void:
 		var z: float = rng.randf_range(area.position.y, area.end.y)
 		var info := _closest_track_dist_y(x, z)
 		var d: float = float(info["d"])
-		if d < 15.5 or (sin(x * 0.075 + 0.5) * cos(z * 0.085 - 0.2) < -0.25 and d < 30.0):
+		if float(info["clear"]) < 15.5 or (sin(x * 0.075 + 0.5) * cos(z * 0.085 - 0.2) < -0.25 and d < 30.0):
 			continue
-		var y: float = _terrain_height_from_info(x, z, d, float(info["y"])) - 0.12
+		var y: float = _ground_height(x, z, info) - 0.12
 		# The forest gets thinner towards the top of a mountain
 		if is_climb and biome != "regenwald" and rng.randf() < smoothstep(points[-1].y * 0.35, points[-1].y * 0.95, y) * 0.85:
 			continue
@@ -3046,12 +3342,10 @@ func _place_scenic_props() -> void:
 		var sc: float = rng.randf_range(0.80, 1.52)
 		match biome:
 			"wueste":
-				kind = "cactus"
-				sc = rng.randf_range(0.8, 1.5)
+				kind = "palm" if roll < 0.85 else "argan"
+				sc = rng.randf_range(0.8, 1.35)
 			"regenwald":
-				kind = "jungle" if roll < 0.55 else ("birch" if roll < 0.62 else "pine")
-				if kind == "jungle":
-					sc = rng.randf_range(0.75, 1.25)
+				kind = "oak" if roll < 0.55 else "pine"
 			_:
 				kind = "birch" if roll < birch_prob else "pine"
 		if y > snow_from:
@@ -3069,10 +3363,10 @@ func _place_scenic_props() -> void:
 		var z: float = rng.randf_range(area.position.y, area.end.y)
 		var info := _closest_track_dist_y(x, z)
 		var d: float = float(info["d"])
-		if d < 14.5 or d > 58.0:
+		if float(info["clear"]) < 14.5 or d > 58.0:
 			continue
 		var sc: float = rng.randf_range(0.75, 1.75)
-		var y: float = _terrain_height_from_info(x, z, d, float(info["y"])) - 0.22
+		var y: float = _ground_height(x, z, info) - 0.22
 		_put(sets, "rock_snow" if y > snow_from else "rock", Vector3(x, y, z), rng.randf() * TAU, Vector3(sc, sc * rng.randf_range(0.75, 1.15), sc))
 		placed += 1
 
@@ -3080,14 +3374,25 @@ func _place_scenic_props() -> void:
 	var per_km: float = total_length / 1000.0
 	match biome:
 		"sonnenwald":
-			_scatter(sets, rng, "farm", int(5.0 * per_km) + 1, 30.0, 46.0, 1.0, 1.25)
+			_scatter(sets, rng, "farm", int(4.0 * per_km) + 1, 30.0, 46.0, 1.0, 1.25)
+			_scatter(sets, rng, "stuga", int(7.0 * per_km) + 1, 21.0, 38.0, 1.0, 1.2)
+			_scatter(sets, rng, "elk", int(5.0 * per_km) + 1, 18.0, 32.0, 0.9, 1.1)
+			_scatter(sets, rng, "maypole", int(2.0 * per_km) + 1, 20.0, 30.0, 1.0, 1.15)
+			_scatter(sets, rng, "logs", int(6.0 * per_km) + 1, 16.5, 26.0, 1.0, 1.2)
+			_line_up(sets, "elk_sign", 260.0, 13.6)
 			_scatter(sets, rng, "hay", int(34.0 * per_km), 17.0, 40.0, 0.95, 1.2)
 			if not is_climb:
 				_fences(sets, 0.5)
 			else:
 				_fences(sets, 0.25)
 		"regenwald":
-			_scatter(sets, rng, "fern", int(230.0 * per_km * tree_scale), 13.2, 24.0, 0.8, 1.7)
+			_scatter(sets, rng, "fern", int(150.0 * per_km * tree_scale), 13.2, 24.0, 0.8, 1.7)
+			_scatter(sets, rng, "gorse", int(70.0 * per_km * tree_scale), 14.5, 30.0, 0.8, 1.5)
+			_scatter(sets, rng, "sheep", int(46.0 * per_km), 17.0, 34.0, 0.95, 1.2)
+			_scatter(sets, rng, "cottage", int(5.0 * per_km) + 1, 24.0, 40.0, 1.0, 1.2)
+			_scatter(sets, rng, "castle", 1 + int(0.8 * per_km), 34.0, 52.0, 1.0, 1.3)
+			_scatter(sets, rng, "phonebox", int(2.0 * per_km) + 1, 15.0, 17.0, 1.0, 1.1)
+			_fences(sets, 0.45, "stonewall")
 			for rd: Dictionary in _river_defs:
 				var side: float = 1.0 if int(float(rd["s"])) % 2 == 0 else -1.0
 				var p: Vector3 = (rd["pos"] as Vector3) + (rd["normal"] as Vector3) * (side * 19.0)
@@ -3095,16 +3400,24 @@ func _place_scenic_props() -> void:
 				if _min_dist_to_track(p.x, z_mid) > 13.5:
 					_put(sets, "bridge", Vector3(p.x, _river_level(rd, p.x) - 0.1, z_mid), 0.0, Vector3.ONE)
 		"wueste":
-			_scatter(sets, rng, "mesa", int(15.0 * per_km), 26.0, 60.0, 0.8, 1.9)
-			_scatter(sets, rng, "arch", int(4.0 * per_km) + 1, 21.0, 34.0, 0.9, 1.3)
+			_scatter(sets, rng, "kasbah", int(3.0 * per_km) + 1, 27.0, 44.0, 0.9, 1.2)
+			_scatter(sets, rng, "mesa", int(12.0 * per_km), 30.0, 60.0, 0.8, 1.9)
+			_scatter(sets, rng, "arch", int(2.0 * per_km) + 1, 21.0, 34.0, 0.9, 1.3)
+			_scatter(sets, rng, "berber", int(5.0 * per_km) + 1, 19.0, 30.0, 1.0, 1.25)
+			_scatter(sets, rng, "camel", int(9.0 * per_km) + 2, 17.0, 32.0, 0.9, 1.1)
+			_scatter(sets, rng, "goat", int(14.0 * per_km), 16.0, 28.0, 0.9, 1.15)
 		"schneenacht":
-			_scatter(sets, rng, "hut", int(6.0 * per_km) + 1, 22.0, 40.0, 1.0, 1.25)
+			_scatter(sets, rng, "hut", int(3.0 * per_km) + 1, 22.0, 40.0, 1.0, 1.25)
+			_scatter(sets, rng, "rorbu", int(5.0 * per_km) + 1, 20.0, 36.0, 1.0, 1.2)
+			_scatter(sets, rng, "stave", 1 + int(0.8 * per_km), 26.0, 40.0, 0.95, 1.15)
+			_scatter(sets, rng, "reindeer", int(11.0 * per_km) + 2, 17.0, 32.0, 0.95, 1.15)
+			_scatter(sets, rng, "cairn", int(7.0 * per_km), 15.5, 24.0, 0.9, 1.3)
 			_line_up(sets, "lantern", 46.0, 13.0)
 	if not is_rally_stage:
 		_line_up(sets, "floodlight", 62.0 if biome == "schneenacht" else 125.0, 15.5)
 
 	for kind: String in sets:
-		_add_in_slices(_scenery_parts(kind), sets[kind], veg_shadow or kind in ["mesa", "arch", "farm", "hut"])
+		_add_in_slices(_scenery_parts(kind), sets[kind], veg_shadow or kind in BUILDINGS)
 
 func _scenery_parts(kind: String) -> Array[Dictionary]:
 	var files := { "pine": "prop_pine", "birch": "prop_birch", "rock": "prop_boulder" }
@@ -3119,6 +3432,8 @@ func _put(sets: Dictionary, kind: String, pos: Vector3, yaw: float, size: Vector
 		sets[kind] = [] as Array[Transform3D]
 	(sets[kind] as Array[Transform3D]).append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(size), pos))
 
+const BUILDINGS: Array[String] = ["farm", "stuga", "maypole", "logs", "cottage", "castle", "phonebox", "mesa", "arch", "kasbah", "berber", "hut", "rorbu", "stave"]
+
 ## Random spots beside the road, turned towards it.
 func _scatter(sets: Dictionary, rng: RandomNumberGenerator, kind: String, count: int, near: float, far: float, sc_min: float, sc_max: float) -> void:
 	for i in range(count):
@@ -3127,12 +3442,12 @@ func _scatter(sets: Dictionary, rng: RandomNumberGenerator, kind: String, count:
 			var side: float = -1.0 if rng.randf() < 0.5 else 1.0
 			var lat: float = rng.randf_range(near, far)
 			var p: Vector3 = (sp["pos"] as Vector3) + (sp["normal"] as Vector3) * side * lat
-			if is_climb() and _is_steep(p.x, p.z):
+			if (is_climb() or kind in ["stuga", "cottage", "kasbah", "berber", "rorbu", "stave", "maypole", "logs"]) and _is_steep(p.x, p.z):
 				continue
 			if _min_dist_to_track(p.x, p.z) < minf(near, 20.0) - 0.3 or _river_defs.any(func(rd: Dictionary) -> bool: return absf(p.z - _river_center_z(rd, p.x)) < 11.0):
 				continue
 			var nor: Vector3 = (sp["normal"] as Vector3) * -side
-			var big: bool = kind in ["farm", "hut", "mesa", "arch"]
+			var big: bool = kind in BUILDINGS
 			var sink: float = 0.9 if kind == "mesa" or kind == "arch" else (0.35 if big else 0.1)
 			_put(sets, kind, Vector3(p.x, terrain_height(p.x, p.z) - sink, p.z), atan2(nor.x, nor.z) + rng.randf_range(-0.5, 0.5) * (1.0 if big else 6.0), Vector3.ONE * rng.randf_range(sc_min, sc_max))
 			break
@@ -3149,7 +3464,7 @@ func _line_up(sets: Dictionary, kind: String, step: float, lat: float) -> void:
 		var nor: Vector3 = (sp["normal"] as Vector3) * -side
 		_put(sets, kind, Vector3(p.x, maxf(terrain_height(p.x, p.z), (sp["pos"] as Vector3).y - 2.0) - 0.1, p.z), atan2(nor.x, nor.z), Vector3.ONE)
 
-func _fences(sets: Dictionary, share: float) -> void:
+func _fences(sets: Dictionary, share: float, kind: String = "fence") -> void:
 	for side: float in [-1.0, 1.0]:
 		var s := 20.0
 		while s < total_length - 20.0:
@@ -3161,7 +3476,7 @@ func _fences(sets: Dictionary, share: float) -> void:
 			if _min_dist_to_track(p.x, p.z) < 14.6 or _river_defs.any(func(rd: Dictionary) -> bool: return absf(p.z - _river_center_z(rd, p.x)) < 9.0):
 				continue
 			var t: Vector3 = sp["tan"]
-			_put(sets, "fence", Vector3(p.x, terrain_height(p.x, p.z), p.z), atan2(-t.z, t.x), Vector3.ONE)
+			_put(sets, kind, Vector3(p.x, terrain_height(p.x, p.z), p.z), atan2(-t.z, t.x), Vector3.ONE)
 
 ## Batches per 220 m of map, so that what is out of view is not drawn.
 func _add_in_slices(parts: Array[Dictionary], all: Array[Transform3D], cast_shadow: bool) -> void:
@@ -3175,12 +3490,13 @@ func _add_in_slices(parts: Array[Dictionary], all: Array[Transform3D], cast_shad
 		_add_multimesh_batch(parts, slices[k], cast_shadow)
 
 ## Tents and grandstands at start and finish, always outside the road corridor.
-func _place_village() -> void:
+func _place_village() -> Array[Transform3D]:
 	var a := sample_at_s(0.0)
 	var b := sample_at_s(total_length)
 	var c := sample_at_s(total_length * 0.5)
 	var spots: Array = [[a, -19.5, -2.0, 80.0], [a, 19.5, -4.0, -85.0], [a, 20.5, 8.0, -92.0], [b, -19.5, 2.0, 45.0], [b, 19.5, 3.0, -40.0], [c, 21.0, 0.0, -85.0]]
 	var stands: Array = [[b, -21.0, 10.0]]
+	var grandstands: Array[Transform3D] = []
 	if not is_rally_stage:
 		spots = [[a, -24.0, -34.0, 80.0], [a, -24.0, -44.0, 92.0], [a, -25.0, 34.0, 84.0], [c, 24.0, 0.0, -85.0], [c, -24.0, 12.0, 70.0]]
 		stands = [[a, 23.0, 0.0], [a, 23.0, 24.0], [a, 23.0, -24.0]]
@@ -3203,6 +3519,8 @@ func _place_village() -> void:
 		stand.rotation.y = atan2(facing.x, facing.z)
 		stand.scale = Vector3(1.1, 1.1, 1.1)
 		add_child(stand)
+		grandstands.append(stand.transform)
+	return grandstands
 
 func _beside(sp: Dictionary, lat: float, along: float) -> Vector3:
 	return (sp["pos"] as Vector3) + (sp["normal"] as Vector3) * lat + (sp["tan"] as Vector3) * along

@@ -203,6 +203,10 @@ class PaceNoteIcon extends Control:
 			var back := Vector2(0.0, 1.0) if kind == "CREST" else Vector2(-0.86, -0.51)
 			draw_colored_polygon(PackedVector2Array([tip, tip + back * 11.0 + back.orthogonal() * 7.0, tip + back * 11.0 - back.orthogonal() * 7.0]), stroke_col)
 			return
+		if kind == "NARROW":
+			for side: float in [-1.0, 1.0]:
+				draw_polyline(PackedVector2Array([Vector2(31.0 + side * 21.0, 47.0), Vector2(31.0 + side * 21.0, 34.0), Vector2(31.0 + side * 9.0, 22.0), Vector2(31.0 + side * 9.0, 6.0)]), stroke_col, 4.5, true)
+			return
 		if kind == "ROCK":
 			# Clean lane diagram: hazard block on RIGHT (dir_sign > 0) or LEFT (dir_sign < 0) + dodge line!
 			var cx_r: float = 31.0
@@ -2593,7 +2597,7 @@ func update_pacenote(note: Dictionary) -> void:
 		bg = Color(0.55, 0.13, 0.10, 0.94) if grade <= 1 else Color(0.48, 0.34, 0.02, 0.94)
 		accent = BauhausPalette.YELLOW
 		label_txt = str(note["label"])
-	elif kind == "JUMP" or kind == "CREST" or kind == "DOWN" or kind == "UP":
+	elif kind == "JUMP" or kind == "CREST" or kind == "DOWN" or kind == "UP" or kind == "NARROW":
 		bg = Color(0.46, 0.30, 0.06, 0.90)
 		accent = BauhausPalette.YELLOW
 		label_txt = str(note.get("label", "SPRUNG"))
@@ -3362,7 +3366,7 @@ func _apply_responsive_layout() -> void:
 	_help_fs = maxi(38 if is_port else (25 if is_mob else 19), _min_font)
 	_help_cols.vertical = is_port
 	_help_topics.columns = 2 if is_port else 1
-	_help_page.custom_minimum_size = Vector2(vp.x * 0.9, vp.y * 0.36) if is_port else Vector2(minf(vp.x * 0.60, 980.0), vp.y * (0.66 if is_mob else 0.50))
+	_help_page.custom_minimum_size = Vector2(vp.x * 0.9, vp.y * 0.36) if is_port else Vector2(minf(vp.x * 0.70, 1400.0) if is_mob else minf(vp.x * 0.60, 980.0), vp.y * (0.66 if is_mob else 0.50))
 	_set_fs(_help_title, 60 if is_port else (40 if is_mob else 32))
 	for hb: Button in _help_btns:
 		_set_fs(hb, 36 if is_port else (24 if is_mob else 15))

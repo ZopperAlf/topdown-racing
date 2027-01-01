@@ -40,7 +40,7 @@ func think(c: CarController, steer: float, delta: float) -> bool:
 		var fits: float = sqrt(BEND_GRIP / maxf(bend, 0.004))
 		limit = minf(limit, sqrt(fits * fits + 2.0 * SLOW_DOWN * maxf(d - 3.0, 0.0)))
 
-	var aim: float = lane
+	var aim: float = clampf(lane, 1.4 - float(here["hw"]), float(here["hw"]) - 1.4)
 	if joker:
 		aim = clampf(aim, -1.5, 1.5)
 	elif track.joker != null:

@@ -9,13 +9,13 @@ static func pages() -> Array:
 	return [
 		["FAHREN", [
 			["Start", "Gib schon vor der Ampel dosiert Gas und halte die Nadel im grünen Bereich. Bei LOS kurz loslassen und neu Gas geben: Das gibt Extra-Schub. Überdrehst du, drehen die Räder durch."],
-			["Drift und Turbo", "Halte in der Kurve DRIFT und lenke. Je länger der Drift, desto voller der Balken. Beim Loslassen bekommst du einen Turbo in zwei Stufen."],
+			["Drift und Turbo", "Halte in der Kurve die Drift-Taste und lenke, am Handy lenke und tippe BRK an. Je länger der Drift, desto voller der Balken. Beim Loslassen bekommst du einen Turbo in zwei Stufen."],
 			["Untergrund", "Asphalt hat am meisten Halt, Eis und Pfützen am wenigsten. Matsch, Bäche und Verwehungen bremsen. Beim Tacho steht, worauf du gerade fährst."],
 			["Ansagen", "Oben erscheint, was als Nächstes kommt: Kurven, Sprünge, Bäche und Hindernisse. Rot heißt: stark bremsen. Der Co-Pilot sagt es dir auch über Funk, abschalten kannst du ihn in den Einstellungen."],
 		]],
 		["STEUERUNG", [
 			["Tastatur", "WASD oder Pfeile: fahren und lenken  ·  Leertaste oder Umschalt: Drift\nH: Hupe  ·  R: zurück auf die Strecke  ·  Esc: Pause"],
-			["Handy", "Links lenken, du kannst den Daumen zwischen den Pfeilen schieben. Rechts GAS, BRK (Bremse) und DRIFT. Über der Lenkung sitzt die Hupe, oben rechts zurücksetzen und Pause."],
+			["Handy", "Links lenken, du kannst den Daumen zwischen den Pfeilen schieben. Rechts GAS und BRK (Bremse, in der Kurve auch zum Driften). Über der Lenkung sitzt die Hupe, oben rechts zurücksetzen und Pause."],
 			["Fahrhilfe", "Kurzes Antippen der Lenkung richtet das Auto gerade zur Strecke aus. An und aus in den Einstellungen."],
 			["Schlittern", "Unter Gas kommt das Heck in der Kurve herum. Lenke gegen oder geh kurz vom Gas. FIRTH, ALPEN und MONZA sind am wildesten, SAPPORO und VALENZA am gutmütigsten."],
 			["Controller", "Gamepads funktionieren auch. Im Menü wählst du mit Steuerkreuz und A, zurück geht es mit B. Gehupt wird mit R1."],
@@ -23,6 +23,7 @@ static func pages() -> Array:
 		["RALLYE", [
 			["Darum geht es", "Fahre allein von A nach B, so schnell du kannst. Es gibt vier Länder mit je fünf Etappen: Schweden, Wales, Marokko und Norwegen."],
 			["Checkpoints", "An jedem Checkpoint siehst du, wie viel schneller oder langsamer du als bei deiner Bestzeit bist. Der durchsichtige Geist fährt deine beste Fahrt nach, abschalten kannst du ihn in den Einstellungen."],
+			["Engstellen und offene Stellen", "Die Straße wird mal breiter, mal enger. Wo die Leitplanke fehlt, bremst dich die Wiese, und dahinter liegt der Graben. Die Zuschauer springen rechtzeitig zur Seite."],
 			["Meisterschaft", "Alle fünf Etappen eines Landes hintereinander, die Zeiten werden addiert. Ein Neustart kostet %d Strafsekunden." % int(RallyProgress.RESTART_PENALTY)],
 		]],
 		["RALLYE-CROSS", [
@@ -44,6 +45,8 @@ static func pages() -> Array:
 			["Medaillen", "Auf Etappen und Pässen gibt es Bronze, Silber und Gold für Zielzeiten, im Rallye-Cross für die Plätze, im Zufallsmodus für die Entfernung. Während der Fahrt siehst du, welche Medaille noch drin ist. Jede Autoklasse (C, B, B+, A, S) hat eigene Zielzeiten: Auch im FIRTH ist Gold möglich. Die Reihen im Menü zeigen die beste Medaille jeder Etappe und die Medaille jedes Autos auf der gewählten Strecke."],
 			["Münzen", "Jede neue Medaille bringt ihre Münze: Bronze zählt %d, Silber %d und Gold %d Punkte. Gold auf Anhieb bringt alle drei. Meisterschaften zahlen doppelt. Danach gibt es für jede Zielankunft eine Bronzemünze." % [v[1], v[2], v[3]]],
 			["Freischaltungen", "Am Anfang sind SCHWEDEN, FIRTH und VALENZA frei. Weitere Modi, Länder und Autos kaufst du im Hauptmenü unter FREISCHALTUNGEN."],
+		]],
+		["EXTRAS", [
 			["Musik", "Jeder neue Modus und jedes neue Land bringt ein Musikstück mit. Im Rennen laufen alle gemischt, in den Einstellungen kannst du dein Lieblingsstück festlegen."],
 			["Werkstatt", "Unter WERKSTATT im Hauptmenü kaufst du Lackierungen, Felgen, Spoiler, Anbauteile und Hupen für deine Autos. Anprobieren und Probehupen ist gratis, Felgen gelten für alle Autos. Nichts davon macht das Auto schneller."],
 			["Speichern", "Zeiten, Punkte, Freischaltungen und Umbauten werden auf diesem Gerät gespeichert. Löschst du die Browserdaten, sind sie weg."],

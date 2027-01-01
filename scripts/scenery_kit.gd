@@ -48,23 +48,10 @@ static func parts(kind: String) -> Array[Dictionary]:
 			_house(st, Vector3(6.4, 2.9, 5.2), 2.6, WOOD, Color("#F4C66A"), SNOW)
 			_box(st, _at(1.9, 4.9, -0.9), Vector3(0.7, 2.0, 0.7), Color("#6B6762"))
 			_box(st, _at(1.9, 6.0, -0.9), Vector3(0.95, 0.25, 0.95), SNOW)
-		"jungle": # tall trunk with layered flat crowns
-			_cyl(st, _at(0, 4.2, 0), 0.55, 0.26, 8.8, 6, Color("#5A4A36"), Color("#5A4A36"))
-			_cyl(st, _at(0, 8.6, 0), 3.5, 2.0, 1.5, 8, Color("#1F5A2C"), Color("#2F7A38"))
-			_cyl(st, _at(1.4, 6.6, 0.6), 2.1, 1.1, 1.0, 7, Color("#1A4E28"), Color("#2A6E34"))
-			_cyl(st, _at(-1.3, 7.3, -0.9), 2.3, 1.2, 1.1, 7, Color("#236232"), Color("#358540"))
-			_cyl(st, _at(0.2, 9.9, 0.1), 2.3, 0.7, 1.3, 7, Color("#2C7436"), Color("#449A4A"))
 		"fern":
 			for i in range(7):
 				var a: float = TAU * float(i) / 7.0
 				_leaf(st, a, 1.5 + 0.3 * float(i % 2), 0.9, Color("#2F7D36") if i % 2 == 0 else Color("#3F9A44"))
-		"cactus":
-			var green := Color("#4E7D43")
-			_cyl(st, _at(0, 1.9, 0), 0.42, 0.36, 3.8, 8, green, green.lightened(0.15))
-			_cyl(st, _at(0.75, 1.7, 0, Vector3(0, 0, PI * 0.5)), 0.24, 0.24, 1.1, 6, green, green)
-			_cyl(st, _at(1.25, 2.4, 0), 0.25, 0.20, 1.6, 6, green, green.lightened(0.15))
-			_cyl(st, _at(-0.65, 2.3, 0, Vector3(0, 0, PI * 0.5)), 0.22, 0.22, 0.9, 6, green, green)
-			_cyl(st, _at(-1.05, 2.9, 0), 0.22, 0.18, 1.4, 6, green, green.lightened(0.15))
 		"mesa": # layered sandstone tower
 			var reds: Array[Color] = [Color("#A8552F"), Color("#C4713C"), Color("#9A4A2B"), Color("#D08A4E"), Color("#B8623A")]
 			var r := 5.2
@@ -102,6 +89,177 @@ static func parts(kind: String) -> Array[Dictionary]:
 					_box(st, _at(side * 1.25, 1.2, -7.4 + float(i) * 2.96), Vector3(0.2, 2.3, 0.2), WOOD_DARK)
 			for i in range(12):
 				_box(st, _at(0, 1.38, -7.3 + float(i) * 1.33), Vector3(2.5, 0.05, 1.05), WOOD.lightened(0.12))
+		# --- Sweden
+		"stuga": # small red cottage with white corners
+			_house(st, Vector3(5.4, 2.7, 4.4), 2.2, Color("#A23A2A"), Color("#F4EDE0"), Color("#54504C"))
+			for x: float in [-2.7, 2.7]:
+				for z: float in [-2.2, 2.2]:
+					_box(st, _at(x, 1.3, z), Vector3(0.26, 2.8, 0.26), Color("#F4EDE0"))
+			_box(st, _at(0, 0.9, 2.9), Vector3(2.4, 0.16, 1.3), WOOD)
+			_box(st, _at(1.3, 4.5, -0.6), Vector3(0.6, 1.5, 0.6), Color("#8E8880"))
+		"elk":
+			_beast(st, Color("#5B4030"), 1.45, 0.72, 2.1, 1.0)
+			for side: float in [-1.0, 1.0]: # shovel antlers
+				_box(st, _at(side * 0.55, 3.02, 1.52, Vector3(0.25, 0, side * 0.5)), Vector3(0.85, 0.10, 0.55), Color("#D9C7A0"))
+				for k in range(3):
+					_box(st, _at(side * (0.45 + 0.24 * float(k)), 3.28 + 0.10 * float(k), 1.62, Vector3(0, 0, -side * 0.15)), Vector3(0.09, 0.36, 0.09), Color("#D9C7A0"))
+		"elk_sign": # warning sign: red triangle on yellow ground with the animal
+			_box(st, _at(0, 1.1, 0), Vector3(0.14, 3.0, 0.14), Color("#8A8F96"))
+			_tri(st, Vector3(-1.15, 2.0, 0.09), Vector3(1.15, 2.0, 0.09), Vector3(0, 4.0, 0.09), Color("#C8232C"), Vector3.BACK)
+			_tri(st, Vector3(-0.78, 2.2, 0.12), Vector3(0.78, 2.2, 0.12), Vector3(0, 3.56, 0.12), Color("#F7C81E"), Vector3.BACK)
+			_box(st, _at(0.02, 2.62, 0.13), Vector3(0.52, 0.24, 0.04), Color("#16181C"))
+			_box(st, _at(-0.28, 2.84, 0.13), Vector3(0.20, 0.20, 0.04), Color("#16181C"))
+			for x: float in [-0.18, 0.22]:
+				_box(st, _at(x, 2.39, 0.13), Vector3(0.08, 0.30, 0.04), Color("#16181C"))
+		"maypole": # midsummer pole with leaves and two wreaths
+			_cyl(st, _at(0, 4.0, 0), 0.13, 0.10, 8.4, 6, Color("#4C8A3C"), Color("#4C8A3C"))
+			_box(st, _at(0, 6.3, 0), Vector3(4.2, 0.20, 0.20), Color("#4C8A3C"))
+			for side: float in [-1.0, 1.0]:
+				_ring(st, _at(side * 1.75, 5.35, 0), 0.72, 0.13, Color("#5FA046"), Color("#F2D048"))
+			_box(st, _at(0.5, 8.0, 0), Vector3(1.0, 0.62, 0.04), Color("#1F5FA8"))
+			_box(st, _at(0.5, 8.0, 0), Vector3(1.0, 0.15, 0.06), Color("#FFCC1F"))
+		"logs": # timber at the roadside
+			for row in range(3):
+				for k in range(4 - row):
+					_cyl(st, _at((float(k) - 1.5 + float(row) * 0.5) * 0.78, 0.38 + float(row) * 0.66, 0, Vector3(PI * 0.5, 0, 0)), 0.38, 0.38, 4.4, 8, Color("#6B4A30"), Color("#E2BE8C"))
+		# --- Wales
+		"stonewall": # dry stone wall, 3 m long like a piece of fence
+			_box(st, _at(0, 0.25, 0), Vector3(3.1, 1.5, 0.62), Color("#7C7F80"))
+			for k in range(9):
+				_box(st, _at(-1.36 + 0.34 * float(k), 1.08, 0, Vector3(0, 0, 0.12 * float(k % 3 - 1))), Vector3(0.28, 0.34, 0.60), Color("#9A9C98") if k % 2 == 0 else Color("#686C70"))
+			for k in range(6):
+				_box(st, _at(-1.2 + 0.48 * float(k), 0.45 + 0.3 * float(k % 2), 0), Vector3(0.42, 0.24, 0.68), Color("#8E918F") if k % 3 else Color("#6F7377"))
+		"sheep":
+			_box(st, _at(0, 0.72, 0), Vector3(0.72, 0.62, 1.12), Color("#EFEBDF"))
+			_box(st, _at(0, 0.98, -0.05), Vector3(0.54, 0.24, 0.86), Color("#FAF7EE"))
+			_box(st, _at(0, 0.92, 0.70), Vector3(0.28, 0.32, 0.36), Color("#26262A"))
+			for x: float in [-0.22, 0.22]:
+				_box(st, _at(x * 1.0, 1.02, 0.66), Vector3(0.22, 0.08, 0.10), Color("#26262A"))
+				for z: float in [-0.36, 0.36]:
+					_box(st, _at(x, 0.20, z), Vector3(0.12, 0.44, 0.12), Color("#26262A"))
+		"cottage": # whitewashed, roof of slate
+			_house(st, Vector3(7.0, 2.8, 4.8), 2.4, Color("#EFECE3"), Color("#3E5A4C"), Color("#4C5560"))
+			for x: float in [-3.0, 3.0]:
+				_box(st, _at(x, 5.0, 0), Vector3(0.9, 1.9, 0.8), Color("#8C8F8D"))
+		"castle": # ruin: two towers and a broken wall
+			for t: Array in [[-6.0, 9.5, 2.9], [6.5, 6.4, 2.7]]:
+				_cyl(st, _at(t[0], t[1] * 0.5 - 0.8, 0), t[2] * 1.08, t[2], t[1] + 1.6, 10, Color("#85857C"), Color("#5D5F59"))
+				for k in range(10):
+					if k % 2 == 0 and not (t[0] > 0.0 and k > 4):
+						var a: float = TAU * float(k) / 10.0
+						_box(st, _at(t[0] + cos(a) * t[2] * 0.9, t[1] + 0.5, sin(a) * t[2] * 0.9, Vector3(0, -a, 0)), Vector3(0.7, 1.1, 1.2), Color("#93938A"))
+				_box(st, _at(t[0], t[1] * 0.55, t[2] * 1.0), Vector3(0.5, 1.5, 0.35), Color("#23252A"))
+			for k in range(5):
+				_box(st, _at(-3.2 + 1.7 * float(k), 1.6 - 0.28 * float(k % 3), 0), Vector3(1.75, 5.0 - 0.9 * float(k % 3) - 0.25 * float(k), 1.5), Color("#7B7C74") if k % 2 else Color("#87877E"))
+		"oak":
+			_cyl(st, _at(0, 1.5, 0), 0.50, 0.30, 3.6, 6, Color("#5C4936"), Color("#5C4936"))
+			for c: Array in [[0.0, 5.0, 0.0, 2.5], [1.5, 4.2, 0.6, 1.7], [-1.4, 4.3, -0.5, 1.8], [0.2, 4.0, -1.5, 1.5], [0.1, 6.3, 0.2, 1.6]]:
+				_cyl(st, _at(c[0], c[1] - float(c[3]) * 0.28, c[2]), float(c[3]) * 0.72, c[3], float(c[3]) * 0.56, 8, Color("#2F5E33"), Color("#3B7340"))
+				_cyl(st, _at(c[0], c[1] + float(c[3]) * 0.30, c[2]), c[3], float(c[3]) * 0.48, float(c[3]) * 0.6, 8, Color("#3B7340"), Color("#5A9650"))
+		"gorse": # yellow flowering bush
+			for c: Array in [[0.0, 0.45, 0.0, 0.85], [0.75, 0.35, 0.2, 0.6], [-0.6, 0.35, -0.3, 0.65]]:
+				_cyl(st, _at(c[0], c[1], c[2]), c[3], float(c[3]) * 0.55, float(c[3]) * 1.1, 6, Color("#3F6B34"), Color("#E9C52E"))
+		"phonebox":
+			_box(st, _at(0, 1.25, 0), Vector3(1.05, 2.7, 1.05), Color("#C4202B"))
+			_box(st, _at(0, 2.72, 0), Vector3(0.85, 0.22, 0.85), Color("#C4202B"))
+			for r in range(4):
+				_box(st, _at(0, 0.62 + 0.44 * float(r), 0), Vector3(0.72, 0.34, 1.09), Color("#BFD6DE"))
+				_box(st, _at(0, 0.62 + 0.44 * float(r), 0), Vector3(1.09, 0.34, 0.72), Color("#BFD6DE"))
+			_box(st, _at(0, 2.46, 0), Vector3(0.80, 0.18, 1.09), Color("#F4EFE2"))
+		# --- Morocco
+		"palm":
+			var top := Vector3.ZERO
+			for i in range(5): # slightly bent trunk
+				_cyl(st, _at(0.05 * float(i * i), 0.7 + 1.35 * float(i), 0, Vector3(0, 0, -0.05 * float(i))), 0.30 - 0.03 * float(i), 0.25 - 0.03 * float(i), 1.42, 6, Color("#8A6B45") if i % 2 else Color("#7A5C3A"), Color("#8A6B45"))
+				top = Vector3(0.05 * float(i * i) + 0.1, 1.4 + 1.35 * float(i), 0)
+			for i in range(9):
+				_frond(st, top, TAU * float(i) / 9.0, 3.1 + 0.4 * float(i % 2), 0.9 if i % 2 else 0.35, Color("#4E8A3A") if i % 2 else Color("#6BA145"))
+			for i in range(4):
+				_cyl(st, _at(top.x + 0.28 * cos(float(i) * 1.6), top.y - 0.35, 0.28 * sin(float(i) * 1.6)), 0.07, 0.16, 0.42, 5, Color("#C9792B"), Color("#C9792B"))
+		"argan": # thorny tree with goats standing in it
+			_cyl(st, _at(0, 1.0, 0), 0.42, 0.26, 2.6, 6, Color("#7B6246"), Color("#7B6246"))
+			for c: Array in [[0.0, 3.1, 0.0, 2.1], [1.5, 2.7, 0.5, 1.3], [-1.4, 2.8, -0.4, 1.4]]:
+				_cyl(st, _at(c[0], c[1], c[2]), float(c[3]), float(c[3]) * 0.72, 1.0, 8, Color("#6E7B3A"), Color("#8C9A4C"))
+			for g: Array in [[0.2, 3.62, 0.3, 0.4, "#F2ECE0"], [1.6, 3.22, 0.6, 2.2, "#3A2F2A"], [-1.5, 3.32, -0.4, -1.1, "#C99A66"]]:
+				_goat(st, _at(g[0], g[1], g[2], Vector3(0, g[3], 0)), Color(str(g[4])))
+		"goat":
+			_goat(st, Transform3D.IDENTITY, Color("#D9CDB8"))
+		"kasbah": # mud-brick castle with tapering corner towers
+			var clay := Color("#C27A4B")
+			_box(st, _at(0, 2.4, 0), Vector3(10.0, 6.4, 7.0), clay)
+			for x: float in [-5.0, 5.0]:
+				for z: float in [-3.5, 3.5]:
+					_cyl(st, _at(x, 3.8, z, Vector3(0, PI * 0.25, 0)), 1.75, 1.25, 9.2, 4, clay.lightened(0.07), Color("#8F5230"))
+					for k in range(4):
+						_box(st, _at(x + (0.72 if k < 2 else -0.72), 8.75, z + (0.72 if k % 2 else -0.72)), Vector3(0.5, 0.8, 0.5), Color("#E3B483"))
+			for k in range(6):
+				_box(st, _at(-3.2 + 1.28 * float(k), 5.9, 3.35), Vector3(0.62, 0.7, 0.35), Color("#E3B483"))
+			_box(st, _at(0, 1.3, 3.55), Vector3(2.2, 3.4, 0.14), Color("#5B3A22"))
+			_box(st, _at(0, 3.25, 3.58), Vector3(2.8, 0.45, 0.16), Color("#2D6FA8"))
+			for x: float in [-3.1, 3.1]:
+				_box(st, _at(x, 3.6, 3.55), Vector3(0.6, 1.1, 0.14), Color("#3A2417"))
+		"berber": # low nomad tent of dark wool with colored stripes
+			var ends: Array[Vector3] = [Vector3(-3.4, 0.5, 2.2), Vector3(3.4, 0.5, 2.2), Vector3(3.4, 0.2, -2.4), Vector3(-3.4, 0.2, -2.4)]
+			for side: float in [-1.0, 1.0]:
+				var a: Vector3 = ends[0] if side > 0.0 else ends[3]
+				var b: Vector3 = ends[1] if side > 0.0 else ends[2]
+				for k in range(6): # stripes along the roof
+					var x0: float = lerpf(-3.4, 3.4, float(k) / 6.0)
+					var x1: float = lerpf(-3.4, 3.4, float(k + 1) / 6.0)
+					_quad(st, Vector3(x0, a.y, a.z), Vector3(x1, b.y, b.z), Vector3(x1 * 0.62, 2.35, 0), Vector3(x0 * 0.62, 2.35, 0), [Color("#3B2A24"), Color("#A8402E"), Color("#3B2A24"), Color("#E0B65A")][k % 4], Vector3(0, 1, side))
+			for x: float in [-2.1, 2.1]:
+				_cyl(st, _at(x, 1.2, 0), 0.07, 0.07, 2.5, 5, WOOD, WOOD)
+			_box(st, _at(0, 0.10, 2.6), Vector3(2.6, 0.12, 1.5), Color("#B23A2E"))
+			_box(st, _at(0, 0.14, 2.6), Vector3(1.7, 0.10, 0.8), Color("#E6C46A"))
+		"camel":
+			_beast(st, Color("#C79A62"), 1.55, 0.66, 2.0, 1.35)
+			_cyl(st, _at(0, 2.35, -0.1), 0.42, 0.14, 0.75, 7, Color("#B98A54"), Color("#B98A54"))
+			_box(st, _at(0, 1.95, -0.1), Vector3(0.80, 0.55, 0.85), Color("#B23A3A"))
+			_box(st, _at(0, 1.70, -0.1), Vector3(0.83, 0.12, 0.88), Color("#E6C46A"))
+		# --- Norway
+		"stave": # stave church: three roofs above each other, black with tar
+			var tar := Color("#4A3022")
+			_house(st, Vector3(7.6, 2.6, 6.0), 2.2, tar, Color("#C98B3A"), SNOW)
+			_house_at(st, _at(0, 4.2, 0), Vector3(5.2, 1.5, 3.8), 1.9, tar.lightened(0.05), SNOW)
+			_house_at(st, _at(0, 7.0, 0), Vector3(2.6, 1.3, 2.2), 1.6, tar.lightened(0.08), SNOW)
+			_cyl(st, _at(0, 11.3, 0), 0.85, 0.05, 3.2, 4, SNOW, SNOW)
+			for x: float in [-4.1, 4.1]: # dragon heads on the gables
+				_box(st, _at(x, 5.3, 0, Vector3(0, 0, -signf(x) * 0.7)), Vector3(0.22, 1.5, 0.22), Color("#C98B3A"))
+		"rorbu": # fisherman's cabin
+			_house(st, Vector3(5.6, 2.6, 4.4), 2.3, Color("#B3352B"), Color("#F8F2E4"), SNOW)
+			_box(st, _at(0, 0.35, 2.9), Vector3(5.6, 0.18, 1.5), WOOD)
+			glow_col = Color("#FFC36B")
+			for x: float in [-1.57, 1.57]:
+				_box(glow, _at(x, 1.40, 2.27), Vector3(0.9, 0.95, 0.08), glow_col)
+		"reindeer":
+			_beast(st, Color("#8C7663"), 1.05, 0.52, 1.5, 0.9)
+			_box(st, _at(0, 1.18, 0.62), Vector3(0.56, 0.42, 0.34), Color("#E6DFD2"))
+			for side: float in [-1.0, 1.0]:
+				_box(st, _at(side * 0.30, 2.28, 0.95, Vector3(-0.35, 0, -side * 0.45)), Vector3(0.07, 0.95, 0.07), Color("#CDB893"))
+				_box(st, _at(side * 0.48, 2.50, 1.10, Vector3(0.5, 0, -side * 0.2)), Vector3(0.06, 0.50, 0.06), Color("#CDB893"))
+		"cairn":
+			for k in range(5):
+				_cyl(st, _at(0.05 * float(k % 2), 0.2 + 0.36 * float(k), 0, Vector3(0, float(k), 0)), 0.85 - 0.15 * float(k), 0.80 - 0.15 * float(k), 0.34, 7, Color("#6E747C") if k % 2 else Color("#858B93"), SNOW)
+		# --- beside the road
+		"platform": # for spectators behind the guard rail
+			_box(st, _at(0, 0, 0), Vector3(6.6, 0.22, 2.0), Color("#B98F5C"))
+			for x: float in [-3.1, 0.0, 3.1]:
+				for z: float in [-0.85, 0.85]:
+					_box(st, _at(x, -2.0, z), Vector3(0.18, 4.0, 0.18), WOOD_DARK)
+				_box(st, _at(x, 0.65, -0.95), Vector3(0.12, 1.2, 0.12), WOOD)
+			_box(st, _at(0, 1.2, -0.95), Vector3(6.4, 0.12, 0.12), WOOD)
+			_box(st, _at(0, -0.45, 1.01), Vector3(6.6, 0.62, 0.05), Color("#D9422C"))
+			for x: float in [-2.2, 0.0, 2.2]:
+				_box(st, _at(x, -0.45, 1.03), Vector3(1.1, 0.62, 0.05), Color("#F5EFE0"))
+		"pole_sonnenwald":
+			_pole(st, 1.5, 0.08, Color("#F07A1E"), Color("#F7F4EC"))
+		"pole_regenwald":
+			_pole(st, 1.3, 0.11, Color("#F7F4EC"), Color("#D8262C"))
+		"pole_wueste": # whitewashed stones
+			for k in range(3):
+				_cyl(st, _at(0, -0.48 + 0.36 * float(k), 0, Vector3(0, float(k), 0)), 0.38 - 0.09 * float(k), 0.33 - 0.09 * float(k), 0.35, 6, [Color("#F7F4EC"), Color("#D8262C"), Color("#F7F4EC")][k], Color("#F7F4EC"))
+		"pole_schneenacht":
+			_pole(st, 2.6, 0.08, Color("#D8262C"), Color("#15171C"))
 		"ice":
 			_cyl(st, _at(0, 0.0, 0), 1.0, 0.72, 1.5, 7, Color.WHITE, Color.WHITE)
 		"log":
@@ -222,3 +380,52 @@ static func _house(st: SurfaceTool, size: Vector3, roof_h: float, wall: Color, t
 		for k: float in [-0.28, 0.28]:
 			_box(st, _at(k * size.x, size.y * 0.52, s * (z + 0.04)), Vector3(1.1, 1.2, 0.1), trim)
 	_box(st, _at(0, 1.05, z + 0.05), Vector3(1.15, 2.1, 0.12), trim.darkened(0.45))
+
+static func _house_at(st: SurfaceTool, xf: Transform3D, size: Vector3, roof_h: float, wall: Color, roof: Color) -> void:
+	_box(st, xf * _at(0, size.y * 0.5, 0), size, wall)
+	var z: float = size.z * 0.5
+	for s: float in [-1.0, 1.0]:
+		_tri(st, xf * Vector3(s * size.x * 0.5, size.y, -z), xf * Vector3(s * size.x * 0.5, size.y, z), xf * Vector3(s * size.x * 0.5, size.y + roof_h, 0), wall, Vector3(s, 0, 0))
+		var run: float = sqrt(roof_h * roof_h + z * z) + 0.6
+		_box(st, xf * _at(0, size.y + roof_h * 0.5 - 0.05, s * z * 0.5, Vector3(s * atan2(roof_h, z), 0, 0)) * _at(0, 0.14, s * 0.22), Vector3(size.x + 0.9, 0.26, run), roof)
+
+## Four-legged animal looking along +Z. tall: height of the belly, wide, long: trunk, neck: length of the neck
+static func _beast(st: SurfaceTool, col: Color, tall: float, wide: float, long: float, neck: float) -> void:
+	_box(st, _at(0, tall + 0.10 * long, 0), Vector3(wide, 0.38 * long, long), col)
+	for x: float in [-0.32, 0.32]:
+		for z: float in [-0.40, 0.40]:
+			_box(st, _at(x * wide, tall * 0.5 - 0.15, z * long), Vector3(0.17, tall + 0.3, 0.19), col.darkened(0.25))
+	var root := Vector3(0, tall + 0.2 * long, long * 0.45)
+	var head := root + Vector3(0, neck * 0.75, neck * 0.55)
+	_box(st, Transform3D(Basis.from_euler(Vector3(0.63, 0, 0)), (root + head) * 0.5), Vector3(wide * 0.42, neck + 0.25, wide * 0.5), col)
+	_box(st, Transform3D(Basis.from_euler(Vector3(0.25, 0, 0)), head + Vector3(0, 0.06, 0.22)), Vector3(wide * 0.42, 0.34, 0.74), col.lightened(0.05))
+	for side: float in [-1.0, 1.0]:
+		_box(st, _at(side * wide * 0.30, head.y + 0.22, head.z - 0.02), Vector3(0.16, 0.20, 0.08), col.darkened(0.1))
+	_box(st, _at(0, tall + 0.16 * long, -long * 0.53), Vector3(0.12, 0.45, 0.12), col.darkened(0.2))
+
+static func _goat(st: SurfaceTool, xf: Transform3D, col: Color) -> void:
+	_box(st, xf * _at(0, 0.62, 0), Vector3(0.36, 0.40, 0.86), col)
+	_box(st, xf * _at(0, 0.98, 0.52), Vector3(0.20, 0.26, 0.38), col.darkened(0.12))
+	for x: float in [-0.13, 0.13]:
+		_box(st, xf * _at(x * 0.6, 1.20, 0.40, Vector3(-0.5, 0, 0)), Vector3(0.05, 0.28, 0.05), Color("#5A4A3A"))
+		for z: float in [-0.32, 0.32]:
+			_box(st, xf * _at(x, 0.22, z), Vector3(0.09, 0.46, 0.09), col.darkened(0.25))
+
+## Hanging palm leaf from the top of the trunk outwards
+static func _frond(st: SurfaceTool, foot: Vector3, a: float, length: float, rise: float, col: Color) -> void:
+	var d := Vector3(cos(a), 0, sin(a))
+	var side := Vector3(-d.z, 0, d.x) * 0.42
+	var mid := foot + d * length * 0.5 + Vector3(0, rise, 0)
+	var tip := foot + d * length + Vector3(0, rise - 1.5, 0)
+	_tri(st, foot, mid - side, mid + side, col, Vector3.UP)
+	_tri(st, mid - side, tip, mid + side, col.darkened(0.12), Vector3.UP + d)
+
+static func _ring(st: SurfaceTool, xf: Transform3D, radius: float, thick: float, col: Color, spots: Color) -> void:
+	for i in range(10):
+		var a: float = TAU * (float(i) + 0.5) / 10.0
+		_box(st, xf * Transform3D(Basis(Vector3.BACK, a), Vector3(cos(a), sin(a), 0) * radius), Vector3(thick, radius * 0.66, thick), spots if i % 5 == 0 else col)
+
+## Marker at the edge of stretches without guard rail; the origin is its center like with all movable things
+static func _pole(st: SurfaceTool, tall: float, r: float, col: Color, band: Color) -> void:
+	for k in range(5):
+		_cyl(st, _at(0, -0.56 + tall * (float(k) + 0.5) / 5.0, 0), r, r, tall / 5.0, 6, band if k % 2 else col, col)

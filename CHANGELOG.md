@@ -1,5 +1,15 @@
 # Changelog
 
+## Zuschauer, Länder und neue Streckenbreiten (2027-01-01)
+
+- **Zuschauer** stehen an offenen Stellen direkt an der Strecke, auf Podesten hinter der Leitplanke und auf Tribünen. Sie winken, schwenken Landesflaggen und fotografieren mit Blitz. Fährst du auf sie zu, springen sie zur Seite (`scripts/crowd.gd`, `scripts/spectator_kit.gd`).
+- **Engstellen und breite Abschnitte:** Die Straße ist jetzt 9 bis 19,5 Meter breit statt überall gleich. Engstellen stehen in den Streckennotizen, rot-helle Leitplanken kündigen den Wechsel an. Rundkurse und leichtere Etappen werden in scharfen Kurven nicht enger.
+- **Ohne Leitplanken:** Auf den meisten Strecken fehlt sie abschnittsweise. Dort markieren Pfosten oder Kegel den Rand, dahinter bremst die Wiese, und danach kommt der Graben.
+- **Landschaft:** rote Holzhäuser, Elche und Maibäume in Schweden, Burgen, Steinmauern, Schafe und Telefonzellen in Wales, Lehmburgen, Palmen, Kamele und Ziegen auf Bäumen in Marokko, Stabkirchen, Fischerhütten und Rentiere in Norwegen.
+- **Klänge:** Jubel, der lauter wird, je näher du kommst, in jedem Land anders, dazu Tiere und Musik der Gegend. Alles selbst erzeugt (`tools/make_ambience.mjs`).
+- Computerfahrer bremsen vor Engstellen und schneiden offene Kurven nicht mehr. Die Mittellinie bleibt an Breitenwechseln gerade.
+- Die Hilfe passt auf dem Handy auch im Querformat ganz ins Bild und erklärt das Driften ohne Drift-Taste.
+
 ## Neue Musikstücke laden wieder (2027-01-01)
 
 - Behoben: Online ließen sich die freigeschalteten Stücke weder anhören noch im Rennen abspielen, weil die komprimiert ausgelieferten Dateien doppelt ausgepackt wurden.

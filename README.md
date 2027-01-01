@@ -8,6 +8,8 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 - **Bergrennen** — vier Pässe, nur bergauf, Kurve auf Kurve mit Steinschlag, gegen die Uhr.
 - **Zufallsmodus** — neue Strecke bei jedem Start, von Checkpoint zu Checkpoint auf Zeit. Die **Tagesstrecke** ist an einem Datum für alle dieselbe.
 
+**Strecken:** Breite und enge Abschnitte wechseln sich ab, stellenweise fehlt die Leitplanke. Am Rand stehen Zuschauer, die fotografieren und zur Seite springen. Jedes Land hat eigene Häuser, Tiere und Klänge.
+
 **Karriere:** Am Anfang ist die Rallye in Schweden frei. Jede neue Medaille bringt Münzen (Bronze 1, Silber 2, Gold 5 Punkte), in allen Modi. Im Menü **Freischaltungen** kaufst du damit weitere Modi, Länder und Autos (Preise in `scripts/career.gd`).
 
 **Werkstatt:** Eigene Autos umbauen: Lackierungen mit Startnummern und erfundenen Sponsoren, Front, Haube und Dach, Seite mit Wide Body, Heck, Auspuff, Spoiler, Felgen und Hupen. Die Kamera fährt an das jeweilige Teil, Anprobieren kostet nichts. Nichts davon macht schneller, Zeiten bleiben vergleichbar (Teile und Preise in `scripts/car_parts.gd`).
@@ -24,7 +26,7 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 
 **Smartphone / Touch (Web & Android):**
 - Links: `◀` / `▶` (Lenken, mit Daumen-Slide)
-- Rechts: `GAS`, `BRK`, `DRIFT` (Multi-Touch, manuelles Gas)
+- Rechts: `GAS`, `BRK` (Multi-Touch, manuelles Gas; in der Kurve bremsen = Drift)
 - Über der Lenkung: Hupe
 - Oben rechts: `↺` (Reset), `⏸` (Pause)
 

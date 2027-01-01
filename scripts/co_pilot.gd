@@ -52,9 +52,9 @@ static func clip_for(note: Dictionary) -> String:
 	var id: String = TURNS[int(note["grade"])] if kind == "TURN" else str(note["label"]).get_slice(" ", 0).to_lower()
 	return id + ("_rechts" if int(note["dir"]) > 0 else "_links")
 
-## Steep ramps come too often to be spoken, the sign on the screen is enough.
+## Steep ramps and narrow stretches come too often to be spoken, the sign on the screen is enough.
 static func is_spoken(note: Dictionary) -> bool:
-	return note["kind"] != "UP"
+	return note["kind"] != "UP" and note["kind"] != "NARROW"
 
 ## Clips to play now as one call, or none. notes: sorted by "s", busy: he is still talking.
 func next_call(notes: Array[Dictionary], s: float, speed: float, busy: bool) -> PackedStringArray:
