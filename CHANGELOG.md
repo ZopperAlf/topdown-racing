@@ -1,5 +1,10 @@
 # Changelog
 
+## Echter Jubel (2027-01-01)
+
+- Die Zuschauer jubeln, pfeifen und erschrecken jetzt mit echten Stimmen aus freien Aufnahmen (CC0, siehe `assets/sfx/QUELLEN.md`). Das gleichmäßige Rauschen an der Strecke ist weg.
+- 18 kurze Ausschnitte wechseln sich ab, nie zweimal derselbe hintereinander. Dazu kommen je Land Lufthupe, Pfiffe, Trommel oder Kuhglocken. Erzeugt von `tools/make_crowd.mjs`.
+
 ## Zuschauer wie in der Gruppe B, nächste Etappe, mehr Abwechslung im Klang (2027-01-01)
 
 - **Zuschauer auf der Strecke:** Wo die Leitplanke fehlt, stehen viel mehr Leute, ein Drittel davon auf der Fahrbahn. Die Gasse öffnet sich erst kurz vor dem Auto, und danach gehen sie zurück. Überfahren wird niemand, und um Hindernisse bleibt Platz, damit man sie gut sieht.

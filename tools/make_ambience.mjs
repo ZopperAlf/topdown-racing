@@ -11,7 +11,7 @@ const curve = (len, n) => { const p = Array.from({ length: n }, rnd); return t =
 const mix = (...l) => l[0][0].map((_, i) => l.reduce((v, [b, g]) => v + b[i] * (typeof g === 'function' ? g(i / SR) : g), 0));
 // The end is faded over the beginning, so the loop has no seam
 function seamless(b, len, tonal) { const n = Math.round(len * SR), x = b.length - n, out = b.slice(0, n); for (let i = 0; i < x; i++) { const u = i / x; out[i] = tonal ? b[i] * u + b[n + i] * (1 - u) : b[i] * Math.sin(u * Math.PI / 2) + b[n + i] * Math.cos(u * Math.PI / 2); } return out; }
-const RETIRED = ['jungle', 'jungle_a', 'jungle_b']; // no longer in the game, still computed so that the random numbers of the others stay the same
+const RETIRED = ['jungle', 'jungle_a', 'jungle_b', 'crowd', 'crowd_gasp', 'crowd_sonnenwald', 'crowd_regenwald', 'crowd_wueste', 'crowd_schneenacht']; // no longer in the game, still computed so that the random numbers of the others stay the same
 function write(name, chans, rms, loop) {
 	if (RETIRED.includes(name)) return;
 	const n = chans[0].length, k = chans.length; let sum = 0, peak = 0; for (const c of chans) for (const v of c) { sum += v * v; peak = Math.max(peak, Math.abs(v)); }
@@ -87,7 +87,7 @@ play('oud', 5.2, 0.04, 0.8, -0.45, [[0, 0], [0.34, 4], [0.68, 5], [0.85, 4], [1.
 const darbuka = (t0, bars, g = 1) => Array.from({ length: bars }, (_, b) => [['dum', 0], ['tek', 0.17], ['tek', 0.51], ['dum', 0.68], ['tek', 1.02], ['tek', 1.19]].map(([k, t]) => [k, t0 + b * 1.36 + t, k === 'dum' ? 92 : 410, g * (k === 'dum' ? 1 : 0.6)])).flat();
 play('drums', 5.6, 0.035, 0.95, 0.5, darbuka(0, 3));
 play('bells', 3.6, 0.03, 0.7, -0.4, Array.from({ length: 22 }, (_, i) => ['bell', i * 0.125 + 0.02 * rnd(), [1850, 2110, 2390][i % 3], 0.5 + 0.5 * (i % 2)]));
-// ---------- spectators: many voices with the vowels ah, eh, oh; each its own pitch, length and place ----------
+// ---------- spectators (retired, see make_crowd.mjs): many voices with the vowels ah, eh, oh; each its own pitch, length and place ----------
 const VOWELS = [[750, 1180, 2600], [560, 1750, 2500], [480, 860, 2500]];
 function voice(out, at, dur, f0, f1, vowel, g, wrap) { const h = 14, a = Math.round(at * SR), m = Math.round(dur * SR), fm = VOWELS[vowel], w = Array.from({ length: h }, (_, k) => { const f = (k + 1) * (f0 + f1) / 2; return f > SR / 2.4 ? 0 : fm.reduce((v, c, j) => v + Math.exp(-(((f - c) / (110 + 60 * j)) ** 2)) * [1, 0.7, 0.3][j], 0.03) / (1 + k * 0.1); }), vib = 4.5 + 2 * rnd(), ph0 = rnd(); let ph = ph0;
 	for (let i = 0; i < m; i++) { const u = i / m, j = a + i; if (!wrap && j >= out.length) break; ph += (f0 + (f1 - f0) * u) * (1 + 0.012 * Math.sin(TAU * vib * i / SR)) / SR; let v = 0; for (let k = 0; k < h; k++) if (w[k]) v += Math.sin(TAU * ph * (k + 1)) * w[k]; out[j % out.length] += (v + ns() * 0.10) * Math.min(1, u * 9, (1 - u) * 3.5) * g; } }

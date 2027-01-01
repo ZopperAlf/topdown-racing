@@ -20,7 +20,7 @@ var _music_player: AudioStreamPlayer
 
 ## Quiet surroundings, rendered by tools/make_ambience.mjs. Beds are loops that fade over, calls are single animals.
 const AMB_DB := -13.5
-const AMB_BEDS: Array[String] = ["wind", "howl", "sand", "rain", "crickets", "crowd"]
+const AMB_BEDS: Array[String] = ["wind", "howl", "sand", "rain", "crickets"]
 ## biome -> [calls by day, calls by night, shortest and longest pause in seconds]
 const AMB_CALLS := {
 	"sonnenwald": [["finch", "tit", "blackbird", "finch", "tit", "cuckoo", "woodpecker", "crane", "elk"], ["owl", "elk"], 2.5, 7.0],
@@ -34,8 +34,12 @@ var _amb_want: Dictionary = {} # name -> wanted loudness relative to AMB_DB
 var _amb_calls: Dictionary = {} # name -> versions of it
 var _amb_take: Dictionary = {} # name -> version heard last
 var _amb_voices: Array[AudioStreamPlayer] = []
-var _crowd_clips: Dictionary = {} # country -> how they greet a car there, "gasp"
+## Real voices, made by tools/make_crowd.mjs: kind or country -> number of clips
+const CROWD := { "cheer": 6, "gasp": 4, "sonnenwald": 2, "regenwald": 2, "wueste": 2, "schneenacht": 2 }
+var _crowd_clips: Dictionary = {}
+var _crowd_last: Dictionary = {} # never the same clip twice in a row
 var _crowd_pause: float = 0.0
+var _gasp_pause: float = 0.0
 var _amb_key: String = ""
 var _amb_biome: String = ""
 var _amb_night: bool = false
@@ -159,8 +163,8 @@ func _ready() -> void:
 				var path := "res://assets/sfx/amb_%s_%d.wav" % [id, take]
 				if ResourceLoader.exists(path):
 					_amb_calls[id].append(load(path))
-	for id: String in AMB_CALLS.keys() + ["gasp"]:
-		_crowd_clips[id] = load("res://assets/sfx/amb_crowd_%s.wav" % id)
+	for kind: String in CROWD:
+		_crowd_clips[kind] = range(CROWD[kind]).map(func(i: int) -> AudioStreamWAV: return load("res://assets/sfx/crowd_%s_%d.wav" % [kind, i]))
 	for i in range(2):
 		var vp := AudioStreamPlayer.new()
 		add_child(vp)
@@ -278,19 +282,25 @@ func set_ambience(biome: String, weather: String, night: bool, height: float, le
 
 ## Spectators: the closer, the louder. arrived / scared: the player has just reached them / one had to jump aside.
 func set_crowd(closeness: float, arrived: bool, scared: bool) -> void:
-	if closeness > 0.01:
-		_amb_want["crowd"] = lerpf(-22.0, 7.0, sqrt(closeness))
-	else:
-		_amb_want.erase("crowd")
-	if scared and _crowd_pause <= 0.0:
-		_crowd_pause = 1.6
-		_play(_crowd_clips["gasp"], -7.0, randf_range(0.95, 1.08))
-	elif arrived and _crowd_pause <= 0.0 and _crowd_clips.has(_amb_biome):
-		_crowd_pause = 3.0
-		_play(_crowd_clips[_amb_biome], -9.0, randf_range(0.97, 1.03))
+	if scared and _gasp_pause <= 0.0:
+		_gasp_pause = randf_range(1.8, 3.2)
+		_crowd_pause = maxf(_crowd_pause, 1.0) # first the fright, then the cheering
+		_play_crowd("gasp", randf_range(-8.5, -6.0), randf_range(0.94, 1.08))
+	elif (arrived or closeness > 0.55) and _crowd_pause <= 0.0:
+		_crowd_pause = randf_range(3.2, 5.5)
+		_play_crowd(_amb_biome if CROWD.has(_amb_biome) and randf() < 0.4 else "cheer", lerpf(-14.0, -8.5, clampf(closeness, 0.0, 1.0)) + randf_range(-1.0, 1.0), randf_range(0.94, 1.06))
+
+func _play_crowd(kind: String, db: float, pitch: float) -> void:
+	var clips: Array = _crowd_clips[kind]
+	var i: int = randi() % clips.size()
+	if i == int(_crowd_last.get(kind, -1)):
+		i = (i + 1 + randi() % (clips.size() - 1)) % clips.size()
+	_crowd_last[kind] = i
+	_play(clips[i], db, pitch)
 
 func _update_ambience(delta: float) -> void:
 	_crowd_pause -= delta
+	_gasp_pause -= delta
 	var silent: bool = muted or _app_suspended
 	_amb_t += delta
 	var gust: float = sin(_amb_t * 0.23) * 1.6 + sin(_amb_t * 0.61 + 1.0) * 1.2

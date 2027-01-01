@@ -1,6 +1,6 @@
 # Quellen der Geräusche
 
-Motoren, Fehlzündungen und Rollgeräusch (`tools/make_engine.mjs`) sowie Aufpralle und Wasser (`tools/make_hits.mjs`) entstehen aus echten Aufnahmen von freesound.org
+Motoren, Fehlzündungen und Rollgeräusch (`tools/make_engine.mjs`) sowie Aufpralle und Wasser (`tools/make_hits.mjs`) und Zuschauer (`tools/make_crowd.mjs`) entstehen aus echten Aufnahmen von freesound.org
 (Vorschau-Dateien, geladen am 2027-01-01). Alle stehen unter **CC0 1.0** (https://creativecommons.org/publicdomain/zero/1.0/):
 frei nutzbar, auch verändert und kommerziell, ohne Pflicht zur Namensnennung. Wir nennen die Urheber trotzdem gern.
 
@@ -25,6 +25,14 @@ frei nutzbar, auch verändert und kommerziell, ohne Pflicht zur Namensnennung. W
 | Watersplash | Sheyvan | https://freesound.org/people/Sheyvan/sounds/469608/ | CC0 1.0 | `splash_*`, `water_in`, `water_out` |
 | Walking through water | rosenberg3 | https://freesound.org/people/rosenberg3/sounds/627004/ | CC0 1.0 | `splash_*`, `water_in`, `water_out` |
 | G38-07-Horse Whinnies.wav | craigsmith | https://freesound.org/people/craigsmith/sounds/437100/ | CC0 1.0 | `horn_mucki`, `horn_macki` |
+| small crowd cheering | HowardV | https://freesound.org/people/HowardV/sounds/264377/ | CC0 1.0 | `crowd_cheer_0/1/2/4`, `crowd_*` der Länder |
+| CRWDCheer_Cheering, Whistling, No Clapping | ShangusBurger | https://freesound.org/people/ShangusBurger/sounds/763829/ | CC0 1.0 | `crowd_cheer_3`, `crowd_*` der Länder |
+| Crowd Cheering Yahoo | Kinoton | https://freesound.org/people/Kinoton/sounds/511788/ | CC0 1.0 | `crowd_cheer_4`, `crowd_sonnenwald_1` |
+| Voice_Crowd_Small_Expression_Applause_Cheer_Stereo | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/752709/ | CC0 1.0 | `crowd_cheer_5` |
+| Small Audience Cheer | Robo9418 | https://freesound.org/people/Robo9418/sounds/863035/ | CC0 1.0 | `crowd_cheer_5` |
+| applause cheer ext medium crowd enthusiastic whistling for outdoor show | kyles | https://freesound.org/people/kyles/sounds/455659/ | CC0 1.0 | Anteil in `crowd_regenwald_1` |
+| Group Wow 2 | CHallSmith | https://freesound.org/people/CHallSmith/sounds/870654/ | CC0 1.0 | `crowd_gasp_0/3` |
+| Small crowd reactions | IENBA | https://freesound.org/people/IENBA/sounds/488472/ | CC0 1.0 | `crowd_gasp_1/2/3` |
 
 Die Funkansagen `voice_*` (`tools/make_copilot.py`) sind mit dem Sprachprogramm Piper (https://github.com/OHF-voice/piper1-gpl, nur als Werkzeug benutzt, nicht im Spiel enthalten)
 und der Stimme „thorsten medium“ erzeugt (https://huggingface.co/rhasspy/piper-voices). Sie beruht auf den Aufnahmen von Thorsten Müller, **CC0 1.0**: https://github.com/thorstenMueller/Thorsten-Voice. Danke!
@@ -35,4 +43,5 @@ Vollständig synthetisch ist der Elektromotor `eng_e_scooter_*` (`tools/make_sco
 Alle Aufnahmen wurden geschnitten, auf konstante Drehzahl umgerechnet, entrauscht und im Klang angepasst.
 Fünf- und Sechszylinder (Monza, Alpen) sind aus den Vierzylinder-Aufnahmen umgebaut.
 Die Signale `ui_*` (`tools/make_ui.mjs`) und die Umgebung `amb_*` (`tools/make_ambience.mjs`) sind vollständig synthetisch und enthalten keine fremden Aufnahmen.
+Lufthupe, Pfiffe, Trommel und Kuhglocken der Zuschauer sind synthetisch und liegen über den echten Stimmen.
 Neue Geräusche bitte nur mit geklärter Lizenz aufnehmen und hier eintragen.

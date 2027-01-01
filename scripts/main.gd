@@ -1527,7 +1527,8 @@ func _update_music() -> void:
 	sound.set_ambience(active_scenario.id if active_scenario != null else "sonnenwald", weather, time_of_day == "night", climbed, quiet)
 	var crowd: Crowd = track.crowd if track != null else null
 	if crowd != null and is_instance_valid(crowd) and (state == GameState.RACING or state == GameState.FINISHED):
-		sound.set_crowd(crowd.closeness, crowd.arrived, crowd.scared)
+		# After the finish they greet once, but do not go on behind the results
+		sound.set_crowd(crowd.closeness if state == GameState.RACING else minf(crowd.closeness, 0.5), crowd.arrived, crowd.scared)
 		crowd.arrived = false
 		crowd.scared = false
 	else:
