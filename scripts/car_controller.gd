@@ -17,6 +17,7 @@ signal checkpoint_passed(car: CarController, cp_index: int, total_cps: int, spli
 signal water_splashed(car: CarController, intensity: float)
 signal water_entered(car: CarController, intensity: float)
 signal water_exited(car: CarController, intensity: float)
+signal ai_mistake(car: CarController)
 
 const MAX_SPEED := 36.2
 const ACCEL := 24.0
@@ -106,6 +107,12 @@ var ai_lane_target: float = 0.0
 var ai_lane_timer: float = 1.5
 var ai_skill: float = 1.0
 var ai_rubber_band: float = 1.0
+var ai_style: Dictionary = AiStyle.NEUTRAL
+var rivals: Array[CarController] = []
+var lane_lat: float = 0.0 # sideways position on the road, kept for the other drivers
+var _ai_pass_side: float = 0.0
+var _ai_mistake_t: float = 0.0
+var _ai_in_corner: bool = false
 
 # Visual nodes
 var _visual_root: Node3D
@@ -198,7 +205,8 @@ func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_playe
 		body_color = p_spec.get("body", body_color) as Color
 		accent_color = p_spec.get("accent", accent_color) as Color
 
-	ai_skill = [1.0, 0.96, 0.92, 0.88][p_index % 4]
+	ai_style = AiStyle.for_slot(p_index)
+	ai_skill = float(ai_style["pace"][0])
 	ai_lane_offset = [-2.5, 2.2, -1.2, 1.8][p_index % 4]
 	ai_lane_target = ai_lane_offset
 
@@ -763,20 +771,79 @@ func _physics_process(delta: float) -> void:
 	_update_visuals(delta)
 
 func _compute_ai_input(delta: float) -> Dictionary:
+	# Character: pace drifts over the race (fast starter vs. strong finish)
+	if total_laps > 0 and ai_style["label"] != "":
+		var done := clampf(total_progress / maxf(track.total_length * total_laps, 1.0), 0.0, 1.0)
+		ai_skill = lerpf(float(ai_style["pace"][0]), float(ai_style["pace"][1]), done)
+
 	ai_lane_timer -= delta
 	if ai_lane_timer <= 0.0:
 		ai_lane_timer = randf_range(1.6, 3.4)
-		ai_lane_target = randf_range(-3.8, 3.8)
-	ai_lane_offset = lerpf(ai_lane_offset, ai_lane_target, delta * 1.4)
+		ai_lane_target = randf_range(-1.0, 1.0) * float(ai_style["wander"])
 
 	var look_dist := clampf(9.0 + speed * 0.32, 9.0, 22.0)
 	var ahead := track.sample_at_s(current_s + look_dist)
 	var far_ahead := track.sample_at_s(current_s + look_dist * 1.65)
 	var curv := maxf(absf(float(ahead["curvature"])), absf(float(far_ahead["curvature"])))
 
+	# Closest rivals in front and behind
+	var front: CarController = null
+	var front_gap := INF
+	var chaser: CarController = null
+	var chaser_gap := INF
+	var make_room := 0.0
+	for r: CarController in rivals:
+		if r == self or r.crashing or r.airborne:
+			continue
+		var gap := wrapf(r.current_s - current_s, -track.total_length * 0.5, track.total_length * 0.5)
+		if gap > 0.0 and gap < front_gap:
+			front = r
+			front_gap = gap
+		elif gap <= 0.0 and -gap < chaser_gap:
+			chaser = r
+			chaser_gap = -gap
+		# Side by side: leave the other car its own half of the road
+		var side_gap := lane_lat - r.lane_lat
+		if absf(gap) < 7.0 and absf(side_gap) < 4.4:
+			make_room += (signf(side_gap) if absf(side_gap) > 0.05 else (1.0 if car_index > r.car_index else -1.0)) * (4.4 - absf(side_gap)) * 1.3
+
+	var lane := ai_lane_target
+	var hold_lane := false
+	var lift := false
+	if front != null and front_gap < float(ai_style["attack"]) and speed > front.speed - 2.0:
+		# Pull out to the side with more room and stay there until past
+		if _ai_pass_side == 0.0:
+			_ai_pass_side = -1.0 if front.lane_lat > 0.0 else 1.0
+		lane = front.lane_lat + _ai_pass_side * 3.3
+		hold_lane = true
+		lift = front_gap < (8.0 if ai_style["patient"] else 6.0) and absf(front.lane_lat - lane_lat) < 2.4 and speed > front.speed - 0.5
+	else:
+		_ai_pass_side = 0.0
+		if chaser != null and chaser.is_player and chaser_gap < 12.0:
+			lane = lerpf(lane, chaser.lane_lat, float(ai_style["defend"]))
+	ai_lane_offset = lerpf(ai_lane_offset, clampf(lane, -4.2, 4.2), clampf(delta * (2.6 if hold_lane else 1.4), 0.0, 1.0))
+
+	# Corner entry: now and then somebody brakes too late, more often with the player right behind
+	var in_corner := curv > 0.038
+	if in_corner and not _ai_in_corner and speed > 20.0 and _ai_mistake_t <= 0.0 and controls_enabled:
+		var pressure := 2.0 if chaser != null and chaser.is_player and chaser_gap < 12.0 else 1.0
+		if randf() < float(ai_style["error"]) * pressure:
+			_ai_mistake_t = 1.5
+			ai_mistake.emit(self)
+	_ai_in_corner = in_corner
+
 	# Aim slightly inside sharp corners for slick racing lines!
-	var apex_bias := -signf(float(ahead["curvature"])) * 3.2 if curv > 0.025 else ai_lane_offset
-	var target_pos: Vector3 = (ahead["pos"] as Vector3) + (ahead["normal"] as Vector3) * clampf(apex_bias, -4.4, 4.4)
+	var inside := -signf(float(ahead["curvature"]))
+	var aim := ai_lane_offset
+	if curv > 0.025:
+		aim = inside * float(ai_style["apex"])
+		if hold_lane:
+			aim = lerpf(aim, ai_lane_offset, 0.6)
+	aim += clampf(make_room, -5.0, 5.0)
+	if _ai_mistake_t > 0.0:
+		_ai_mistake_t -= delta
+		aim = -inside * 3.6
+	var target_pos: Vector3 = (ahead["pos"] as Vector3) + (ahead["normal"] as Vector3) * clampf(aim, -5.4, 5.4)
 	var to_t := target_pos - global_position
 	to_t.y = 0.0
 	var desired_heading := atan2(-to_t.x, -to_t.z)
@@ -785,20 +852,28 @@ func _compute_ai_input(delta: float) -> Dictionary:
 	var steer := clampf(angle_err * 2.4, -1.0, 1.0)
 	var throttle := 1.0
 	var want_brake := false
-	if curv > 0.055 and speed > 29.0:
+	var entry := float(ai_style["brake"])
+	if curv > 0.055 and speed > 29.0 * entry:
 		throttle = 0.65
 		want_brake = true
-	elif (curv > 0.038 or absf(angle_err) > 0.50) and speed > 21.0:
+	elif (curv > 0.038 or absf(angle_err) > 0.50) and speed > 21.0 * entry:
 		# Tap brake into sharp corners to trigger authentic sideways drift
 		want_brake = true
 		throttle = 0.85
 	elif absf(angle_err) > 0.95:
 		throttle = 0.4
 		want_brake = true
+	if _ai_mistake_t > 1.05:
+		want_brake = false
+	elif _ai_mistake_t > 0.0:
+		want_brake = speed > 12.0
+		throttle = 0.25
+	elif lift:
+		throttle = minf(throttle, 0.3)
 
 	# Slight AI pace shaping via rubber_band
 	if speed > car_max_speed * ai_skill * ai_rubber_band and boost_timer <= 0.0:
-		throttle = 0.35
+		throttle = minf(throttle, 0.35)
 
 	return { "throttle": throttle, "steer": steer, "brake": want_brake }
 
@@ -996,6 +1071,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	var q_pos := q["pos"] as Vector3
 	var q_nor := q["normal"] as Vector3
 	var q_lat := float(q["lateral"])
+	lane_lat = q_lat
 	var q_slope := float(q.get("slope", 0.0))
 	var max_lat := TrackBuilder.WALL_HALF_WIDTH - 1.15
 	var wall_top_y := q_pos.y + 1.15

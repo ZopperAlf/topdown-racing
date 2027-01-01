@@ -163,6 +163,12 @@ func _ready() -> void:
 	hud.menu_pressed.connect(_return_to_menu)
 	hud.resume_pressed.connect(_toggle_pause)
 	hud.mute_toggled.connect(_toggle_mute)
+	hud.music_toggled.connect(func():
+		sound.cycle_music_level()
+		hud.set_music_label(SoundManager.MUSIC_LABELS[sound.music_level])
+		sound.play_click()
+	)
+	hud.set_music_label(SoundManager.MUSIC_LABELS[sound.music_level])
 	hud.touch_toggled.connect(_toggle_touch_controls)
 	hud.graphics_quality_selected.connect(_on_graphics_quality_selected)
 
@@ -995,9 +1001,14 @@ func _spawn_cars(attract: bool) -> void:
 			c.water_splashed.connect(_on_player_splashed)
 			c.water_entered.connect(_on_player_water_entered)
 			c.water_exited.connect(_on_player_water_exited)
+			sound.set_engine(c.car_id)
 		elif not attract:
 			c.finished_race.connect(_on_ai_finished)
+			c.ai_mistake.connect(_on_ai_mistake)
 		cars.append(c)
+	if count > 1:
+		for c in cars:
+			c.rivals = cars.duplicate()
 	_sync_headlights()
 
 func _enter_attract_menu() -> void:
@@ -1270,7 +1281,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif state == GameState.FINISHED:
 			_restart_current()
 
+func _update_music() -> void:
+	if state == GameState.MENU:
+		sound.set_music("menu")
+	else:
+		var duck := -9.0 if state == GameState.PAUSED else (-5.0 if state == GameState.COUNTDOWN else -2.0)
+		sound.set_music("rally" if mode == GameMode.RALLY or mode == GameMode.ENDURANCE else "race", duck)
+
+## Tells the player that a rival close by just overshot a corner.
+func _on_ai_mistake(car: CarController) -> void:
+	if state == GameState.RACING and player_car != null and car.global_position.distance_to(player_car.global_position) < 40.0:
+		hud.show_banner(car.racer_name + " VERBREMST SICH!", BauhausPalette.BLUE, 1.3)
+
 func _process(delta: float) -> void:
+	_update_music()
 	if state == GameState.PAUSED:
 		return
 

@@ -2,6 +2,12 @@
 
 ## Unreleased (2026-12-31)
 
+### Musik, Motoren & Gegner (2027-01-01)
+- **Musik:** drei eigene, nahtlose Stücke für Menü, Rennen/Zeitfahren und Rallye/Ausdauer, mit Überblendung und leiser in Pause und Countdown. Erzeugt von `tools/make_music.mjs`. In den Einstellungen: an, leise oder aus (wird gespeichert).
+- **Jedes Auto hat seinen eigenen Motor** (`scripts/engine_sound.gd`): Zylinderzahl, Zündfolge, Auspuffklang und Turbo unterscheiden sich. Dazu hörbare Gangwechsel, bei Turbomotoren mit Abblasgeräusch.
+- **Gegner mit Charakter** (`scripts/ai_style.gd`): Valtteri fährt ruhig, Michele greift an und macht öfter Fehler, Stig wird zum Ende hin schneller und verteidigt seine Linie. Unter Druck verbremsen sie sich eher.
+- **Weniger Rempeleien:** Gegner scheren zum Überholen aus und lassen einander nebeneinander Platz.
+
 ### Medaillen, Meisterschaft, Geister & App (2027-01-01)
 - **Geist in der Rallye:** Jede Etappe speichert die eigene Bestfahrt samt Auto. An Checkpoints steht der Vorsprung oder Rückstand.
 - **Medaillen:** Bronze, Silber und Gold pro Etappe (`scripts/rally_progress.gd`), sichtbar im Menü, während der Fahrt und im Ergebnis.

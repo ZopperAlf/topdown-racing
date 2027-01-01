@@ -5,6 +5,26 @@ extends Node
 ## Generates crisp AudioStreamWAV clips at startup — zero external audio files required.
 
 const SAMPLE_RATE := 22050
+const SETTINGS_PATH := "user://bauhaus_gp_audio.cfg"
+## Seamless loops rendered by tools/make_music.mjs
+const MUSIC := {
+	"menu": preload("res://assets/music/menu.wav"),
+	"race": preload("res://assets/music/race.wav"),
+	"rally": preload("res://assets/music/rally.wav"),
+}
+const MUSIC_LABELS := ["MUSIK: AUS", "MUSIK: LEISE", "MUSIK: AN"]
+const MUSIC_DB := [-80.0, -20.0, -11.0]
+
+var music_level: int = 2
+var _music_player: AudioStreamPlayer
+var _music_track: String = ""
+var _music_want: String = ""
+var _music_duck: float = 0.0
+var _music_db: float = -40.0
+var _engine_profile: Dictionary = EngineSound.profile("")
+var _gear: int = 0
+var _shift_t: float = 0.0
+var _clip_blowoff: AudioStreamWAV
 
 var _engine_player: AudioStreamPlayer
 var _drift_player: AudioStreamPlayer
@@ -51,7 +71,7 @@ var _log_nan_count: int = 0
 
 func _ready() -> void:
 	_engine_player = AudioStreamPlayer.new()
-	_engine_player.stream = _make_engine_loop()
+	_engine_player.stream = EngineSound.loop_for("valenza_hf")
 	_engine_player.volume_db = -30.0
 	_engine_player.bus = "Master"
 	add_child(_engine_player)
@@ -61,6 +81,13 @@ func _ready() -> void:
 	_drift_player.volume_db = -80.0
 	_drift_player.bus = "Master"
 	add_child(_drift_player)
+
+	_music_player = AudioStreamPlayer.new()
+	_music_player.volume_db = _music_db
+	add_child(_music_player)
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS_PATH) == OK:
+		music_level = clampi(int(cf.get_value("audio", "music", 2)), 0, 2)
 
 	for i in range(8):
 		var p := AudioStreamPlayer.new()
@@ -85,9 +112,10 @@ func _ready() -> void:
 	_clip_water_exit  = _make_water_exit()
 	_clip_thunder     = _make_thunder_rumble()
 	_clip_checkpoint  = _make_arpeggio([587.33, 880.0], 0.065, 0.28)
+	_clip_blowoff    = _make_blowoff()
 	_clip_click      = _make_tone(880.0, 0.045, "square", 0.15, -180.0)
 
-	print("[AUDIO INIT] driver=%s mix_rate=%d output_latency=%.3f bus_count=%d master_mute=%s master_db=%.1f players=2+8" % [
+	print("[AUDIO INIT] driver=%s mix_rate=%d output_latency=%.3f bus_count=%d master_mute=%s master_db=%.1f players=3+8" % [
 		AudioServer.get_driver_name(),
 		int(AudioServer.get_mix_rate()),
 		AudioServer.get_output_latency(),
@@ -105,6 +133,10 @@ func _notification(what: int) -> void:
 				_engine_player.stream_paused = true
 			if _drift_player:
 				_drift_player.stream_paused = true
+			if _music_player:
+				_music_db = -40.0
+				_music_player.volume_db = _music_db
+				_music_player.stream_paused = true
 			for sp: AudioStreamPlayer in _sfx_players:
 				if sp.playing:
 					sp.stop()
@@ -116,7 +148,65 @@ func _notification(what: int) -> void:
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			_log_event("WM_CLOSE_REQUEST")
 
+## Called every frame with the track that fits the current screen; changes are faded.
+func set_music(track: String, duck_db: float = 0.0) -> void:
+	_music_want = track
+	_music_duck = duck_db
+
+func cycle_music_level() -> void:
+	music_level = (music_level + 2) % 3
+	var cf := ConfigFile.new()
+	cf.set_value("audio", "music", music_level)
+	cf.save(SETTINGS_PATH)
+
+func _update_music(delta: float) -> void:
+	var silent: bool = muted or music_level == 0 or _app_suspended
+	if not silent and _music_want == _music_track and _music_player.stream_paused:
+		_music_player.stream_paused = false
+	var target: float = -40.0 if silent or _music_want != _music_track else float(MUSIC_DB[music_level]) + _music_duck
+	var next_db := move_toward(_music_db, target, delta * (70.0 if target < _music_db else 40.0))
+	if next_db != _music_db:
+		_music_db = next_db
+		_music_player.volume_db = _music_db
+	if _music_db > -39.9:
+		return
+	if silent:
+		if _music_player.playing and not _music_player.stream_paused:
+			_music_player.stream_paused = true
+	elif _music_want != _music_track:
+		_music_track = _music_want
+		_music_player.stop()
+		_music_player.stream_paused = false
+		if MUSIC.has(_music_track):
+			_music_player.stream = MUSIC[_music_track]
+			_music_player.play()
+
+## Gives the player's car its own engine and gearbox.
+func set_engine(car_id: String) -> void:
+	_engine_profile = EngineSound.profile(car_id)
+	_gear = 0
+	_shift_t = 0.0
+	var loop := EngineSound.loop_for(car_id)
+	if _engine_player.stream != loop:
+		stop_loops()
+		_engine_player.stop()
+		_engine_player.stream = loop
+
+## Engine speed 0..1 in the current gear; shifts up and down with some hysteresis.
+func _engine_revs(s: float) -> float:
+	var gears: int = _engine_profile["gears"]
+	if _gear < gears - 1 and s > EngineSound.gear_top(_gear, gears):
+		_gear += 1
+		_shift_t = 0.10
+		if float(_engine_profile["turbo"]) > 0.0:
+			_play(_clip_blowoff, -19.0 + float(_engine_profile["turbo"]) * 90.0, randf_range(0.94, 1.08))
+	elif _gear > 0 and s < EngineSound.gear_top(_gear - 1, gears) * 0.86:
+		_gear -= 1
+	return minf(s / EngineSound.gear_top(_gear, gears), 1.12)
+
 func _process(delta: float) -> void:
+	_shift_t = maxf(_shift_t - delta, 0.0)
+	_update_music(delta)
 	var eng_p: bool = _engine_player.playing if _engine_player else false
 	var drf_p: bool = _drift_player.playing if _drift_player else false
 	var b_mute: bool = AudioServer.is_bus_mute(0)
@@ -248,8 +338,16 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 		return
 	start_loops()
 	var s := clampf(speed_ratio, 0.0, 1.5)
-	var target_pitch := (0.72 + s * 1.48) if revving_at_line else (0.67 + s * 1.05 + (0.26 if boost_active else 0.0) + (0.11 if airborne else 0.0))
-	var target_eng_db := (-12.5 + minf(s, 1.0) * 7.5) if revving_at_line else (-18.5 + minf(s, 1.0) * 6.5 + (2.5 if boost_active else 0.0))
+	var revs := 0.0
+	if revving_at_line:
+		_gear = 0
+	else:
+		revs = _engine_revs(s)
+	var target_pitch := (0.72 + s * 1.28) if revving_at_line else (0.66 + revs * 1.0 + (0.18 if boost_active else 0.0) + (0.11 if airborne else 0.0))
+	target_pitch *= float(_engine_profile["pitch"])
+	var target_eng_db := (-12.5 + minf(s, 1.0) * 7.5) if revving_at_line else (-18.5 + minf(s * 0.5 + revs * 0.5, 1.0) * 6.5 + (2.5 if boost_active else 0.0))
+	if _shift_t > 0.0:
+		target_eng_db -= 9.0
 	_set_player_params(
 		_engine_player,
 		lerpf(_last_eng_db, target_eng_db, 0.26 if revving_at_line else 0.18),
@@ -346,20 +444,21 @@ func _pack_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWA
 		wav.loop_end = n
 	return wav
 
-func _make_engine_loop() -> AudioStreamWAV:
-	# Warm harmonic motorsport purr (clean integer cycles for seamless loop)
-	var dur := 0.25
-	var n := int(SAMPLE_RATE * dur)
+func _make_blowoff() -> AudioStreamWAV:
+	# Short turbo "pssh" on upshifts
+	var n := int(SAMPLE_RATE * 0.24)
 	var s := PackedFloat32Array()
 	s.resize(n)
-	var base := 88.0 # 22 exact cycles in 0.25s
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var lp := 0.0
+	var slow := 0.0
 	for i in range(n):
-		var t := float(i) / float(SAMPLE_RATE)
-		var p := TAU * base * t
-		var val := sin(p) * 0.42 + sin(p * 2.0) * 0.28 + sin(p * 3.0) * 0.14 + sin(p * 4.0) * 0.08
-		val += sin(p * 0.5) * 0.16 # subtle boxer rumble
-		s[i] = val * 0.45
-	return _pack_wav(s, true)
+		var u := float(i) / float(n)
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.75, 0.25, u)
+		slow += (lp - slow) * 0.12
+		s[i] = (lp - slow) * minf(u * 30.0, 1.0) * pow(1.0 - u, 2.0) * 0.6
+	return _pack_wav(s)
 
 func _make_drift_loop() -> AudioStreamWAV:
 	# Filtered tire hiss / chirp

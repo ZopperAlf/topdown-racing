@@ -18,6 +18,7 @@ signal menu_mode_opened(mode: int)
 signal car_selected(index: int)
 signal ai_car_cycle_requested(slot: int)
 signal ai_cars_randomize_requested
+signal music_toggled
 signal restart_pressed
 signal menu_pressed
 signal resume_pressed
@@ -74,6 +75,7 @@ var _medal_lbls: Array[Label] = []
 var _finish_medal: Panel
 var _finish_note: Label
 var _vib_btn: Button
+var _music_btn: Button
 var _car_locks: Array[String] = [] # per car: empty = available, otherwise the unlock condition
 var _stage_row: BoxContainer
 var _start_btn: Button
@@ -734,7 +736,7 @@ func _build_menu() -> void:
 	var ai_hdr := HBoxContainer.new()
 	ai_hdr.add_theme_constant_override("separation", 8)
 	ap_vb.add_child(ai_hdr)
-	_ai_hdr_lbl = _make_label("KI-AUTOS  ·  ANTIPPEN ZUM WECHSELN", 11, Color(0.92, 0.88, 0.80, 0.78))
+	_ai_hdr_lbl = _make_label("GEGNER  ·  ANTIPPEN WECHSELT DAS AUTO", 11, Color(0.92, 0.88, 0.80, 0.78))
 	_ai_hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ai_hdr.add_child(_ai_hdr_lbl)
 	_ai_rand_btn = _make_button("ZUFALL", Color(0.22, 0.27, 0.34, 0.90), BauhausPalette.YELLOW, 12)
@@ -1366,6 +1368,11 @@ func _build_settings() -> void:
 	var toggles := HBoxContainer.new()
 	toggles.add_theme_constant_override("separation", 10)
 	vb.add_child(toggles)
+	var toggles2 := HBoxContainer.new()
+	toggles2.add_theme_constant_override("separation", 10)
+	vb.add_child(toggles2)
+	_music_btn = _make_button("MUSIK: AN", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
+	_music_btn.pressed.connect(func(): music_toggled.emit())
 	_mute_btn = _make_button("TON: AN", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
 	_mute_btn.pressed.connect(func(): mute_toggled.emit())
 	_touch_btn = _make_button("TOUCH: AUS", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
@@ -1377,10 +1384,10 @@ func _build_settings() -> void:
 		Haptics.pulse(0.7, 0.15)
 	)
 	_refresh_vibration_btn()
-	for tb: Button in [_mute_btn, _touch_btn, _vib_btn]:
+	for tb: Button in [_mute_btn, _music_btn, _touch_btn, _vib_btn]:
 		tb.custom_minimum_size = Vector2(124, 48)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		toggles.add_child(tb)
+		(toggles if tb == _mute_btn or tb == _music_btn else toggles2).add_child(tb)
 
 	_gfx_lbl = _make_label("GRAFIKSTUFE", 12, Color(0.92, 0.88, 0.80, 0.78), HORIZONTAL_ALIGNMENT_CENTER)
 	vb.add_child(_gfx_lbl)
@@ -1403,6 +1410,9 @@ func _build_settings() -> void:
 	_settings_back_btn = _make_button("ZURÜCK", BauhausPalette.TEAL, BauhausPalette.CREAM, 17)
 	_settings_back_btn.pressed.connect(close_settings)
 	vb.add_child(_settings_back_btn)
+
+func set_music_label(text: String) -> void:
+	_music_btn.text = text
 
 func _refresh_vibration_btn() -> void:
 	_vib_btn.text = "VIBRATION: AN" if Haptics.is_enabled() else "VIBRATION: AUS"
@@ -1525,7 +1535,7 @@ func hide_loading() -> void:
 func _get_active_nav_buttons() -> Array[Button]:
 	var out: Array[Button] = []
 	if _settings_root and _settings_root.visible:
-		out.append_array([_mute_btn, _touch_btn])
+		out.append_array([_mute_btn, _music_btn, _touch_btn])
 		if _vib_btn.visible:
 			out.append(_vib_btn)
 		out.append_array(_gfx_btns)
@@ -2239,7 +2249,7 @@ func set_ai_cars(indices: Array[int]) -> void:
 		var tier_str: String = str(spec.get("tier", "B"))
 		var short_name: String = str(spec.get("short", "AUTO"))
 		var ab := _ai_car_btns[i]
-		ab.text = "KI %d · [%s] %s" % [i + 1, tier_str, short_name]
+		ab.text = "%s · %s\n[%s] %s" % [BauhausPalette.RACER_CONFIGS[i + 1]["name"], AiStyle.DRIVERS[i]["label"], tier_str, short_name]
 		var bg := Color(tier_col.r * 0.24 + 0.08, tier_col.g * 0.24 + 0.09, tier_col.b * 0.24 + 0.11, 0.92)
 		ab.add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(bg, tier_col, 2, Vector2.ZERO, 6))
 		ab.add_theme_stylebox_override("hover", BauhausPalette.make_stylebox(bg.lightened(0.14), BauhausPalette.CREAM, 2, Vector2.ZERO, 6))
@@ -2547,7 +2557,7 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_gfx_lbl, 28 if is_port else (18 if is_mob else 12))
 	_set_fs(_settings_open_btn, 28 if is_port else (19 if is_mob else 13))
 	_settings_open_btn.custom_minimum_size = Vector2(0.0, 74.0 if is_port else (52.0 if is_mob else 36.0))
-	for tb: Button in [_mute_btn, _touch_btn, _vib_btn]:
+	for tb: Button in [_mute_btn, _music_btn, _touch_btn, _vib_btn]:
 		_set_fs(tb, 38 if is_port else (26 if is_mob else 15))
 		tb.custom_minimum_size = Vector2(300.0, 112.0) if is_port else (Vector2(190.0, 74.0) if is_mob else Vector2(124.0, 48.0))
 	for gb: Button in _gfx_btns:
