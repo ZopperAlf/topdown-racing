@@ -114,6 +114,15 @@ static func fit(car: String, slot: String, id: String, save: SaveGame) -> void:
 	save.builds[car] = b
 	save.store()
 
+## Look for a rival: nearly always a livery, some parts, now and then a wide body.
+static func random_build(car: String) -> Dictionary:
+	var out: Dictionary = {}
+	for slot: String in SLOTS:
+		var chance: float = { "paint": 0.9, "wide": 0.3, "rims": 0.7 }.get(slot, 0.45)
+		if randf() < chance:
+			out[slot] = options(car, slot).slice(1).pick_random()[0]
+	return out
+
 ## Body and accent colour of a car with this build.
 static func colors(spec: Dictionary, build: Dictionary) -> Array[Color]:
 	var p: Dictionary = PAINTS.get(str(spec.get("id", "")), {})

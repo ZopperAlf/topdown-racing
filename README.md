@@ -4,8 +4,8 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 
 ## Spielmodi
 - **Rallye** — vier Biome (Sonnenwald, Regenwald, Wüste, Schneeberge) mit je fünf Etappen von A nach B gegen die Uhr und den eigenen Geist, mit Co-Driver-Ansagen, Medaillen und einer Meisterschaft pro Biom.
-- **Rallye-Cross** — vier Rundkurse gegen 3 KI-Fahrer, mit Sprüngen, Steilkurve, Schikanen und einer Pflicht-**Joker-Runde**.
-- **Bergrennen** — vier Pässe, nur bergauf, gegen die Uhr.
+- **Rallye-Cross** — vier Rundkurse gegen 3 KI-Fahrer in deiner Autoklasse, mit Sprüngen, Steilkurve, Schikanen und einer Pflicht-**Joker-Runde**.
+- **Bergrennen** — vier Pässe, nur bergauf, Kurve auf Kurve mit Steinschlag, gegen die Uhr.
 - **Zufallsmodus** — neue Strecke bei jedem Start, von Checkpoint zu Checkpoint auf Zeit. Die **Tagesstrecke** ist an einem Datum für alle dieselbe.
 
 **Karriere:** Am Anfang ist die Rallye im Sonnenwald frei. Jede neue Medaille bringt Münzen (Bronze 1, Silber 2, Gold 5 Punkte), in allen Modi. Im Menü **Freischaltungen** kaufst du damit weitere Modi, Landschaften und Autos (Preise in `scripts/career.gd`).

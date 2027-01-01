@@ -48,6 +48,17 @@ static func get_car_resource(idx: int) -> CarTuning:
 static func get_car(idx: int) -> Dictionary:
 	return get_car_resource(idx).to_dict()
 
+## What decides how fast a car is; everything else in the spec is looks and measures.
+const PACE_KEYS: Array[String] = ["max_speed", "accel", "brake", "steer_rate", "drift_steer_mult", "offroad_grip", "boost_mult", "wheelspin", "tier", "tier_col"]
+
+## Any model with the class and pace of another car: rivals in Rallye-Cross always drive in the class of the player.
+static func get_car_in_class_of(idx: int, class_idx: int) -> Dictionary:
+	var out := get_car(idx)
+	var pace := get_car(class_idx)
+	for k: String in PACE_KEYS:
+		out[k] = pace[k]
+	return out
+
 static func stat_ratios(spec: Dictionary) -> Dictionary:
 	var spd: float = clampf((float(spec["max_speed"]) - 28.0) / 15.0, 0.12, 1.0)
 	var acc: float = clampf((float(spec["accel"]) - 16.0) / 17.5, 0.12, 1.0)

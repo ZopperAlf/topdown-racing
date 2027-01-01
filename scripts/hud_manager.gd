@@ -73,6 +73,11 @@ var _medal_row: HBoxContainer
 var _medal_discs: Array[Panel] = []
 var _medal_lbls: Array[Label] = []
 var _finish_medal: Panel
+var _track_strip: MedalStrip
+var _stage_top_hdr: HBoxContainer
+var _car_strip: MedalStrip
+var _car_strip_lbl: Label
+var _car_medal_lbl: Label
 var _finish_note: Label
 var _vib_btn: Button
 var _music_btn: Button
@@ -726,6 +731,7 @@ func _build_menu() -> void:
 	_stage_panel.add_child(st_card_vb)
 
 	var st_top_hdr := HBoxContainer.new()
+	_stage_top_hdr = st_top_hdr
 	st_top_hdr.add_theme_constant_override("separation", 8)
 	st_card_vb.add_child(st_top_hdr)
 	_stage_hdr_lbl = _make_label("", 11, BauhausPalette.YELLOW)
@@ -808,6 +814,16 @@ func _build_menu() -> void:
 	_stage_next_btn.custom_minimum_size = Vector2(44, 44)
 	_stage_next_btn.pressed.connect(func(): stage_selected.emit(_sel_stage_idx + 1))
 	st_row.add_child(_stage_next_btn)
+
+	# All tracks of the page with their best medal
+	_track_strip = MedalStrip.new()
+	_track_strip.picked.connect(func(i: int):
+		if int(MENU_MODES[_menu_sel]["mode"]) == 3:
+			endurance_diff_selected.emit(i)
+		else:
+			stage_selected.emit(i)
+	)
+	st_card_vb.add_child(_track_strip)
 
 	_endurance_row = HBoxContainer.new()
 	_endurance_row.add_theme_constant_override("separation", 6)
@@ -957,6 +973,18 @@ func _build_menu() -> void:
 	_car_next_btn.custom_minimum_size = Vector2(42, 42)
 	_car_next_btn.pressed.connect(func(): car_selected.emit(_sel_car_idx + 1))
 	top_car_row.add_child(_car_next_btn)
+
+	# What every car has reached on the chosen track
+	var medal_hdr := HBoxContainer.new()
+	cp_main_row.add_child(medal_hdr)
+	_car_strip_lbl = _make_label("MEDAILLE AUF DIESER STRECKE", 11, Color(0.92, 0.88, 0.80, 0.78))
+	_car_strip_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	medal_hdr.add_child(_car_strip_lbl)
+	_car_medal_lbl = _make_label("", 11, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
+	medal_hdr.add_child(_car_medal_lbl)
+	_car_strip = MedalStrip.new()
+	_car_strip.picked.connect(func(i: int): car_selected.emit(i))
+	cp_main_row.add_child(_car_strip)
 
 	_car_stats_grid = GridContainer.new()
 	_car_stats_grid.columns = 2
@@ -1110,6 +1138,13 @@ func _refresh_menu_step() -> void:
 	_stage_row.visible = mode != 3
 	_biome_row.visible = mode == 0 or (mode == 3 and not is_daily)
 	_ai_panel.visible = mode == 1
+	# Flat phone screens have no room for another row above the rivals
+	var in_hdr: bool = mode == 1 and _last_layout_profile == "mobile_landscape"
+	var strip_home: Control = _stage_top_hdr if in_hdr else _stage_top_hdr.get_parent() as Control
+	if _track_strip.get_parent() != strip_home:
+		_track_strip.reparent(strip_home, false)
+		strip_home.move_child(_track_strip, 1 if in_hdr else _stage_row.get_index() + 1)
+	_track_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_endurance_row.visible = mode == 3
 	_random_note.visible = mode == 3 and _random_note.text != ""
 	_env_row.visible = not _is_champ_shown() and not is_daily # both have fixed conditions
@@ -2523,7 +2558,17 @@ func show_finish(title: String, subtitle: String, standings: Array[Dictionary], 
 	_finish_note.visible = false
 	_finish_coins.visible = false
 	_finish_buttons[0].text = again_text
+	fill_finish_rows(standings, is_tt)
+	_menu_input_guard = 0.32
+	_joy_r2_held = _is_any_r2_pressed() # only block if player is still holding R2 across finish!
+	_joy_nav_dir = Vector2.ZERO
+	if not _finish_buttons.is_empty():
+		_finish_buttons[0].call_deferred("grab_focus")
+
+## Also called again while the table is open, each time a rival arrives.
+func fill_finish_rows(standings: Array[Dictionary], is_tt: bool) -> void:
 	for c in _finish_rows.get_children():
+		_finish_rows.remove_child(c)
 		c.queue_free()
 
 	var vp_f: Vector2 = get_viewport().get_visible_rect().size
@@ -2564,11 +2609,6 @@ func show_finish(title: String, subtitle: String, standings: Array[Dictionary], 
 		var lbl_time := _make_label(row_d.get("time_str", "--:--.--"), row_font_sz, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 		hb.add_child(lbl_time)
 		_finish_rows.add_child(rp)
-	_menu_input_guard = 0.32
-	_joy_r2_held = _is_any_r2_pressed() # only block if player is still holding R2 across finish!
-	_joy_nav_dir = Vector2.ZERO
-	if not _finish_buttons.is_empty():
-		_finish_buttons[0].call_deferred("grab_focus")
 
 ## Coins earned with the result as [0, bronze, silver, gold], empty = none. Call after show_finish().
 func show_coins(coins: Array[int], save: SaveGame) -> void:
@@ -2637,6 +2677,7 @@ func set_selected_car(idx: int) -> void:
 
 	_rebuild_preview_car(spec)
 	_refresh_car_lock()
+	set_ai_cars(_ai_car_indices) # rivals drive in the same class
 
 func show_track_card(card: Dictionary) -> void:
 	_card = card
@@ -2651,6 +2692,13 @@ func show_track_card(card: Dictionary) -> void:
 	_stage_desc_lbl.text = str(card["desc"])
 	_record_text = str(card["record"])
 	_refresh_menu_step()
+
+func show_medals(tracks: Array[Dictionary], chosen: int, by_car: Array[Dictionary]) -> void:
+	_track_strip.setup(tracks, chosen)
+	_car_strip.setup(by_car, _sel_car_idx)
+	var m: int = by_car[_sel_car_idx]["medal"]
+	_car_medal_lbl.text = RallyProgress.MEDAL_NAMES[m] if m > RallyProgress.NONE else "NOCH KEINE"
+	_car_medal_lbl.add_theme_color_override("font_color", RallyProgress.MEDAL_COLORS[m] if m > RallyProgress.NONE else Color(1, 1, 1, 0.6))
 
 ## choice: 0-2 = difficulty, 3 = track of the day
 func show_random_options(choice: int, record: String, note: String, medal: int) -> void:
@@ -2675,7 +2723,7 @@ func set_biome(idx: int) -> void:
 func set_ai_cars(indices: Array[int]) -> void:
 	_ai_car_indices = indices.duplicate()
 	for i in range(mini(_ai_car_btns.size(), indices.size())):
-		var spec: Dictionary = CarCatalogScript.get_car(indices[i])
+		var spec: Dictionary = CarCatalogScript.get_car_in_class_of(indices[i], _sel_car_idx)
 		var tier_col: Color = spec.get("tier_col", BauhausPalette.BLUE) as Color
 		var tier_str: String = str(spec.get("tier", "B"))
 		var short_name: String = str(spec.get("short", "AUTO"))
@@ -2886,6 +2934,11 @@ func _apply_responsive_layout() -> void:
 	for mi in range(3):
 		_set_fs(_medal_lbls[mi], 27 if is_port else (17 if is_mob else 12))
 		_style_medal_disc(_medal_discs[mi], mi + 1, 30.0 if is_port else (19.0 if is_mob else 14.0))
+	var strip_px: float = 24.0 * unit if is_port else (minf(22.0 * unit, vp.y * 0.055) if is_mob else 24.0)
+	for strip: MedalStrip in [_track_strip, _car_strip]:
+		strip.set_disc_size(strip_px)
+	_set_css(_car_strip_lbl, 11, 11.0, unit)
+	_set_css(_car_medal_lbl, 13, 12.0, unit)
 	if _stage_prev_btn:
 		_set_fs(_stage_prev_btn, 44 if is_port else (26 if is_mob else 18))
 		_stage_prev_btn.custom_minimum_size = Vector2(104.0, 100.0) if is_port else (Vector2(66.0, 60.0) if is_mob else Vector2(44.0, 44.0))

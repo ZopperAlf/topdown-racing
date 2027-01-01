@@ -5,6 +5,7 @@ extends RefCounted
 ## The first start takes over the results from before the track catalog existed.
 
 const PATH := "user://bauhaus_gp_progress.json"
+const CHAMP_REV := "_r2" # the stages changed, older total times do not count
 const DAILY_KEY := "daily_"
 const OLD_RALLY_PATH := "user://bauhaus_gp_rally.json"
 
@@ -13,13 +14,21 @@ var unlocked: Array = [] # ids from Career.ITEMS
 var parts: Array = [] # bought in the workshop, see CarParts.key()
 var builds: Dictionary = {} # car id -> { slot: option }
 var _medals: Dictionary = {} # best medal already paid per track, not derived from the times: those are older than the career
+var car_medals: Dictionary = {} # car id -> { track key: best medal of this car }, only shown, coins are paid per track
 var daily: Dictionary = {} # { date, metres, rest }
 var _times: Dictionary = {}
 var _places: Dictionary = {}
 var _champs: Dictionary = {}
 
-## The mountain roads became steeper and slower: their old times stay in the file but count no longer.
+## The mountain roads became faster: their old times stay in the file but count no longer.
 static func time_key(id: String) -> String:
+	var spec: Dictionary = TrackCatalog.by_id(id)
+	if str(spec.get("kind", "")) == "hill":
+		return id + "_fast"
+	return "%s_r%d" % [id, int(spec["rev"])] if spec.has("rev") else id
+
+## Medals stay when a track gets new target times.
+static func medal_key(id: String) -> String:
 	return id + "_steep2" if str(TrackCatalog.by_id(id).get("kind", "")) == "hill" else id
 
 func time(id: String) -> float:
@@ -29,7 +38,7 @@ func place(id: String) -> int:
 	return int(_places.get(id, 0))
 
 func champ(biome: String) -> float:
-	return float(_champs.get(biome, INF))
+	return float(_champs.get(biome + CHAMP_REV, INF))
 
 func build(car: String) -> Dictionary:
 	return (builds.get(car, {}) as Dictionary).duplicate()
@@ -46,6 +55,19 @@ func set_medal(key: String, m: int) -> void:
 			if old.begins_with(DAILY_KEY):
 				_medals.erase(old)
 	_medals[key] = m
+
+func car_medal(car: String, key: String) -> int:
+	return int((car_medals.get(car, {}) as Dictionary).get(key, 0))
+
+func set_car_medal(car: String, key: String, m: int) -> void:
+	if m <= car_medal(car, key):
+		return
+	var of_car: Dictionary = car_medals.get_or_add(car, {})
+	if key.begins_with(DAILY_KEY):
+		for old: String in of_car.keys():
+			if old.begins_with(DAILY_KEY):
+				of_car.erase(old)
+	of_car[key] = m
 
 func add_time(id: String, t: float) -> bool:
 	if t >= time(id):
@@ -64,7 +86,7 @@ func add_place(id: String, p: int) -> bool:
 func add_champ(biome: String, t: float) -> bool:
 	if t >= champ(biome):
 		return false
-	_champs[biome] = t
+	_champs[biome + CHAMP_REV] = t
 	store()
 	return true
 
@@ -91,13 +113,14 @@ func load_file() -> void:
 	points = int(d.get("points", 0))
 	unlocked = d.get("unlocked", [])
 	_medals = d.get("medals", {})
+	car_medals = d.get("car_medals", {})
 	parts = d.get("parts", [])
 	builds = d.get("builds", {})
 
 func store() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({ "times": _times, "places": _places, "champs": _champs, "daily": daily, "points": points, "unlocked": unlocked, "medals": _medals, "parts": parts, "builds": builds }))
+		f.store_string(JSON.stringify({ "times": _times, "places": _places, "champs": _champs, "daily": daily, "points": points, "unlocked": unlocked, "medals": _medals, "car_medals": car_medals, "parts": parts, "builds": builds }))
 		f.close()
 
 func _take_over_old_results() -> void:

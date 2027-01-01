@@ -2,10 +2,17 @@
 
 ## Unreleased (2026-12-31)
 
+### Mehr Fahrgefühl, fordernde Pässe, Gegner in deiner Klasse (2027-01-01)
+- **Autos schlittern mehr:** weniger Seitenhalt, und unter Zug kommt das Heck von selbst herum und muss abgefangen werden. FIRTH, ALPEN und MONZA am stärksten, SAPPORO und VALENZA am wenigsten; mit Fahrhilfe etwas milder (`TAIL_YAW` in `scripts/car_controller.gd`).
+- **Bergrennen neu gebaut:** Kurve auf Kurve statt langer Geraden, enge Kehren zum Anbremsen, Steinschlag auf der Fahrbahn, Schotter, Pfützen und Eisplatten. Bergauf geht weniger Tempo verloren, aus Kehren zieht das Auto kräftiger heraus, die Kamera ist näher dran. Alte Bestzeiten am Berg zählen nicht mehr, Medaillen bleiben.
+- **Zehn schnelle Rallye-Etappen umgebaut** (u. a. Erntestraße, Monsunpiste, Salzpfanne, Eissee und zwei Finals): Kurvenfolgen, Schikanen, Bremspunkte und mehr Hindernisse statt langer Vollgasstücke. Die Höchstgeschwindigkeit der Autos ist unverändert. Zielzeiten neu gemessen; alte Bestzeiten dort und in den Meisterschaften zählen nicht mehr, Medaillen bleiben.
+- **Medaillen auf einen Blick:** Reihe aller Etappen mit der besten Medaille und Reihe aller Autos mit ihrer Medaille auf der gewählten Strecke; antippen wählt aus (`scripts/medal_strip.gd`). Medaillen werden jetzt auch pro Auto gespeichert, Münzen gibt es weiterhin einmal pro Strecke.
+- **Rallye-Cross:** Die Gegner fahren in der Klasse des Spielers, mit zufälligen Modellen, Lackierungen und Teilen. Nach dem Ziel rollen alle locker weiter, und die Tabelle trägt die Zeiten der übrigen nach.
+
 ### Werkstatt und neue Karosserien (2027-01-01)
 - **Werkstatt** im Hauptmenü (`scripts/workshop.gd`): sieben Bereiche mit elf Teilegruppen, pro Auto vier Lackierungen. Die Kamera fährt an das Teil, das gerade geändert wird; „Ganzes Auto“ zeigt alles, Ziehen dreht die Ansicht. Umschalten zwischen den eigenen Autos mit den Pfeilen, Q/E oder L1/R1.
 - Teile werden mit Punkten gekauft (2 bis 8) und gelten pro Auto, Felgen für alle Autos. Serie ist immer frei. Umbauten sind im Rennen, im Menü und am Geist zu sehen, ändern aber nichts am Fahren.
-- Umbauten entstehen beim Zusammensetzen des Autos zu einem Mesh (`scripts/car_parts.gd`, `scripts/car_model.gd`): weiterhin ein Draw Call pro Karosserie und kein neuer Shader. Lackierungen aus `tools/make_liveries.py`.
+- Umbauten entstehen beim Zusammensetzen des Autos zu einem Mesh (`scripts/car_parts.gd`, `scripts/car_model.gd`): weiterhin ein Draw Call pro Karosserie und kein neuer Shader. Lackierungen aus `tools/make_liveries.py`; die Schrift auf der Haube ist von vorn zu lesen, auf Dach und Heck von hinten.
 - **Alle fünf Karosserien überarbeitet** (`tools/rework_cars.py`, Blender): ausgeschnittene Radhäuser mit Kotflügelverbreiterungen, Dachsäulen, Türfugen, Griffe und Scheibenwischer. Beim Monza liegen Hutze und Lüftungsschlitze jetzt auf dem Blech.
 - Der Co-Pilot sagt **Steilrampen** nicht mehr an, das Schild bleibt.
 

@@ -60,7 +60,7 @@ static func random_medal(metres: float, length: float) -> int:
 	return medal
 
 ## Pays a result and returns the number of coins as [0, bronze, silver, gold].
-static func pay(key: String, medal: int, save: SaveGame, per_medal: int = 1) -> Array[int]:
+static func pay(key: String, medal: int, save: SaveGame, car: String, per_medal: int = 1) -> Array[int]:
 	var coins: Array[int] = [0, 0, 0, 0]
 	for m in range(save.medal(key) + 1, medal + 1):
 		coins[m] = per_medal
@@ -68,6 +68,7 @@ static func pay(key: String, medal: int, save: SaveGame, per_medal: int = 1) -> 
 		coins[RallyProgress.BRONZE] = 1
 	save.points += value(coins)
 	save.set_medal(key, medal)
+	save.set_car_medal(car, key, medal)
 	save.store()
 	return coins
 

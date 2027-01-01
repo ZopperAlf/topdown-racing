@@ -2664,7 +2664,7 @@ func _build_rally_obstacles() -> void:
 		var pos: Vector3 = sp["pos"]
 		var nor: Vector3 = sp["normal"]
 		var side: float = 1.0 if (bi % 2 == 0) else -1.0
-		var lat: float = side * rng.randf_range(5.4, 7.6) # right on road edge / shoulder!
+		var lat: float = side * (rng.randf_range(3.2, 5.2) if is_climb() else rng.randf_range(5.4, 7.6)) # rockfall on mountain roads, else right on road edge / shoulder!
 		var bpos: Vector3 = pos + nor * lat
 		if _is_near_puddle(bpos, 2.4) and not _is_near_puddle(pos - nor * lat, 2.4):
 			side = -side # never half inside a puddle
@@ -2675,7 +2675,7 @@ func _build_rally_obstacles() -> void:
 		var rk := MeshInstance3D.new()
 		if solid == "log":
 			# Fallen trunk, slanted across the edge of the road: three round posts match its length
-			bpos = pos + nor * side * 7.3
+			bpos = pos + nor * side * (5.4 if is_climb() else 7.3)
 			var dir: Vector3 = nor.rotated(Vector3.UP, rng.randf_range(-0.45, 0.45))
 			rk.mesh = SceneryKit.mesh("log")
 			rk.material_override = mat_log

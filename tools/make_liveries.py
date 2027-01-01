@@ -60,7 +60,12 @@ class View:
     def circle(self, x, y, r, c, line=None):
         a, b = self.p(x, y); r *= self.k
         self.d.ellipse((a - r, b - r, a + r, b + r), fill=c, outline=line, width=round(0.022 * self.k))
-    def text(self, x, y, t, size, c, width=None, bold=0.05):
+    def text(self, x, y, t, size, c, width=None, bold=0.05, turned=False):
+        if turned:  # readable from the other side
+            layer = View(self.w, self.h, "#000000"); layer.text(x, y, t, size, WHITE, width, bold)
+            mask = layer.img.convert("L").rotate(180, center=self.p(x, y), resample=Image.Resampling.BICUBIC)
+            self.img.paste(c, (0, 0), mask)
+            return
         size *= self.k
         f = font(size)
         if width:
@@ -117,7 +122,17 @@ def side(v, design, col, num, sp, body, d0, d1):
         v.text(d1 - w / 2, {"streifen": .77, "zielflagge": .50}.get(design, .68), sp, .15, ink if design != "werksteam" else (INK if light(col[0]) else CREAM), w)
 
 
-def top(v, design, col, num, sp, sp2, body):
+# sponsor on the bonnet: x from the middle, metres from the nose end of the picture, size, width; between scoops and lamps
+HOOD = {
+    "firth_mk2": {"streifen": (.26, .80, .16, .62), "zielflagge": (0, .95, .13, .43), "abendrot": (0, 1.44, .13, .8), "werksteam": (0, .56, .15, .62)},
+    "valenza_hf": {"streifen": (.04, .76, .15, .60), "werksteam": (0, .70, .13, .50)},
+    "sapporo_b22": {"zielflagge": (0, .48, .13, .43), "werksteam": (0, .48, .15, .62), "streifen": (.14, .48, .15, .80)},
+    "alpen_4s": {"werksteam": (0, .74, .13, .50), "streifen": (.30, .80, .16, .66), "zielflagge": (0, .78, .13, .43)},
+    "monza_b4": {},  # lamps and scoop take up the whole bonnet
+}
+
+
+def top(v, car, design, col, num, sp, sp2, body):
     # x: 0..2.2 across (middle 1.1), y: metres from the nose
     ink = INK if light(body) else CREAM
     m = 1.1
@@ -150,20 +165,19 @@ def top(v, design, col, num, sp, sp2, body):
             v.poly([(0, 3.25 + i * .2), (2.2, 3.25 + i * .2), (2.2, 3.37 + i * .2), (0, 3.37 + i * .2)], c)
     v.plate(m, 2.50, num, .40)
     if design in ("streifen", "werksteam"):
-        v.text(m - (.38 if design == "streifen" else 0), 3.72, sp2, .17, ink if design == "streifen" else (INK if light(col[0]) else CREAM), .80)
-    if design in ("streifen", "zielflagge"):
-        v.text(m + (.35 if design == "streifen" else 0), .78 if design == "streifen" else .95, sp, .17, ink, .85 if design == "streifen" else .54)
-    elif design == "werksteam":
-        v.text(m, .38, sp, .17, CREAM if not light(col[0]) else INK, .72)
-    elif design == "abendrot":
-        v.text(m, 1.50, sp, .15, ink, 1.0)
+        v.text(m - (.33 if design == "streifen" else 0), 3.72, sp2, .17, ink if design == "streifen" else (INK if light(col[0]) else CREAM), .62 if design == "streifen" else .80)
+    # on the bonnet to be read from the front; roof and boot from behind, like the camera in the race
+    spot = HOOD[car].get(design)
+    if spot:
+        x, y, size, width = spot
+        v.text(m + x, y, sp, size, ink if design != "werksteam" else (INK if light(col[0]) else CREAM), width, turned=True)
 
 
 def main():
     for car, sets in SETS.items():
         for design, body, col, num, sp, sp2 in sets:
             out = Image.new("RGB", (1024, 1024), body)
-            t = View(2.2, 4.4, body); top(t, design, col, num, sp, sp2, body)
+            t = View(2.2, 4.4, body); top(t, car, design, col, num, sp, sp2, body)
             out.paste(t.img.transpose(Image.Transpose.TRANSPOSE).resize((1024, 512), Image.Resampling.LANCZOS), (0, 0))
             for i in range(2):
                 s = View(4.4, 1.1, body, flip=i == 1); side(s, design, col, num, sp, body, *DOORS[car])

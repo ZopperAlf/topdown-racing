@@ -17,6 +17,7 @@ static func pages() -> Array:
 			["Tastatur", "WASD oder Pfeile: fahren und lenken  ·  Leertaste oder Umschalt: Drift\nR: zurück auf die Strecke  ·  Esc: Pause"],
 			["Handy", "Links lenken, du kannst den Daumen zwischen den Pfeilen schieben. Rechts GAS, BRK (Bremse) und DRIFT. Oben rechts zurücksetzen und Pause."],
 			["Fahrhilfe", "Kurzes Antippen der Lenkung richtet das Auto gerade zur Strecke aus. An und aus in den Einstellungen."],
+			["Schlittern", "Unter Gas kommt das Heck in der Kurve herum. Lenke gegen oder geh kurz vom Gas. FIRTH, ALPEN und MONZA sind am wildesten, SAPPORO und VALENZA am gutmütigsten."],
 			["Controller", "Gamepads funktionieren auch. Im Menü wählst du mit Steuerkreuz und A, zurück geht es mit B."],
 		]],
 		["RALLYE", [
@@ -25,13 +26,13 @@ static func pages() -> Array:
 			["Meisterschaft", "Alle fünf Etappen einer Landschaft hintereinander, die Zeiten werden addiert. Ein Neustart kostet %d Strafsekunden." % int(RallyProgress.RESTART_PENALTY)],
 		]],
 		["RALLYE-CROSS", [
-			["Darum geht es", "Rundkurs gegen drei Gegner. Es zählt die Platzierung: Platz 1 bis 3 bringen Gold, Silber und Bronze."],
+			["Darum geht es", "Rundkurs gegen drei Gegner in deiner Autoklasse. Es zählt die Platzierung: Platz 1 bis 3 bringen Gold, Silber und Bronze."],
 			["Joker-Runde", "Jeder Fahrer muss mindestens einmal im Rennen den längeren Umweg fahren, die Joker-Runde. Ein Schild zeigt die Abzweigung. Vergisst du sie, kostet das %d Sekunden." % int(RallyProgress.JOKER_PENALTY)],
 			["Tipp", "Nimm den Joker, wenn du im Pulk steckst. Dann hast du freie Fahrt."],
 		]],
 		["BERGRENNEN", [
-			["Darum geht es", "Vier Pässe, nur bergauf, gegen die Uhr."],
-			["Steigung", "Steile Rampen kosten Tempo, schwache Motoren mehr als starke. Nimm Schwung aus den flacheren Kehren mit und rutsche möglichst wenig."],
+			["Darum geht es", "Vier Pässe, nur bergauf, gegen die Uhr. Kurve folgt auf Kurve, und auf der Fahrbahn liegt Steinschlag."],
+			["Steigung", "Steile Rampen kosten Tempo, schwache Motoren mehr als starke. Bremse vor den Kehren an, aus ihnen heraus zieht das Auto kräftig."],
 			["Höhe", "Das Höhenprofil und die Tafeln am Straßenrand zeigen, wie weit du schon oben bist. Auf dem Gletscherpass beginnt weiter oben der Schnee."],
 		]],
 		["ZUFALL", [
@@ -40,7 +41,7 @@ static func pages() -> Array:
 			["Tagesstrecke", "Jeden Tag eine Strecke, die für alle gleich ist. Du kannst sie beliebig oft versuchen."],
 		]],
 		["MÜNZEN", [
-			["Medaillen", "Auf Etappen und Pässen gibt es Bronze, Silber und Gold für Zielzeiten, im Rallye-Cross für die Plätze, im Zufallsmodus für die Entfernung. Während der Fahrt siehst du, welche Medaille noch drin ist. Jede Autoklasse (C, B, B+, A, S) hat eigene Zielzeiten: Auch im FIRTH ist Gold möglich."],
+			["Medaillen", "Auf Etappen und Pässen gibt es Bronze, Silber und Gold für Zielzeiten, im Rallye-Cross für die Plätze, im Zufallsmodus für die Entfernung. Während der Fahrt siehst du, welche Medaille noch drin ist. Jede Autoklasse (C, B, B+, A, S) hat eigene Zielzeiten: Auch im FIRTH ist Gold möglich. Die Reihen im Menü zeigen die beste Medaille jeder Etappe und die Medaille jedes Autos auf der gewählten Strecke."],
 			["Münzen", "Jede neue Medaille bringt ihre Münze: Bronze zählt %d, Silber %d und Gold %d Punkte. Gold auf Anhieb bringt alle drei. Meisterschaften zahlen doppelt. Danach gibt es für jede Zielankunft eine Bronzemünze." % [v[1], v[2], v[3]]],
 			["Freischaltungen", "Am Anfang sind der Sonnenwald, FIRTH und VALENZA frei. Weitere Modi, Landschaften und Autos kaufst du im Hauptmenü unter FREISCHALTUNGEN."],
 			["Werkstatt", "Unter WERKSTATT im Hauptmenü kaufst du Lackierungen, Felgen, Spoiler und Anbauteile für deine Autos. Anprobieren ist gratis, Felgen gelten für alle Autos. Alles ist nur Optik und macht das Auto nicht schneller."],

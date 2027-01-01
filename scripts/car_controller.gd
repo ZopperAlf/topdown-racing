@@ -31,6 +31,12 @@ const GRAVITY := 29.5
 const CAR_RADIUS := 1.55
 ## Pull along the road per unit of slope (stronger than in reality, so hills are felt at arcade speeds)
 const SLOPE_PULL := 19.0
+## The tail comes round by itself once the car slides under power and has to be caught by countersteering
+const TAIL_YAW := 0.95
+const TAIL_FROM := 3.5 # sideways speed in m/s where it starts
+const CLIMB_PUNCH := 1.35 # pull out of hairpins on mountain roads, fades out with speed
+const COOL_DOWN_SPEED := 19.0
+const CLIMB_LOSS := 0.7 # share of that on mountain roads
 const TIER1_TIME := 0.72
 const TIER2_TIME := 1.60
 
@@ -108,6 +114,8 @@ var lap_start_time: float = 0.0
 var best_lap_time: float = INF
 var lap_times: Array[float] = []
 var finished: bool = false
+var _tail_yaw: float = 0.0
+var _cool_speed: float = 0.0 # after the finish of a circuit: easy lap, slows down gently
 var wrong_way: bool = false
 
 # AI tuning
@@ -802,6 +810,13 @@ func _physics_process(delta: float) -> void:
 				want_brake = Input.is_action_pressed("brake")
 				steer = Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
 				_help_straighten(steer, delta)
+	elif finished and not track.is_rally_stage:
+		_cool_speed = move_toward(_cool_speed, COOL_DOWN_SPEED, 6.0 * delta)
+		if not crashing:
+			var easy := _compute_ai_input(delta)
+			throttle = easy["throttle"]
+			steer = easy["steer"]
+			want_brake = easy["brake"]
 	elif finished:
 		# Graceful coast & celebrate
 		throttle = 0.0
@@ -816,7 +831,7 @@ func _physics_process(delta: float) -> void:
 	throttle_now = 0.0 if want_brake else throttle
 	_simulate(delta, throttle, want_brake, steer)
 	if controls_enabled and not crashing:
-		_exhaust.update(delta, 0.0 if want_brake else throttle, maxf(speed, wheelspin * 12.0) / maxf(car_max_speed, 1.0))
+		_exhaust.update(delta, 0.0 if want_brake or finished else throttle, maxf(speed, wheelspin * 12.0) / maxf(car_max_speed, 1.0))
 	_update_progress(delta)
 	_update_visuals(delta)
 
@@ -845,7 +860,7 @@ func _compute_ai_input(delta: float) -> Dictionary:
 	var look_dist := clampf(9.0 + speed * 0.32, 9.0, 22.0)
 	var js: float = joker_s if joker_s >= 0.0 else maxf(current_s - track.joker_from, 0.0)
 	var take_joker := on_joker
-	if not on_joker and joker_count == 0 and lap >= ai_joker_lap and track.joker != null and current_s < track.joker_to:
+	if not finished and not on_joker and joker_count == 0 and lap >= ai_joker_lap and track.joker != null and current_s < track.joker_to:
 		take_joker = current_s < track.joker_from or track.joker.sample_at_s(js)["pos"].distance_to(global_position) < 11.0
 	var ahead := track.sample_path(current_s, look_dist, take_joker, js)
 	var far_ahead := track.sample_path(current_s, look_dist * 1.65, take_joker, js)
@@ -875,7 +890,10 @@ func _compute_ai_input(delta: float) -> Dictionary:
 	var lane := ai_lane_target
 	var hold_lane := false
 	var lift := false
-	if front != null and front_gap < float(ai_style["attack"]) and speed > front.speed - 2.0:
+	if finished: # everybody on a lane of their own, nobody overtakes any more
+		lane = [-1.3, 3.6, -3.6, 1.3][car_index % 4]
+		_ai_pass_side = 0.0
+	elif front != null and front_gap < (45.0 if front.finished else float(ai_style["attack"])) and speed > front.speed - 2.0:
 		# Pull out to the side with more room and stay there until past
 		if _ai_pass_side == 0.0:
 			_ai_pass_side = -1.0 if front.lane_lat > 0.0 else 1.0
@@ -890,7 +908,7 @@ func _compute_ai_input(delta: float) -> Dictionary:
 
 	# Corner entry: now and then somebody brakes too late, more often with the player right behind
 	var in_corner := curv > 0.038
-	if in_corner and not _ai_in_corner and speed > 20.0 and _ai_mistake_t <= 0.0 and controls_enabled:
+	if in_corner and not finished and not _ai_in_corner and speed > 20.0 and _ai_mistake_t <= 0.0 and controls_enabled:
 		var pressure := 2.0 if chaser != null and chaser.is_player and chaser_gap < 12.0 else 1.0
 		if randf() < float(ai_style["error"]) * pressure:
 			_ai_mistake_t = 1.5
@@ -965,7 +983,7 @@ func _compute_ai_input(delta: float) -> Dictionary:
 		throttle = 0.0
 		want_brake = true # the turn-off is sharp
 	# Facing the wrong way or stuck: back onto the road
-	_ai_lost_t = _ai_lost_t + delta if controls_enabled and not finished and (speed < 2.5 or absf(angle_err) > 1.9) else 0.0
+	_ai_lost_t = _ai_lost_t + delta if controls_enabled and (speed < 2.5 or absf(angle_err) > 1.9) else 0.0
 	if _ai_lost_t > 1.8:
 		_ai_lost_t = 0.0
 		if not on_joker:
@@ -978,6 +996,16 @@ func _compute_ai_input(delta: float) -> Dictionary:
 		throttle = 0.25
 	elif lift:
 		throttle = minf(throttle, 0.3)
+
+	if finished:
+		var easy_speed := _cool_speed
+		if front != null and front_gap < 18.0 and absf(front.lane_lat - lane_lat) < 3.0:
+			easy_speed = clampf(front.speed + (front_gap - 10.0) * 0.7, 5.0, easy_speed)
+		if maxf(hairpin, curv) > 0.045:
+			easy_speed = minf(easy_speed, 15.0)
+		want_brake = speed > easy_speed + 7.0
+		throttle = clampf(0.42 * easy_speed / car_accel + (easy_speed - speed) * 0.3, 0.02, 1.0)
+		return { "throttle": throttle, "steer": steer, "brake": want_brake }
 
 	# Slight AI pace shaping via rubber_band
 	if speed > car_max_speed * ai_skill * ai_rubber_band and boost_timer <= 0.0:
@@ -1066,6 +1094,15 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	var air_steer_mult := 0.22 if airborne else lerpf(base_steer_mult, peak_drift_mult, drift_blend)
 	if not crashing:
 		heading += turn_input * car_steer_rate * speed_factor * air_steer_mult * rev_sign * lerpf(1.0, wheel_load, 0.4) * delta
+	if not airborne and not crashing and not finished and fwd_speed > 9.0:
+		var slide: float = velocity.dot(get_right_vec())
+		var tail: float = clampf((absf(slide) - TAIL_FROM) / 9.0, 0.0, 1.0) * lerpf(0.35, 1.0, throttle) * (0.5 + 0.55 * car_wheelspin_factor)
+		if is_player and DriveAssist.is_enabled():
+			tail *= 0.7
+		_tail_yaw = lerpf(_tail_yaw, signf(slide) * tail * TAIL_YAW, clampf(delta * 5.0, 0.0, 1.0))
+	else:
+		_tail_yaw = move_toward(_tail_yaw, 0.0, delta * 4.0)
+	heading += _tail_yaw * delta
 	heading += spin_vel * delta
 	spin_vel = lerpf(spin_vel, 0.0, clampf((2.2 if crashing else 6.2) * delta, 0.0, 1.0))
 
@@ -1119,10 +1156,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	smooth_accel_mult = lerpf(smooth_accel_mult, target_accel_mult, blend_r)
 
 	# Acceleration & top speed
-	var max_spd := car_max_speed * (ai_skill * ai_rubber_band if is_ai else 1.0) * grade_speed_factor(grade, car_accel)
-	# Mountain roads are about the climb: real ramps cost clearly more speed there
-	if track.is_climb():
-		max_spd *= 1.0 - maxf(grade - 0.12, 0.0) * 1.5
+	# Mountain roads climb all the time: there the car is geared for it, ramps are felt but do not choke it
+	var max_spd := car_max_speed * (ai_skill * ai_rubber_band if is_ai else 1.0) * grade_speed_factor(grade * (CLIMB_LOSS if track.is_climb() else 1.0), car_accel)
 	if boost_timer > 0.0:
 		max_spd *= maxf(boost_power, 1.25)
 		smooth_speed_mult = maxf(smooth_speed_mult, 0.88)
@@ -1131,6 +1166,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 
 	if not airborne:
 		var accel_val := car_accel * (1.55 if boost_timer > 0.0 else 1.0) * smooth_accel_mult * clampf(wheel_load, 0.5, 1.0)
+		if track.is_climb():
+			accel_val *= lerpf(CLIMB_PUNCH, 1.0, clampf(fwd_speed / 24.0, 0.0, 1.0))
 		if throttle > 0.01:
 			velocity += fwd * (throttle * accel_val * delta)
 		if want_brake:
@@ -1154,7 +1191,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 
 		# Smooth progressive grip curve (no abrupt snap from asphalt grip to deep slide!)
 		var lat_spd := velocity.dot(right)
-		var base_grip := lerpf(lerpf(5.0, 2.35, steer_load), 1.85, drift_blend)
+		var base_grip := lerpf(lerpf(3.9, 1.85, steer_load), 1.45, drift_blend)
 		var grip := base_grip * smooth_grip_mult * wheel_load
 		lat_spd *= exp(-grip * delta)
 		var cur_fwd := velocity.dot(fwd)
@@ -1200,7 +1237,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	wheel_load = lerpf(wheel_load, clampf(load_now, 0.35, 1.35), clampf(delta * 14.0, 0.0, 1.0))
 	if controls_enabled and not finished and not airborne and not crashing and absf(q_slope) > 0.004:
 		if throttle > 0.01 or speed > 2.2:
-			velocity -= q_tan * (q_slope * SLOPE_PULL * (1.4 if track.is_climb() else 1.0) * delta)
+			velocity -= q_tan * (q_slope * SLOPE_PULL * (CLIMB_LOSS if track.is_climb() else 1.0) * delta)
 		elif absf(grade) > 0.16:
 			velocity -= q_tan * (q_slope * 2.2 * delta)
 		else:
@@ -1296,7 +1333,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 					apply_impact(-pdir * 0.8, 0.22, false, false)
 
 	# Boost pads (only inside the track!)
-	if not airborne and not over_wall and not crashing and boost_pad_cooldown <= 0.0:
+	if not airborne and not over_wall and not crashing and not finished and boost_pad_cooldown <= 0.0:
 		var bp := track.query_boost_pad(global_position)
 		if bp["hit"]:
 			boost_pad_cooldown = 0.65
@@ -1618,6 +1655,10 @@ func _update_progress(_delta: float) -> void:
 		wrong_way = (fwd_r.dot(q["tan"] as Vector3) < -0.45 and speed > 4.0 and not finished and controls_enabled)
 		return
 
+	if finished:
+		wrong_way = false
+		return
+
 	var frac := current_s / track.total_length
 
 	# Sector checkpoint tracking prevents reverse-crossing exploits
@@ -1640,6 +1681,7 @@ func _update_progress(_delta: float) -> void:
 		lap += 1
 		if completed_lap >= total_laps:
 			finished = true
+			_cool_speed = speed
 			finished_race.emit(self, race_time)
 		else:
 			lap_completed.emit(self, lap, lt)
