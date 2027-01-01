@@ -20,11 +20,11 @@ var _music_player: AudioStreamPlayer
 
 ## Quiet surroundings, rendered by tools/make_ambience.mjs. Beds are loops that fade over, calls are single animals.
 const AMB_DB := -13.5
-const AMB_BEDS: Array[String] = ["wind", "howl", "sand", "rain", "crickets", "jungle"]
+const AMB_BEDS: Array[String] = ["wind", "howl", "sand", "rain", "crickets"]
 ## biome -> [calls by day, calls by night, shortest and longest pause in seconds]
 const AMB_CALLS := {
 	"sonnenwald": [["finch", "tit", "blackbird", "finch", "tit", "cuckoo", "woodpecker"], ["owl"], 2.5, 7.0],
-	"regenwald": [["jungle_a", "jungle_b", "frog"], ["frog", "frog", "jungle_b"], 3.0, 8.0],
+	"regenwald": [["blackbird", "sheep", "tit", "raven", "finch", "sheep"], ["owl", "frog"], 3.5, 9.0],
 	"wueste": [["hawk"], ["owl"], 14.0, 28.0],
 	"schneenacht": [["raven"], ["owl"], 12.0, 26.0],
 }
@@ -245,8 +245,7 @@ func set_ambience(biome: String, weather: String, night: bool, height: float, le
 			if night and not _amb_rainy:
 				_amb_want["crickets"] = -7.0
 		"regenwald":
-			_amb_want["wind"] = -7.0
-			_amb_want["crickets" if night else "jungle"] = -11.0 if _amb_rainy else -5.0
+			_amb_want["wind"] = -3.0
 		"wueste":
 			_amb_want["sand"] = 4.0 if weather == "sand" else -5.0
 			_amb_want["howl"] = -2.0 if weather == "sand" else -11.0

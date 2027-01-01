@@ -21,9 +21,9 @@ static func pages() -> Array:
 			["Controller", "Gamepads funktionieren auch. Im Menü wählst du mit Steuerkreuz und A, zurück geht es mit B. Gehupt wird mit R1."],
 		]],
 		["RALLYE", [
-			["Darum geht es", "Fahre allein von A nach B, so schnell du kannst. Es gibt vier Landschaften mit je fünf Etappen."],
+			["Darum geht es", "Fahre allein von A nach B, so schnell du kannst. Es gibt vier Länder mit je fünf Etappen: Schweden, Wales, Marokko und Norwegen."],
 			["Checkpoints", "An jedem Checkpoint siehst du, wie viel schneller oder langsamer du als bei deiner Bestzeit bist. Der durchsichtige Geist fährt deine beste Fahrt nach, abschalten kannst du ihn in den Einstellungen."],
-			["Meisterschaft", "Alle fünf Etappen einer Landschaft hintereinander, die Zeiten werden addiert. Ein Neustart kostet %d Strafsekunden." % int(RallyProgress.RESTART_PENALTY)],
+			["Meisterschaft", "Alle fünf Etappen eines Landes hintereinander, die Zeiten werden addiert. Ein Neustart kostet %d Strafsekunden." % int(RallyProgress.RESTART_PENALTY)],
 		]],
 		["RALLYE-CROSS", [
 			["Darum geht es", "Rundkurs gegen drei Gegner in deiner Autoklasse. Es zählt die Platzierung: Platz 1 bis 3 bringen Gold, Silber und Bronze."],
@@ -43,8 +43,8 @@ static func pages() -> Array:
 		["MÜNZEN", [
 			["Medaillen", "Auf Etappen und Pässen gibt es Bronze, Silber und Gold für Zielzeiten, im Rallye-Cross für die Plätze, im Zufallsmodus für die Entfernung. Während der Fahrt siehst du, welche Medaille noch drin ist. Jede Autoklasse (C, B, B+, A, S) hat eigene Zielzeiten: Auch im FIRTH ist Gold möglich. Die Reihen im Menü zeigen die beste Medaille jeder Etappe und die Medaille jedes Autos auf der gewählten Strecke."],
 			["Münzen", "Jede neue Medaille bringt ihre Münze: Bronze zählt %d, Silber %d und Gold %d Punkte. Gold auf Anhieb bringt alle drei. Meisterschaften zahlen doppelt. Danach gibt es für jede Zielankunft eine Bronzemünze." % [v[1], v[2], v[3]]],
-			["Freischaltungen", "Am Anfang sind der Sonnenwald, FIRTH und VALENZA frei. Weitere Modi, Landschaften und Autos kaufst du im Hauptmenü unter FREISCHALTUNGEN."],
-			["Musik", "Jeder neue Modus und jede neue Landschaft bringt ein Musikstück mit. Im Rennen laufen alle gemischt, in den Einstellungen kannst du dein Lieblingsstück festlegen."],
+			["Freischaltungen", "Am Anfang sind SCHWEDEN, FIRTH und VALENZA frei. Weitere Modi, Länder und Autos kaufst du im Hauptmenü unter FREISCHALTUNGEN."],
+			["Musik", "Jeder neue Modus und jedes neue Land bringt ein Musikstück mit. Im Rennen laufen alle gemischt, in den Einstellungen kannst du dein Lieblingsstück festlegen."],
 			["Werkstatt", "Unter WERKSTATT im Hauptmenü kaufst du Lackierungen, Felgen, Spoiler, Anbauteile und Hupen für deine Autos. Anprobieren und Probehupen ist gratis, Felgen gelten für alle Autos. Nichts davon macht das Auto schneller."],
 			["Speichern", "Zeiten, Punkte, Freischaltungen und Umbauten werden auf diesem Gerät gespeichert. Löschst du die Browserdaten, sind sie weg."],
 		]],

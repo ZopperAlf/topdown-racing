@@ -11,7 +11,9 @@ const curve = (len, n) => { const p = Array.from({ length: n }, rnd); return t =
 const mix = (...l) => l[0][0].map((_, i) => l.reduce((v, [b, g]) => v + b[i] * (typeof g === 'function' ? g(i / SR) : g), 0));
 // The end is faded over the beginning, so the loop has no seam
 function seamless(b, len, tonal) { const n = Math.round(len * SR), x = b.length - n, out = b.slice(0, n); for (let i = 0; i < x; i++) { const u = i / x; out[i] = tonal ? b[i] * u + b[n + i] * (1 - u) : b[i] * Math.sin(u * Math.PI / 2) + b[n + i] * Math.cos(u * Math.PI / 2); } return out; }
+const RETIRED = ['jungle', 'jungle_a', 'jungle_b']; // no longer in the game, still computed so that the random numbers of the others stay the same
 function write(name, chans, rms, loop) {
+	if (RETIRED.includes(name)) return;
 	const n = chans[0].length, k = chans.length; let sum = 0, peak = 0; for (const c of chans) for (const v of c) { sum += v * v; peak = Math.max(peak, Math.abs(v)); }
 	const g = Math.min(rms / Math.sqrt(sum / n / k), 0.89 / peak), smpl = loop ? 68 : 0, w = Buffer.alloc(44 + n * k * 2 + smpl);
 	w.write('RIFF', 0); w.writeUInt32LE(w.length - 8, 4); w.write('WAVEfmt ', 8); w.writeUInt32LE(16, 16); w.writeUInt16LE(1, 20); w.writeUInt16LE(k, 22); w.writeUInt32LE(SR, 24); w.writeUInt32LE(SR * k * 2, 28); w.writeUInt16LE(k * 2, 32); w.writeUInt16LE(16, 34); w.write('data', 36); w.writeUInt32LE(n * k * 2, 40);
@@ -59,3 +61,6 @@ call('hawk', 3.4, 0.04, [[0, 1.3, u => 3250 + 500 * Math.sin(Math.PI * Math.min(
 call('jungle_a', 2.8, 0.045, [0, 0.42, 0.84, 1.2].map((t, i) => [t, 0.3, arc(900 + i * 60, 1950 + i * 90, 1250), 0.6 + i * 0.13, 0.25, 0.05]), { pan: -0.65, far: 0.75, cut: 4200 });
 call('jungle_b', 2.6, 0.045, Array.from({ length: 9 }, (_, i) => [i * 0.15, 0.1, glide(1500 - i * 45, 1100 - i * 35), 1 - i * 0.07, 0.3]), { pan: 0.6, far: 0.8, cut: 3600 });
 call('frog', 2.4, 0.045, [0, 0.5, 1.0].flatMap(t => Array.from({ length: 7 }, (_, i) => [t + i * 0.034, 0.026, glide(640, 560), Math.sin(Math.PI * (i + 1) / 8), 0.5])), { pan: 0.25, far: 0.6, cut: 2400 });
+// two sheep answering each other, the second further away
+const baa = (at, dur, f, g) => [at, dur, u => f * (1 + 0.05 * Math.sin(TAU * 7.5 * dur * u) - 0.10 * u), g, 0.75, 0.22];
+call('sheep', 3.4, 0.04, [baa(0, 0.75, 430, 1), baa(1.45, 0.6, 520, 0.45), baa(2.15, 0.45, 505, 0.35)], { pan: -0.45, far: 0.85, cut: 2200 });

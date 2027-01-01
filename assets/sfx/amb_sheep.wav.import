@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://onwohaoi8ijm"
-path="res://.godot/imported/amb_jungle.wav-8beba607e551467631ea32e439ce60e4.sample"
+uid="uid://baosw7hblkvil"
+path="res://.godot/imported/amb_sheep.wav-89eecf49bf85fb425e567f50bedc90b1.sample"
 
 [deps]
 
-source_file="res://assets/sfx/amb_jungle.wav"
-dest_files=["res://.godot/imported/amb_jungle.wav-8beba607e551467631ea32e439ce60e4.sample"]
+source_file="res://assets/sfx/amb_sheep.wav"
+dest_files=["res://.godot/imported/amb_sheep.wav-89eecf49bf85fb425e567f50bedc90b1.sample"]
 
 [params]
 

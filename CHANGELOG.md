@@ -1,5 +1,11 @@
 # Changelog
 
+## Aus Landschaften werden Länder (2027-01-01)
+
+- Sonnenwald, Regenwald, Wüste und Schneeberge heißen jetzt **Schweden, Wales, Marokko und Norwegen**. Bestzeiten, Medaillen und Freischaltungen bleiben erhalten.
+- Passend dazu: Aus der Monsunpiste wird die **Regenpiste**, aus dem Musikstück Monsun **Wolkenbruch**.
+- In Wales sind statt Zikaden und Dschungelvögeln heimische Vögel und Schafe zu hören, nachts Eulen und Frösche.
+
 ## Freischaltungen nach Kategorien (2027-01-01)
 
 - Die Seite FREISCHALTUNGEN hat jetzt fünf Bereiche: **MODI, STRECKEN, FAHRZEUGE, AUSSEHEN und MUSIK**, jeder mit Prozentanzeige und Balken.

@@ -16,10 +16,11 @@ extends RefCounted
 
 const DIFF_COLORS := { "LEICHT": Color("#38A882"), "MITTEL": Color("#4A85B5"), "SCHWER": Color("#E09F26"), "EXPERTE": Color("#D9422C") }
 
+## Shown as Schweden, Wales, Marokko and Norwegen; the ids stay, saved results use them.
 const BIOMES: Array[String] = ["sonnenwald", "regenwald", "wueste", "schneenacht"]
 
 const RALLY: Array[Dictionary] = [
-	# --- SONNENWALD ---
+	# --- SCHWEDEN ---
 	{
 		"id": "nordic_valley", "name": "Nordic Valley", "biome": "sonnenwald", "difficulty": "LEICHT", "legacy": 0,
 		"desc": "Weites Tal · sanfte Hügel · 2 Bäche",
@@ -59,7 +60,7 @@ const RALLY: Array[Dictionary] = [
 		"surf": [[0, "W"], [0.2, "K"], [0.45, "E"], [0.6, "W"], [0.74, "K"]],
 		"max_slope": 0.27, "crests": [[0.221, 1.2], [0.54, 1.3], [0.946, 1.2]], "streams": [0.22, 0.68], "puddles": 8, "boulders": 10, "props": 24, "patches": 2,
 	},
-	# --- REGENWALD ---
+	# --- WALES ---
 	{
 		"id": "farnpfad", "rev": 2, "name": "Farnpfad", "biome": "regenwald", "difficulty": "LEICHT",
 		"desc": "Kurvenfolgen durch dichtes Grün · 2 Bäche",
@@ -69,7 +70,7 @@ const RALLY: Array[Dictionary] = [
 		"max_slope": 0.2, "crests": [], "streams": [0.32, 0.7], "puddles": 6, "boulders": 4, "props": 10, "patches": 2,
 	},
 	{
-		"id": "monsunpiste", "rev": 2, "name": "Monsunpiste", "biome": "regenwald", "difficulty": "MITTEL",
+		"id": "monsunpiste", "rev": 2, "name": "Regenpiste", "biome": "regenwald", "difficulty": "MITTEL",
 		"desc": "Nasser Asphalt · Kurvenfolgen mit Aquaplaning", "weather": "rain",
 		"path": [["S", 110], ["L", 56, 40], ["S", 24], ["R", 94, 28], ["S", 80], ["L", 40, 50], ["S", 16], ["R", 62, 32], ["S", 90], ["L", 110, 25], ["S", 40], ["R", 76, 28], ["S", 20], ["L", 48, 36], ["S", 100], ["R", 84, 28], ["S", 30], ["L", 62, 34], ["S", 80]],
 		"h": [[0, 0], [0.2, 10], [0.36, 2], [0.55, 14], [0.72, 3], [0.88, 11], [1, 8]],
@@ -139,7 +140,7 @@ const RALLY: Array[Dictionary] = [
 		"surf": [[0, "A"], [0.15, "S"], [0.42, "K"], [0.56, "A"], [0.72, "S"], [0.9, "K"]],
 		"max_slope": 0.3, "crests": [[0.219, 1.3], [0.548, 1.4], [0.955, 1.3]], "streams": [], "puddles": 0, "boulders": 12, "props": 26, "patches": 5,
 	},
-	# --- SCHNEEBERGE ---
+	# --- NORWEGEN ---
 	{
 		"id": "winterdorf", "rev": 2, "name": "Winterdorf", "biome": "schneenacht", "difficulty": "LEICHT",
 		"desc": "Geräumte Straße durch das verschneite Dorf", "time": "day",

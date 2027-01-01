@@ -112,7 +112,7 @@ var _menu_back_btn: Button
 
 ## Menu step 1 picks the mode, step 2 shows only the options of that mode. "mode" = Main.GameMode value.
 const MENU_MODES: Array[Dictionary] = [
-	{ "mode": 0, "title": "RALLYE", "desc": "", "lock": "", "options": "BIOM & ETAPPE", "col": BauhausPalette.YELLOW, "fg": BauhausPalette.INK },
+	{ "mode": 0, "title": "RALLYE", "desc": "", "lock": "", "options": "LAND & ETAPPE", "col": BauhausPalette.YELLOW, "fg": BauhausPalette.INK },
 	{ "mode": 1, "title": "RALLYE-CROSS", "lock": "mode_cross", "desc": "4 Rundkurse, 3 Gegner, Pflicht: eine Joker-Runde", "options": "RUNDKURS & GEGNER", "col": BauhausPalette.RED, "fg": BauhausPalette.CREAM },
 	{ "mode": 2, "title": "BERGRENNEN", "lock": "mode_hill", "desc": "4 Pässe, nur bergauf", "options": "PASS", "col": Color("#2F5878"), "fg": BauhausPalette.CREAM },
 	{ "mode": 3, "title": "ZUFALLSMODUS", "lock": "mode_random", "desc": "Auf Zeit, mit Tagesstrecke", "options": "STRECKE", "col": Color("#2E755C"), "fg": BauhausPalette.CREAM },

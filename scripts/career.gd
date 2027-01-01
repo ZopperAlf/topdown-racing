@@ -11,10 +11,10 @@ const RANDOM_STEPS: Array[float] = [1.0 / 3.0, 2.0 / 3.0, 1.0] # part of a rando
 ## The unlock page shows one category at a time. Looks are sold in the workshop, tunes come with modes and landscapes.
 const CATEGORIES: Array[Dictionary] = [
 	{ "id": "mode", "title": "MODI", "info": "Münzen gibt es in jedem Modus: Bronze zählt {1}, Silber {2}, Gold {3} Punkte." },
-	{ "id": "biome", "title": "STRECKEN", "info": "Jede Landschaft bringt fünf Etappen und eine Meisterschaft mit." },
+	{ "id": "biome", "title": "STRECKEN", "info": "Jedes Land bringt fünf Etappen und eine Meisterschaft mit." },
 	{ "id": "car", "title": "FAHRZEUGE", "info": "Medaillen kannst du mit jedem Auto sammeln." },
 	{ "id": "look", "title": "AUSSEHEN", "info": "Umbauten und Hupen aus der Werkstatt. Wähle ein Auto, um es umzubauen." },
-	{ "id": "tune", "title": "MUSIK", "info": "Jeder Modus und jede Landschaft bringt ein Stück mit. Freie Stücke kannst du hier anhören." },
+	{ "id": "tune", "title": "MUSIK", "info": "Jeder Modus und jedes Land bringt ein Stück mit. Freie Stücke kannst du hier anhören." },
 ]
 const MAX_ENTRIES := 6 # per category
 
@@ -22,9 +22,9 @@ const ITEMS: Array[Dictionary] = [
 	{ "id": "mode_random", "title": "ZUFALLSMODUS", "desc": "Tagesstrecke + Musik „Blindflug“", "price": 6, "tune": "blindflug" },
 	{ "id": "mode_cross", "title": "RALLYE-CROSS", "desc": "4 Rundkurse + Musik „Vollkontakt“", "price": 10, "tune": "vollkontakt" },
 	{ "id": "mode_hill", "title": "BERGRENNEN", "desc": "4 Pässe + Musik „Gipfelsturm“", "price": 15, "tune": "gipfelsturm" },
-	{ "id": "biome_regenwald", "title": "REGENWALD", "desc": "5 Etappen + Musik „Monsun“", "price": 10, "tune": "monsun" },
-	{ "id": "biome_wueste", "title": "WÜSTE", "desc": "5 Etappen + Musik „Sandsturm“", "price": 15, "tune": "sandsturm" },
-	{ "id": "biome_schneenacht", "title": "SCHNEEBERGE", "desc": "5 Etappen + Musik „Blitzeis“", "price": 20, "tune": "blitzeis" },
+	{ "id": "biome_regenwald", "title": "WALES", "desc": "5 Etappen + Musik „Wolkenbruch“", "price": 10, "tune": "monsun" },
+	{ "id": "biome_wueste", "title": "MAROKKO", "desc": "5 Etappen + Musik „Sandsturm“", "price": 15, "tune": "sandsturm" },
+	{ "id": "biome_schneenacht", "title": "NORWEGEN", "desc": "5 Etappen + Musik „Blitzeis“", "price": 20, "tune": "blitzeis" },
 	{ "id": "car_sapporo_b22", "title": "SAPPORO B22", "desc": "Auto, Klasse B+", "price": 12 },
 	{ "id": "car_alpen_4s", "title": "ALPEN 4S", "desc": "Auto, Klasse A", "price": 30 },
 	{ "id": "car_monza_b4", "title": "MONZA B4", "desc": "Auto, Klasse S", "price": 50 },
@@ -33,7 +33,7 @@ const ITEMS: Array[Dictionary] = [
 ## Every mode and landscape brings a tune along (see Jukebox).
 const TUNES := {
 	"blindflug": "BLINDFLUG", "vollkontakt": "VOLLKONTAKT", "gipfelsturm": "GIPFELSTURM",
-	"monsun": "MONSUN", "sandsturm": "SANDSTURM", "blitzeis": "BLITZEIS",
+	"monsun": "WOLKENBRUCH", "sandsturm": "SANDSTURM", "blitzeis": "BLITZEIS",
 }
 
 static func tune_of(id: String) -> String:

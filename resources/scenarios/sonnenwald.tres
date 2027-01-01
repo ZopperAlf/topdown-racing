@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 id = "sonnenwald"
-display_name = "Sonnenwald"
+display_name = "Schweden"
 time_of_day = "sunset"
 default_weather = "clear"
 allowed_weathers = PackedStringArray("clear", "fog", "rain")

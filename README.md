@@ -3,12 +3,12 @@
 Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-Hour-Stil** — mit eigenen 3D-Modellen aus Blender, Motorklängen aus echten Aufnahmen ([Quellen](assets/sfx/QUELLEN.md)) und Multi-Touch-Steuerung für Web & Android.
 
 ## Spielmodi
-- **Rallye** — vier Biome (Sonnenwald, Regenwald, Wüste, Schneeberge) mit je fünf Etappen von A nach B gegen die Uhr und den eigenen Geist, mit Co-Driver-Ansagen, Medaillen und einer Meisterschaft pro Biom.
+- **Rallye** — vier Länder (Schweden, Wales, Marokko, Norwegen) mit je fünf Etappen von A nach B gegen die Uhr und den eigenen Geist, mit Co-Driver-Ansagen, Medaillen und einer Meisterschaft pro Land.
 - **Rallye-Cross** — vier Rundkurse gegen 3 KI-Fahrer in deiner Autoklasse, mit Sprüngen, Steilkurve, Schikanen und einer Pflicht-**Joker-Runde**.
 - **Bergrennen** — vier Pässe, nur bergauf, Kurve auf Kurve mit Steinschlag, gegen die Uhr.
 - **Zufallsmodus** — neue Strecke bei jedem Start, von Checkpoint zu Checkpoint auf Zeit. Die **Tagesstrecke** ist an einem Datum für alle dieselbe.
 
-**Karriere:** Am Anfang ist die Rallye im Sonnenwald frei. Jede neue Medaille bringt Münzen (Bronze 1, Silber 2, Gold 5 Punkte), in allen Modi. Im Menü **Freischaltungen** kaufst du damit weitere Modi, Landschaften und Autos (Preise in `scripts/career.gd`).
+**Karriere:** Am Anfang ist die Rallye in Schweden frei. Jede neue Medaille bringt Münzen (Bronze 1, Silber 2, Gold 5 Punkte), in allen Modi. Im Menü **Freischaltungen** kaufst du damit weitere Modi, Länder und Autos (Preise in `scripts/career.gd`).
 
 **Werkstatt:** Eigene Autos umbauen: Lackierungen mit Startnummern und erfundenen Sponsoren, Front, Haube und Dach, Seite mit Wide Body, Heck, Auspuff, Spoiler, Felgen und Hupen. Die Kamera fährt an das jeweilige Teil, Anprobieren kostet nichts. Nichts davon macht schneller, Zeiten bleiben vergleichbar (Teile und Preise in `scripts/car_parts.gd`).
 
