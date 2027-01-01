@@ -1,7 +1,7 @@
 class_name GameMain
 extends Node3D
 
-## Root orchestrator for BAUHAUS GP (Art of Rally Golden-Hour Edition).
+## Root orchestrator for TURBO GRAVEL (Art of Rally Golden-Hour Edition).
 ## Telephoto compressed diorama camera, Scandinavian sunset sky, distance haze,
 ## floating pollen dust motes, attract mode, Race vs. Time Trial (with Ghost).
 
@@ -11,6 +11,7 @@ const KINDS: Array[String] = ["rally", "cross", "hill"] # TrackCatalog kind per 
 const DAILY := 3 # 4th choice in the random mode, after the difficulties
 const DAILY_DIFF := 1
 
+# Save files keep the name from before the game was renamed, otherwise progress would be lost.
 const ENDURANCE_SAVE_PATH := "user://bauhaus_gp_endurance.json"
 const DEV_TUNING_PATH := "user://bauhaus_gp_dev_tuning.json"
 
@@ -101,9 +102,14 @@ var best_endurance_by_diff: Dictionary = {}
 var best_endurance_distance: float = 0.0
 var best_endurance_cps: int = 0
 var endurance_time_left: float = 0.0
+var _time_tick: int = 0 # last full second heard, for the closing countdown
 var _rally_cam_target: Vector3 = Vector3.ZERO
 var _cam_zoom_smooth: float = 0.0
 var _cam_relief: float = 0.0
+# Mountain roads: how far the camera has to rise so that no slope hides the car, one spot is checked per frame
+var _sight: PackedFloat32Array = [0.0, 0.0, 0.0, 0.0, 0.0]
+var _sight_i: int = 0
+var _cam_lift: float = 0.0
 var _is_loading: bool = false
 var _shadow_distance: float = 195.0 # limit of the active graphics tier
 
@@ -251,7 +257,7 @@ func _laps() -> int:
 func _ghost_of(spec: Dictionary) -> GhostRecorder:
 	var id: String = spec["id"]
 	if not _ghosts.has(id):
-		var g := GhostRecorder.new("user://bauhaus_gp_ghost_stage_%d.json" % int(spec["legacy"]) if spec.has("legacy") else "user://bauhaus_gp_ghost_%s.json" % id)
+		var g := GhostRecorder.new("user://bauhaus_gp_ghost_stage_%d.json" % int(spec["legacy"]) if spec.has("legacy") else "user://bauhaus_gp_ghost_%s.json" % SaveGame.time_key(id))
 		g.load_best()
 		_ghosts[id] = g
 	return _ghosts[id]
@@ -817,6 +823,18 @@ func _apply_atmosphere() -> void:
 	_sync_headlights()
 	_sync_puddle_sky()
 
+## The low camera looks past the edge of the mountain and the slopes cast long shadows:
+## haze instead of a dark void behind it, and a higher sun with softer shadows on the road.
+func _light_mountain() -> void:
+	var night: bool = time_of_day == "night"
+	var haze: Color = sky_mat.sky_horizon_color.lerp(world_env.fog_light_color, 0.35)
+	sky_mat.ground_horizon_color = haze
+	sky_mat.ground_bottom_color = haze.darkened(0.30)
+	key_sun.rotation_degrees.x = minf(key_sun.rotation_degrees.x, -44.0)
+	if not night:
+		world_env.ambient_light_energy *= 2.2
+		_base_ambient_energy = world_env.ambient_light_energy
+
 func _sync_puddle_sky() -> void:
 	if track != null and sky_mat != null:
 		track.set_sky_look(sky_mat.sky_top_color, sky_mat.sky_horizon_color, 1.0 if weather == "rain" or weather == "storm" else 0.0)
@@ -1066,7 +1084,7 @@ func _enter_attract_menu_async() -> void:
 func _start_mode() -> void:
 	if _is_loading:
 		return
-	sound.play_click()
+	sound.play_start()
 	champ_active = _is_champ_selected()
 	champ_times.clear()
 	champ_penalty = 0.0
@@ -1082,7 +1100,7 @@ func _start_mode() -> void:
 func _restart_current() -> void:
 	if _is_loading:
 		return
-	sound.play_click()
+	sound.play_start()
 	if champ_active:
 		if state == GameState.FINISHED:
 			if champ_times.size() >= _menu_tracks().size():
@@ -1097,7 +1115,7 @@ func _restart_current() -> void:
 func _return_to_menu() -> void:
 	if _is_loading:
 		return
-	sound.play_click()
+	sound.play_back()
 	champ_active = false
 	get_tree().paused = false
 	_enter_attract_menu_async()
@@ -1123,6 +1141,9 @@ func _begin_session_async() -> void:
 	_begin_session_after_track()
 
 func _begin_session_after_track() -> void:
+	if mode == GameMode.HILL:
+		_apply_atmosphere()
+		_light_mountain()
 	_sync_puddle_sky()
 	hud.set_restart_label("ETAPPE NEU (+%d s)" % int(RallyProgress.RESTART_PENALTY) if champ_active else "NEUSTART")
 	if mode == GameMode.ENDURANCE:
@@ -1159,6 +1180,7 @@ func _begin_session_after_track() -> void:
 	_launch_sweet_max = float(spec_p.get("sweet_max", 0.85))
 	hud.set_launch_rpm_style(str(spec_p.get("gauge_style", "analog_italy")))
 	hud.show_hud(not _is_circuit(), _laps())
+	hud.set_climb_profile(track.points if mode == GameMode.HILL else [])
 	hud.show_countdown_lights(0, false, "BEREIT")
 	hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "BELIEBIGE TASTE / TIPPEN", BauhausPalette.CREAM)
 	if touch_controls:
@@ -1174,7 +1196,7 @@ func _toggle_pause() -> void:
 		if touch_controls:
 			touch_controls.set_active_allowed(false)
 		hud.set_paused(true)
-		sound.play_click()
+		sound.play_back()
 	elif state == GameState.PAUSED:
 		state = pre_pause_state
 		if touch_controls:
@@ -1361,7 +1383,7 @@ func _process(delta: float) -> void:
 				sound.update_car_audio(0.14 + _launch_rpm * 0.95, false, false, false, true, true)
 			else:
 				var audio_spd: float = maxf(player_car.speed, player_car.wheelspin * 12.0) / maxf(player_car.car_max_speed, 1.0)
-				sound.update_car_audio(audio_spd, player_car.drifting or player_car.wheelspin > 0.22, player_car.boost_timer > 0.0, player_car.airborne, true, false, player_car.throttle_now, player_car.offtrack_level)
+				sound.update_car_audio(audio_spd, player_car.drifting or player_car.wheelspin > 0.22, player_car.boost_timer > 0.0, player_car.airborne, true, false, player_car.throttle_now, player_car.offtrack_level, player_car.grade, player_car.steer_inertia)
 			hud.update_hud(
 				_get_player_rank(),
 				cars.size(),
@@ -1386,11 +1408,17 @@ func _process(delta: float) -> void:
 			if mode == GameMode.ENDURANCE:
 				if _launch_evaluated:
 					endurance_time_left -= delta
+					var sec_left := ceili(endurance_time_left)
+					if sec_left != _time_tick and sec_left >= 1 and sec_left <= 3:
+						sound.play_tick(sec_left)
+					_time_tick = sec_left
 					if endurance_time_left <= 0.0:
 						endurance_time_left = 0.0
 						_on_endurance_timeout()
 						return
 				hud.update_endurance_hud(endurance_time_left, player_car.current_s, float(_random_record()), player_car.next_checkpoint, track.checkpoints.size(), active_endurance_seed)
+			if mode == GameMode.HILL:
+				hud.update_climb(player_car.current_s / track.total_length, player_car.ground_y - track.points[0].y)
 			hud.update_pacenote(_joker_note() if _is_circuit() else track.query_upcoming_pacenote(player_car.current_s, player_car.speed))
 			_update_height_weather()
 
@@ -1435,15 +1463,14 @@ func _physics_process(delta: float) -> void:
 					var closing: float = -rel_v
 					var imp: float = closing * 0.78
 					var heavy: bool = closing > 19.0
+					a.hit_kind = "car"
+					b.hit_kind = "car"
 					a.apply_impact(-dir * imp, clampf(closing / 16.0, 0.2, 1.2), heavy and a.is_ai, false)
 					b.apply_impact( dir * imp, clampf(closing / 16.0, 0.2, 1.2), heavy and b.is_ai, false)
 					if a.is_player or b.is_player:
 						shake_amount = maxf(shake_amount, clampf(closing * 0.032, 0.12, 0.52))
 						Haptics.pulse(closing / 20.0, 0.14)
-						if closing > 10.0:
-							sound.play_crash(closing / 20.0)
-						else:
-							sound.play_bump(closing / 12.0)
+						sound.play_hit("car", closing / 18.0)
 
 	if _is_circuit() and state == GameState.RACING and player_car != null:
 		for c in cars:
@@ -1490,7 +1517,7 @@ func _is_portrait() -> bool:
 func _cam_yaw_target(portrait: bool) -> float:
 	var lead: float = 8.0 + player_car.speed * 0.3 if track.is_rally_stage else 2.0 + player_car.speed * 0.22
 	var t: Vector3 = track.sample_path(player_car.current_s, lead, player_car.on_joker)["tan"]
-	if not track.is_rally_stage:
+	if not track.is_rally_stage or mode == GameMode.HILL: # uphill always means up the screen
 		return lerp_angle(atan2(-t.x, -t.z), player_car.heading, 0.35)
 	if not portrait:
 		return 0.0
@@ -1558,6 +1585,8 @@ func _update_camera(delta: float) -> void:
 		var raw_target: Vector3 = car_xyz + lead
 		if is_portrait_view:
 			raw_target += Vector3(0.0, 0.0, -portrait_cam_lead).rotated(Vector3.UP, _cam_yaw) # car sits lower, more road above it
+		elif mode == GameMode.HILL:
+			raw_target += Vector3(0.0, 1.0, -7.0).rotated(Vector3.UP, _cam_yaw)
 		_rally_cam_target = _rally_cam_target.lerp(raw_target, 1.0 - exp(-5.0 * delta))
 
 		# Minimal, ultra-smooth speed-based zoom out (no FOV warping!)
@@ -1567,10 +1596,23 @@ func _update_camera(delta: float) -> void:
 		_cam_relief = lerpf(_cam_relief, _relief_zoom(), 1.0 - exp(-1.6 * delta))
 		var zoom_mult: float = 1.0 + _cam_zoom_smooth * cam_zoom_strength + _cam_relief
 
-		_cam_yaw = lerp_angle(_cam_yaw, _cam_yaw_target(is_portrait_view), 1.0 - exp(-(portrait_cam_speed if track.is_rally_stage else 4.6) * delta))
+		var climb: bool = mode == GameMode.HILL
+		_cam_yaw = lerp_angle(_cam_yaw, _cam_yaw_target(is_portrait_view), 1.0 - exp(-(3.4 if climb else (portrait_cam_speed if track.is_rally_stage else 4.6)) * delta))
 		var base_off := Vector3(0.0, cam_height_override, cam_dist_override)
+		if climb: # lower and further back: the road rises in front of the car instead of lying flat below it
+			base_off *= Vector3(1.0, 0.62, 1.10) if is_portrait_view else Vector3(1.0, 0.56, 1.14)
 		var desired_pos: Vector3 = _rally_cam_target + base_off.rotated(Vector3.UP, _cam_yaw) * zoom_mult + shake
+		if climb:
+			_sight_i = (_sight_i + 1) % _sight.size()
+			var part: float = 0.25 + 0.1875 * float(_sight_i)
+			var spot: Vector3 = _rally_cam_target.lerp(desired_pos, part)
+			_sight[_sight_i] = (track.terrain_height(spot.x, spot.z) + 5.0 - spot.y) / part
+			var lift: float = clampf(Array(_sight).max(), 0.0, 32.0)
+			_cam_lift = lerpf(_cam_lift, lift, 1.0 - exp(-(8.0 if lift > _cam_lift else 3.0) * delta))
+			desired_pos.y += _cam_lift
 		camera.position = camera.position.lerp(desired_pos, 1.0 - exp(-5.8 * delta))
+		if climb:
+			camera.position.y = maxf(camera.position.y, track.terrain_height(camera.position.x, camera.position.z) + 3.0)
 		camera.fov = cam_fov_override
 		camera.look_at(_rally_cam_target, Vector3.UP)
 		if ambient_motes:
@@ -1644,7 +1686,8 @@ func _on_player_drift_tier(_car: CarController, tier: int) -> void:
 func _on_player_crashed(_car: CarController, intensity: float, out_of_bounds: bool) -> void:
 	if state != GameState.RACING:
 		return
-	sound.play_crash(intensity)
+	if _car.hit_kind != "car": # contacts between cars are played where they are resolved
+		sound.play_hit(_car.hit_kind, _car.hit_force, _car.crashing)
 	Haptics.pulse(0.45 + intensity * 0.55, 0.28)
 	shake_amount = maxf(shake_amount, clampf(0.28 + intensity * 0.42, 0.25, 0.85))
 	if out_of_bounds:
@@ -1686,7 +1729,6 @@ func _on_endurance_timeout() -> void:
 	if touch_controls:
 		touch_controls.set_active_allowed(false)
 	hud.update_pacenote({ "active": false })
-	sound.play_finish()
 	var dist_m: float = player_car.current_s if player_car != null else 0.0
 	var cps: int = player_car.next_checkpoint if player_car != null else 0
 	var is_rec: bool = _save_endurance_best(dist_m, cps)
@@ -1695,6 +1737,7 @@ func _on_endurance_timeout() -> void:
 		{ "label": "CHECKPOINTS", "time_str": "%d / %d" % [cps, track.checkpoints.size()], "color": BauhausPalette.TEAL, "is_player": false },
 		{ "label": "REKORD", "time_str": "%d m" % _random_record(), "color": BauhausPalette.BLUE, "is_player": false },
 	]
+	sound.play_result("record" if is_rec else "lose")
 	var title := "NEUER REKORD!" if is_rec else "ZEIT ABGELAUFEN"
 	var sub := "WEITESTE DISTANZ: %d m" % _random_record()
 	hud.show_finish(title, sub, rows, true)
@@ -1728,8 +1771,8 @@ func _on_player_finished(car: CarController, total_time: float) -> void:
 	if touch_controls:
 		touch_controls.set_active_allowed(false)
 	hud.update_pacenote({ "active": false })
-	sound.play_finish()
 	if mode == GameMode.ENDURANCE:
+		sound.play_result("win")
 		var dist_m_fin: float = track.total_length
 		var is_rec_e: bool = _save_endurance_best(dist_m_fin, track.checkpoints.size())
 		var rows_e: Array[Dictionary] = [
@@ -1766,6 +1809,7 @@ func _show_cross_finish(car: CarController) -> void:
 			"is_player": rc.is_player,
 		})
 	save.add_place(track_id, place)
+	sound.play_result("win" if place == 1 else ("podium" if place <= 3 else "lose"))
 	var title := "SIEG · 1. PLATZ" if place == 1 else "%d. PLATZ" % place
 	var sub := "BESTE RUNDE  " + hud.format_time(car.best_lap_time)
 	if car.joker_count == 0:
@@ -1831,6 +1875,10 @@ func _show_rally_finish(car: CarController, total_time: float) -> void:
 				"is_player": false,
 			})
 		rows.append({ "label": "ZIEL B", "time_str": hud.format_time(total_time), "color": BauhausPalette.YELLOW, "is_player": true })
+	if medal == RallyProgress.GOLD or (champ_active and again == "NOCHMAL" and medal > RallyProgress.NONE):
+		sound.play_result("win")
+	else:
+		sound.play_result("podium" if medal > RallyProgress.NONE else ("record" if is_rec else "done"))
 	hud.show_finish(title, sub, rows, true, medal, _new_cars_text(locks_before), again)
 
 func _rally_result_text(t: float, targets: Array, medal: int, is_rec: bool, best: float) -> String:

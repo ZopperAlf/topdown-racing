@@ -2,7 +2,7 @@ class_name SoundManager
 extends Node
 
 ## Engine, backfires and gravel come from real recordings (assets/sfx/QUELLEN.md);
-## signals, water and impacts are generated as AudioStreamWAV clips at startup.
+## impacts and water as well, signals are rendered by tools/make_ui.mjs; a few effects are generated at startup.
 
 const SAMPLE_RATE := 22050
 const SETTINGS_PATH := "user://bauhaus_gp_audio.cfg"
@@ -30,11 +30,24 @@ const CLIPS_BANG: Array[AudioStreamWAV] = [ # 0-2 loud, 3-5 small, made by tools
 	preload("res://assets/sfx/backfire_3.wav"), preload("res://assets/sfx/backfire_4.wav"), preload("res://assets/sfx/backfire_5.wav"),
 ]
 var _last_bang: int = -1
+## Recorded impacts and water, made by tools/make_hits.mjs: kind -> number of variants
+const HITS := { "crash": 3, "bump": 4, "wall": 3, "rock": 2, "ice": 2, "wood": 3, "barrel": 3, "cone": 2, "tires": 2, "hay": 2, "splash": 3 }
+## Things that fly away are quieter than solid obstacles
+const HIT_DB := { "barrel": -3.0, "cone": -6.0, "tires": -2.0, "hay": -4.0 }
+var _hits: Dictionary = {}
+var _last_hit: Dictionary = {}
+var _wet_player: AudioStreamPlayer
+var _last_wet_db: float = -80.0
+## Loudness of wheels in water per surface id: puddle, stream, wet asphalt
+const WET_DB := { 4: -7.0, 5: -5.0, 9: -23.0 }
 
 var _engine_players: Array[AudioStreamPlayer] = [] # one per layer of EngineSound, always started together
 var _engine_player: AudioStreamPlayer # the first of them, watched by the log
 var _layer_db: PackedFloat32Array = [-80.0, -80.0, -80.0, -80.0, -80.0]
 var _load: float = 0.0
+var _strain: float = 0.0 # > 0 uphill or hard cornering, < 0 downhill
+var _wander_t: float = 0.0
+const TOP_GEAR_REVS := 0.84 # the last gear is long: no permanent limiter at top speed
 var _roll_player: AudioStreamPlayer
 var _last_roll_db: float = -80.0
 var _last_roll_pitch: float = 1.0
@@ -44,30 +57,18 @@ var _drift_player: AudioStreamPlayer
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_idx := 0
 
-var _clip_beep: AudioStreamWAV
-var _clip_go: AudioStreamWAV
 var _clip_boost: AudioStreamWAV
 var _clip_tier1: AudioStreamWAV
 var _clip_tier2: AudioStreamWAV
 var _clip_jump: AudioStreamWAV
-var _clip_land: AudioStreamWAV
-var _clip_lap: AudioStreamWAV
-var _clip_finish: AudioStreamWAV
-var _clip_bump: AudioStreamWAV
-var _clip_crash: AudioStreamWAV
-var _clip_respawn: AudioStreamWAV
-var _clip_splash: AudioStreamWAV
-var _clip_water_enter: AudioStreamWAV
-var _clip_water_exit: AudioStreamWAV
 var _clip_thunder: AudioStreamWAV
-var _clip_checkpoint: AudioStreamWAV
-var _clip_click: AudioStreamWAV
 
 var muted: bool = false
 var _loops_active: bool = false
 var _app_suspended: bool = false
 var _last_eng_db: float = -80.0
 var _last_eng_pitch: float = 1.0
+var _eng_pitch: float = 1.0 # smoothed every frame; the players follow in small steps
 var _last_drf_db: float = -80.0
 var _last_drf_pitch: float = 1.0
 
@@ -94,6 +95,10 @@ func _ready() -> void:
 	_roll_player.stream = preload("res://assets/sfx/gravel_loop.wav")
 	_roll_player.volume_db = -80.0
 	add_child(_roll_player)
+	_wet_player = AudioStreamPlayer.new()
+	_wet_player.stream = preload("res://assets/sfx/water_loop.wav")
+	_wet_player.volume_db = -80.0
+	add_child(_wet_player)
 
 	_drift_player = AudioStreamPlayer.new()
 	_drift_player.stream = _make_drift_loop()
@@ -114,25 +119,16 @@ func _ready() -> void:
 		add_child(p)
 		_sfx_players.append(p)
 
-	_clip_beep   = _make_tone(523.25, 0.16, "triangle", 0.35, 0.0)
-	_clip_go     = _make_chord([523.25, 783.99, 1046.5], 0.38, 0.36)
+	for kind: String in HITS:
+		_hits[kind] = range(HITS[kind]).map(func(i: int) -> AudioStreamWAV: return load("res://assets/sfx/%s_%d.wav" % [kind, i]))
+	for clip: String in ["land", "water_in", "water_out", "ui_click", "ui_back", "ui_start", "ui_light", "ui_go", "ui_tick", "ui_checkpoint", "ui_lap", "ui_respawn", "ui_win", "ui_podium", "ui_record", "ui_done", "ui_lose"]:
+		_hits[clip] = [load("res://assets/sfx/%s.wav" % clip)]
 	_clip_boost  = _make_sweep(160.0, 980.0, 0.38, 0.42, true)
 	_clip_tier1  = _make_tone(659.25, 0.11, "sine", 0.28, 120.0)
 	_clip_tier2  = _make_chord([783.99, 1174.66], 0.18, 0.30)
 	_clip_jump   = _make_sweep(210.0, 620.0, 0.22, 0.26, false)
-	_clip_land   = _make_thump(130.0, 46.0, 0.16, 0.48)
-	_clip_lap    = _make_arpeggio([523.25, 659.25, 783.99, 1046.5], 0.075, 0.30)
-	_clip_finish = _make_arpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.10, 0.34)
-	_clip_bump       = _make_thump(190.0, 58.0, 0.09, 0.34)
-	_clip_crash      = _make_crash_crunch()
-	_clip_respawn    = _make_arpeggio([440.0, 659.25], 0.06, 0.24)
-	_clip_splash      = _make_water_splash()
-	_clip_water_enter = _make_water_enter()
-	_clip_water_exit  = _make_water_exit()
 	_clip_thunder     = _make_thunder_rumble()
-	_clip_checkpoint  = _make_arpeggio([587.33, 880.0], 0.065, 0.28)
 	_clip_blowoff    = _make_blowoff()
-	_clip_click      = _make_tone(880.0, 0.045, "square", 0.15, -180.0)
 
 	print("[AUDIO INIT] driver=%s mix_rate=%d output_latency=%.3f bus_count=%d master_mute=%s master_db=%.1f players=3+8" % [
 		AudioServer.get_driver_name(),
@@ -152,6 +148,7 @@ func _notification(what: int) -> void:
 				ep.stream_paused = true
 			if _roll_player:
 				_roll_player.stream_paused = true
+				_wet_player.stream_paused = true
 			if _drift_player:
 				_drift_player.stream_paused = true
 			if _music_player:
@@ -208,6 +205,7 @@ func set_engine(car_id: String) -> void:
 	_gear = 0
 	_shift_t = 0.0
 	_load = 0.0
+	_strain = 0.0
 	var loops := EngineSound.loops_for(car_id)
 	if _engine_player.stream != loops[0]:
 		stop_loops()
@@ -224,7 +222,7 @@ func _engine_revs(s: float) -> float:
 		_shift_t = 0.10
 		if float(_engine_profile["turbo"]) > 0.0:
 			_play(_clip_blowoff, -19.0 + float(_engine_profile["turbo"]) * 90.0, randf_range(0.94, 1.08))
-	return minf(s / EngineSound.gear_top(_gear, gears), 1.12)
+	return minf(s / EngineSound.gear_top(_gear, gears), 1.12) * (TOP_GEAR_REVS if _gear == gears - 1 else 1.0)
 
 func _process(delta: float) -> void:
 	_shift_t = maxf(_shift_t - delta, 0.0)
@@ -309,7 +307,7 @@ func _set_player_params(p: AudioStreamPlayer, db: float, pitch: float, is_engine
 		var new_pitch: bool = absf(safe_pitch - _last_eng_pitch) > 0.005
 		if new_pitch:
 			_last_eng_pitch = safe_pitch
-		var gains := EngineSound.mix(_last_eng_pitch * EngineSound.BASE_RPM, _load)
+		var gains := EngineSound.mix(_last_eng_pitch * EngineSound.BASE_RPM, _load, _strain)
 		for i in range(_engine_players.size()):
 			if new_pitch:
 				_engine_players[i].pitch_scale = safe_pitch
@@ -329,7 +327,7 @@ func start_loops() -> void:
 	if _app_suspended:
 		return
 	_loops_active = true
-	for ep: AudioStreamPlayer in _engine_players + [_roll_player]:
+	for ep: AudioStreamPlayer in _engine_players + [_roll_player, _wet_player]:
 		if ep.stream_paused:
 			ep.stream_paused = false
 		if not ep.playing:
@@ -350,20 +348,23 @@ func stop_loops() -> void:
 		_roll_player.volume_db = -80.0
 		_roll_player.stream_paused = true
 		_last_roll_db = -80.0
+		_wet_player.volume_db = -80.0
+		_wet_player.stream_paused = true
+		_last_wet_db = -80.0
 	if _drift_player:
 		_drift_player.volume_db = -80.0
 		_drift_player.stream_paused = true
 		_last_drf_db = -80.0
 
-func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, airborne: bool, active_racing: bool, revving_at_line: bool = false, throttle: float = 0.0, surface: int = 0) -> void:
+func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, airborne: bool, active_racing: bool, revving_at_line: bool = false, throttle: float = 0.0, surface: int = 0, grade: float = 0.0, steer: float = 0.0) -> void:
 	# Self-heal any non-finite input or cached player state (prevents permanent NaN silence!)
-	if not is_finite(speed_ratio) or not is_finite(_last_eng_db) or not is_finite(_last_eng_pitch) or not is_finite(_last_drf_db) or not is_finite(_last_drf_pitch):
+	if not is_finite(speed_ratio) or not is_finite(_last_eng_db) or not is_finite(_last_eng_pitch) or not is_finite(_eng_pitch) or not is_finite(_last_drf_db) or not is_finite(_last_drf_pitch):
 		_log_nan_count += 1
 		if _log_nan_count <= 5 or _log_nan_count % 60 == 0:
 			print("[AUDIO WARN] non-finite state sanitized! sr=%s (count=%d)" % [str(speed_ratio), _log_nan_count])
 		speed_ratio = 0.0 if not is_finite(speed_ratio) else speed_ratio
 		if not is_finite(_last_eng_db): _last_eng_db = -80.0
-		if not is_finite(_last_eng_pitch): _last_eng_pitch = 1.0
+		if not is_finite(_last_eng_pitch) or not is_finite(_eng_pitch): _last_eng_pitch = 1.0; _eng_pitch = 1.0
 		if not is_finite(_last_drf_db): _last_drf_db = -80.0; _drift_player.volume_db = -80.0
 		if not is_finite(_last_drf_pitch): _last_drf_pitch = 1.0; _drift_player.pitch_scale = 1.0
 
@@ -386,14 +387,26 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 	var want_load := clampf(share * 1.4, 0.0, 1.0) if revving_at_line else clampf(throttle, 0.0, 1.0)
 	if _shift_t > 0.0:
 		want_load = 0.0 # ignition cut while shifting
+	if not revving_at_line:
+		# What a driver hears at constant top speed: hills, corners, loose ground and small lifts of the foot
+		_wander_t += get_process_delta_time()
+		var turn := absf(steer) * clampf(s * 1.3, 0.0, 1.0)
+		var strain := clampf(clampf(grade, -0.25, 0.25) * 5.0 + turn * 0.60, -1.0, 1.0)
+		_strain = lerpf(_strain, strain, 0.06)
+		var drift_slow := sin(_wander_t * 0.83) * 0.6 + sin(_wander_t * 2.7 + 1.3) * 0.4
+		var flutter := sin(_wander_t * 31.0) * 0.5 + sin(_wander_t * 47.3) * 0.5
+		var loose := 1.0 if ROLL_DB.has(surface) else 0.0
+		target_pitch *= 1.0 - _strain * 0.12 + drift_slow * 0.038 * s + loose * s * (0.020 + flutter * 0.016)
+		want_load *= 1.0 - turn * 0.40 - maxf(-_strain, 0.0) * 0.45 - maxf(drift_slow - 0.55, 0.0) * 0.5
 	_load = lerpf(_load, want_load, 0.30)
-	var target_eng_db := (-12.0 + share * 6.0) if revving_at_line else (-14.5 + minf(s * 0.5 + revs * 0.5, 1.0) * 5.0 + (2.0 if boost_active else 0.0))
+	var target_eng_db := (-12.0 + share * 6.0) if revving_at_line else (-14.5 + minf(s * 0.5 + revs * 0.5, 1.0) * 5.0 + (2.0 if boost_active else 0.0) + maxf(_strain, 0.0) * 1.5)
 	if _shift_t > 0.0:
 		target_eng_db -= 4.0
+	_eng_pitch = lerpf(_eng_pitch, target_pitch, 0.28 if revving_at_line else 0.18)
 	_set_player_params(
 		_engine_player,
 		lerpf(_last_eng_db, target_eng_db, 0.26 if revving_at_line else 0.18),
-		lerpf(_last_eng_pitch, target_pitch, 0.28 if revving_at_line else 0.18),
+		_eng_pitch,
 		true
 	)
 
@@ -410,6 +423,16 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 		_last_roll_pitch = roll_pitch
 		_roll_player.pitch_scale = roll_pitch
 
+	# puddles, streams and wet asphalt: in at once, out slowly
+	var target_wet_db := -80.0
+	if WET_DB.has(surface) and not airborne and s > 0.05:
+		target_wet_db = float(WET_DB[surface]) + linear_to_db(clampf(s * 1.5, 0.05, 1.0))
+	var wet_db := lerpf(_last_wet_db, target_wet_db, 0.5 if target_wet_db > _last_wet_db else 0.07)
+	if absf(wet_db - _last_wet_db) > 0.08:
+		_last_wet_db = wet_db
+		_wet_player.volume_db = wet_db
+		_wet_player.pitch_scale = 0.85 + s * 0.35
+
 	var want_drift: bool = (drifting and not airborne and s > 0.22)
 	var target_drift_db := (-15.5 + minf(s, 1.0) * 4.0 - (7.0 if ROLL_DB.has(surface) else 0.0)) if want_drift else -80.0
 	var target_drift_pitch := 0.90 + s * 0.35
@@ -420,39 +443,62 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 		false
 	)
 
-func play_beep() -> void: _play(_clip_beep, -4.0)
-func play_go() -> void: _play(_clip_go, -2.5)
+func play_beep() -> void: _play_clip("ui_light", -5.0)
+func play_go() -> void: _play_clip("ui_go", -3.0)
 func play_boost(power: float = 1.0) -> void: _play(_clip_boost, -4.0, 0.92 + power * 0.16)
 func play_drift_tier(tier: int) -> void: _play(_clip_tier2 if tier >= 2 else _clip_tier1, -6.0)
 func play_jump() -> void: _play(_clip_jump, -7.0)
-func play_land() -> void: _play(_clip_land, -5.0)
-func play_lap() -> void: _play(_clip_lap, -4.0)
-func play_finish() -> void: _play(_clip_finish, -3.0)
-func play_bump(intensity: float = 0.7) -> void: _play(_clip_bump, -12.0 + clampf(intensity, 0.0, 1.0) * 7.0, 0.85 + randf() * 0.3)
-func play_crash(intensity: float = 1.0) -> void: _play(_clip_crash, -7.0 + clampf(intensity, 0.0, 1.0) * 5.0, 0.88 + randf() * 0.22)
-func play_respawn() -> void: _play(_clip_respawn, -6.0)
+func play_land() -> void: _play_clip("land", -5.0, randf_range(0.92, 1.08))
+func play_lap() -> void: _play_clip("ui_lap", -5.0)
+func play_respawn() -> void: _play_clip("ui_respawn", -7.0)
+func play_click() -> void: _play_clip("ui_click", -11.0, randf_range(0.98, 1.02))
+func play_back() -> void: _play_clip("ui_back", -10.0)
+func play_start() -> void: _play_clip("ui_start", -7.0)
+func play_checkpoint() -> void: _play_clip("ui_checkpoint", -5.0)
+## Last seconds of the time limit, a little more urgent each time
+func play_tick(seconds_left: int) -> void: _play_clip("ui_tick", -12.0 + (3 - seconds_left) * 1.5, 1.0 + (3 - seconds_left) * 0.06)
+## win, podium, record, done or lose
+func play_result(result: String) -> void: _play_clip("ui_" + result, -4.0)
+
+## What was hit decides the clip, the force 0..1 its loudness and pitch; rolled: the car tumbles.
+func play_hit(kind: String, force: float, rolled: bool = false) -> void:
+	var f := clampf(force, 0.0, 1.0)
+	var db := lerpf(-15.0, -3.0, sqrt(f)) + float(HIT_DB.get(kind, 0.0))
+	var pitch := randf_range(0.94, 1.06) * lerpf(1.08, 0.94, f) # heavy blows sound lower
+	if kind == "car":
+		_play_clip("bump" if f < 0.5 else "wall", db, pitch)
+	elif kind == "crate":
+		_play_clip("wood", db - 3.0, pitch * 1.12)
+	elif kind != "fall":
+		_play_clip(kind if _hits.has(kind) else "wall", db, pitch)
+	if rolled or kind == "fall" or (f > 0.92 and not HIT_DB.has(kind) and kind != "crate"):
+		_play_clip("crash", -2.5 if rolled else -6.0, randf_range(0.93, 1.05))
+
 func play_splash(intensity: float = 0.7) -> void:
-	var iv: float = clampf(intensity, 0.0, 1.0)
-	_play(_clip_splash, -19.5 + iv * 5.0 + randf_range(-1.2, 1.0), 0.84 + randf() * 0.36)
+	_play_clip("splash", -10.0 + clampf(intensity, 0.0, 1.0) * 6.0, randf_range(0.88, 1.15))
 
 func play_water_enter(intensity: float = 1.0) -> void:
-	var iv: float = clampf(intensity, 0.0, 1.0)
-	_play(_clip_water_enter, -13.5 + iv * 4.0 + randf_range(-1.0, 0.8), 0.88 + randf() * 0.28)
+	_play_clip("water_in", -8.0 + clampf(intensity, 0.0, 1.0) * 5.0, randf_range(0.92, 1.08))
 
 func play_water_exit(intensity: float = 0.8) -> void:
-	var iv: float = clampf(intensity, 0.0, 1.0)
-	_play(_clip_water_exit, -16.5 + iv * 4.0 + randf_range(-1.0, 0.8), 0.86 + randf() * 0.32)
+	_play_clip("water_out", -11.0 + clampf(intensity, 0.0, 1.0) * 5.0, randf_range(0.92, 1.08))
+
+func _play_clip(kind: String, db: float, pitch: float = 1.0) -> void:
+	var clips: Array = _hits[kind]
+	var i := randi() % clips.size()
+	if clips.size() > 1 and i == int(_last_hit.get(kind, -1)):
+		i = (i + 1) % clips.size() # never the same one twice in a row
+	_last_hit[kind] = i
+	_play(clips[i], db, pitch)
 
 func play_thunder(intensity: float = 1.0) -> void:
 	var iv: float = clampf(intensity, 0.25, 1.0)
 	_play(_clip_thunder, -11.5 + iv * 5.5 + randf_range(-1.5, 1.0), 0.84 + randf() * 0.28)
-func play_checkpoint() -> void: _play(_clip_checkpoint, -4.5)
 ## Strong ones boom, weak ones only pop; never the same clip twice in a row.
 func play_backfire(strength: float) -> void:
 	var first: int = 0 if strength > 0.82 else 3
 	_last_bang = first + (_last_bang - first + randi_range(1, 2)) % 3 if _last_bang >= first and _last_bang < first + 3 else first + randi() % 3
 	_play(CLIPS_BANG[_last_bang], lerpf(-17.0, -9.5, clampf((strength - 0.65) / 0.35, 0.0, 1.0)), randf_range(0.92, 1.10))
-func play_click() -> void: _play(_clip_click, -10.0)
 
 func _play(clip: AudioStreamWAV, vol_db: float = 0.0, pitch: float = 1.0) -> void:
 	if muted or clip == null or _app_suspended:
@@ -601,111 +647,6 @@ func _make_sweep(f0: float, f1: float, dur: float, amp: float, with_noise: bool)
 		s[i] = val * env * amp
 	return _pack_wav(s)
 
-func _make_thump(f0: float, f1: float, dur: float, amp: float) -> AudioStreamWAV:
-	var n := int(SAMPLE_RATE * dur)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	var phase := 0.0
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 19
-	for i in range(n):
-		var u := float(i) / float(n)
-		var f := lerpf(f0, f1, pow(u, 0.5))
-		phase += TAU * f / float(SAMPLE_RATE)
-		var env := pow(1.0 - u, 2.4)
-		var click := rng.randf_range(-0.4, 0.4) * pow(1.0 - u, 9.0)
-		s[i] = (sin(phase) + click) * env * amp
-	return _pack_wav(s)
-
-func _make_arpeggio(freqs: Array, note_dur: float, amp: float) -> AudioStreamWAV:
-	var total_dur := note_dur * float(freqs.size()) + 0.22
-	var n := int(SAMPLE_RATE * total_dur)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	for idx in range(freqs.size()):
-		var f := float(freqs[idx])
-		var start_i := int(float(idx) * note_dur * float(SAMPLE_RATE))
-		var len_i := int((note_dur + 0.18) * float(SAMPLE_RATE))
-		for j in range(len_i):
-			var pos := start_i + j
-			if pos >= n:
-				break
-			var u := float(j) / float(len_i)
-			var t := float(j) / float(SAMPLE_RATE)
-			var env := minf(u * 20.0, 1.0) * pow(1.0 - u, 1.8)
-			s[pos] += (sin(TAU * f * t) + 0.3 * sin(TAU * f * 2.0 * t)) * env * amp * 0.72
-	return _pack_wav(s)
-
-func _make_crash_crunch() -> AudioStreamWAV:
-	# Metallic crunch noise + heavy low-end impact thud
-	var dur := 0.28
-	var n := int(SAMPLE_RATE * dur)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	var phase := 0.0
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 99
-	var lp := 0.0
-	for i in range(n):
-		var u := float(i) / float(n)
-		var f := lerpf(150.0, 38.0, pow(u, 0.45))
-		phase += TAU * f / float(SAMPLE_RATE)
-		var white := rng.randf_range(-1.0, 1.0)
-		lp = lp + (white - lp) * (0.48 - u * 0.28)
-		var thud := sin(phase) * pow(1.0 - u, 2.2) * 0.65
-		var crunch := lp * pow(1.0 - u, 1.6) * 0.78
-		var ring := sin(TAU * 420.0 * (float(i) / float(SAMPLE_RATE))) * pow(1.0 - u, 4.5) * 0.18
-		s[i] = clampf(thud + crunch + ring, -1.0, 1.0) * 0.72
-	return _pack_wav(s)
-
-func _make_water_splash() -> AudioStreamWAV:
-	# Soft, natural dual-filtered spray hiss with gentle bubbling droplet ripples
-	var dur := 0.38
-	var n := int(SAMPLE_RATE * dur)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 202
-	var lp1 := 0.0
-	var lp2 := 0.0
-	var bp := 0.0
-	for i in range(n):
-		var u := float(i) / float(n)
-		var t := float(i) / float(SAMPLE_RATE)
-		var white := rng.randf_range(-1.0, 1.0)
-		var cutoff := 0.16 + 0.18 * sin(u * PI)
-		lp1 = lp1 + (white - lp1) * cutoff
-		lp2 = lp2 + (lp1 - lp2) * (cutoff * 0.85)
-		bp = bp + (lp2 - bp) * 0.42
-		var ripple := 0.82 + 0.18 * sin(TAU * (18.0 + 7.0 * sin(u * PI)) * t)
-		var env := minf(u * 14.0, 1.0) * pow(1.0 - u, 1.65)
-		s[i] = clampf((lp2 - bp * 0.55) * ripple * env * 0.95, -1.0, 1.0) * 0.46
-	return _pack_wav(s)
-
-func _make_water_enter() -> AudioStreamWAV:
-	# Softer, organic plunging swoosh as tires enter a river ford (less harsh thump)
-	var dur := 0.48
-	var n := int(SAMPLE_RATE * dur)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 303
-	var phase := 0.0
-	var lp1 := 0.0
-	var lp2 := 0.0
-	for i in range(n):
-		var u := float(i) / float(n)
-		var f := lerpf(135.0, 46.0, pow(u, 0.55))
-		phase += TAU * f / float(SAMPLE_RATE)
-		var white := rng.randf_range(-1.0, 1.0)
-		var c := 0.12 + 0.24 * minf(u * 3.5, 1.0) * (1.0 - u * 0.58)
-		lp1 = lp1 + (white - lp1) * c
-		lp2 = lp2 + (lp1 - lp2) * 0.65
-		var plunge := sin(phase) * pow(1.0 - u, 2.5) * 0.34
-		var spray := lp2 * minf(u * 12.0, 1.0) * pow(1.0 - u, 1.4) * 0.82
-		s[i] = clampf(plunge + spray, -1.0, 1.0) * 0.52
-	return _pack_wav(s)
-
 func _make_thunder_rumble() -> AudioStreamWAV:
 	# Deep rolling thunderstorm rumble with distant crack & slow fade
 	var dur := 1.45
@@ -726,27 +667,4 @@ func _make_thunder_rumble() -> AudioStreamWAV:
 		var roll := 0.65 + 0.35 * sin(TAU * 4.2 * t + sin(TAU * 1.4 * t))
 		var env := minf(u * 10.0, 1.0) * pow(1.0 - u, 1.35)
 		s[i] = clampf(lp2 * 4.2 * roll * env, -1.0, 1.0) * 0.72
-	return _pack_wav(s)
-
-func _make_water_exit() -> AudioStreamWAV:
-	# Gentle receding wet-tire mist & light trickle as car exits the ford
-	var dur := 0.42
-	var n := int(SAMPLE_RATE * dur)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 404
-	var lp1 := 0.0
-	var lp2 := 0.0
-	var prev := 0.0
-	var hp := 0.0
-	for i in range(n):
-		var u := float(i) / float(n)
-		var white := rng.randf_range(-1.0, 1.0)
-		lp1 = lp1 + (white - lp1) * (0.38 - u * 0.22)
-		lp2 = lp2 + (lp1 - lp2) * 0.60
-		hp = 0.82 * (hp + lp2 - prev)
-		prev = lp2
-		var env := minf(u * 10.0, 1.0) * pow(1.0 - u, 1.85)
-		s[i] = clampf(hp * env * 0.90, -1.0, 1.0) * 0.42
 	return _pack_wav(s)

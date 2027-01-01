@@ -165,6 +165,8 @@ var tumble_pitch_vel: float = 0.0
 var tumble_roll_vel: float = 0.0
 var respawn_blink_timer: float = 0.0
 var wall_bump_cooldown: float = 0.0
+var hit_kind: String = "wall" # what was hit last, chooses the sound
+var hit_force: float = 0.0 # 0..1
 var over_wall: bool = false
 var next_checkpoint: int = 0
 var checkpoint_splits: Array[float] = []
@@ -1087,6 +1089,9 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 
 	# Acceleration & top speed
 	var max_spd := car_max_speed * (ai_skill * ai_rubber_band if is_ai else 1.0) * grade_speed_factor(grade, car_accel)
+	# Mountain roads are about the climb: real ramps cost clearly more speed there
+	if track.is_climb():
+		max_spd *= 1.0 - maxf(grade - 0.12, 0.0) * 1.5
 	if boost_timer > 0.0:
 		max_spd *= maxf(boost_power, 1.25)
 		smooth_speed_mult = maxf(smooth_speed_mult, 0.88)
@@ -1164,7 +1169,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	wheel_load = lerpf(wheel_load, clampf(load_now, 0.35, 1.35), clampf(delta * 14.0, 0.0, 1.0))
 	if controls_enabled and not finished and not airborne and not crashing and absf(q_slope) > 0.004:
 		if throttle > 0.01 or speed > 2.2:
-			velocity -= q_tan * (q_slope * SLOPE_PULL * delta)
+			velocity -= q_tan * (q_slope * SLOPE_PULL * (1.4 if track.is_climb() else 1.0) * delta)
 		elif absf(grade) > 0.16:
 			velocity -= q_tan * (q_slope * 2.2 * delta)
 		else:
@@ -1195,6 +1200,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 				if impact_spd > 5.5 and wall_bump_cooldown <= 0.0:
 					var severe: bool = impact_spd >= 16.5 and not crashing
 					var bounce_imp := -q_nor * (sign_l * minf(impact_spd * 0.28, 6.0))
+					hit_kind = "wall"
+					hit_force = impact_spd / 16.0
 					apply_impact(bounce_imp, clampf(impact_spd / 14.0, 0.25, 1.3), severe, false)
 				if drifting and impact_spd > 7.5:
 					drifting = false
@@ -1226,6 +1233,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 					velocity *= clampf(0.86 - imp_p * 0.015, 0.45, 0.85)
 					if imp_p > 3.5 and wall_bump_cooldown <= 0.0:
 						var severe_p: bool = imp_p >= 14.0 and not crashing
+						hit_kind = str(post_d.get("hit", "wall"))
+						hit_force = imp_p / 14.0
 						apply_impact(push_n * minf(imp_p * 0.38, 8.0), clampf(imp_p / 11.0, 0.35, 1.45), severe_p, false)
 					if drifting and imp_p > 6.5:
 						drifting = false
@@ -1251,6 +1260,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 				k_d["ang_vel"] = Vector3(randf_range(-9.0, 9.0), randf_range(-8.0, 8.0), randf_range(-9.0, 9.0))
 				velocity *= 0.94
 				if wall_bump_cooldown <= 0.0:
+					hit_kind = str(k_d["kind"])
+					hit_force = speed / 28.0
 					apply_impact(-pdir * 0.8, 0.22, false, false)
 
 	# Boost pads (only inside the track!)
@@ -1385,6 +1396,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 							velocity -= rtan * (vr * 1.42)
 							velocity *= clampf(0.92 - imp_r * 0.015, 0.56, 0.90)
 							if imp_r > 4.5 and wall_bump_cooldown <= 0.0:
+								hit_kind = "wood"
+								hit_force = imp_r / 16.0
 								apply_impact(rtan * minf(imp_r * 0.30, 5.5), clampf(imp_r / 14.0, 0.28, 1.25), imp_r >= 16.5 and not crashing, false)
 					elif hit_left:
 						var out_l: Vector3 = rpos + rtan * cur_along + rnor * (-(half_w + pad_lat + 0.02))
@@ -1396,6 +1409,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 							velocity += rnor * (vl * 1.42)
 							velocity *= clampf(0.92 - imp_l * 0.015, 0.58, 0.92)
 							if imp_l > 4.5 and wall_bump_cooldown <= 0.0:
+								hit_kind = "wood"
+								hit_force = imp_l / 16.0
 								apply_impact(-rnor * minf(imp_l * 0.30, 5.5), clampf(imp_l / 14.0, 0.28, 1.25), imp_l >= 16.5 and not crashing, false)
 					elif hit_right:
 						var out_ri: Vector3 = rpos + rtan * cur_along + rnor * (half_w + pad_lat + 0.02)
@@ -1407,6 +1422,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 							velocity -= rnor * (vri * 1.42)
 							velocity *= clampf(0.92 - imp_ri * 0.015, 0.58, 0.92)
 							if imp_ri > 4.5 and wall_bump_cooldown <= 0.0:
+								hit_kind = "wood"
+								hit_force = imp_ri / 16.0
 								apply_impact(rnor * minf(imp_ri * 0.30, 5.5), clampf(imp_ri / 14.0, 0.28, 1.25), imp_ri >= 16.5 and not crashing, false)
 					break
 
@@ -1458,6 +1475,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 				if impact > 0.28:
 					landed.emit(self, impact)
 				if over_wall:
+					hit_kind = "fall"
 					apply_impact(Vector3.ZERO, 0.95, true, true)
 	else:
 		_on_3d_ramp = false
@@ -1467,6 +1485,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 			height_y += road_speed * q_slope * delta # keep up with steep roads instead of lagging behind
 		height_y = lerpf(height_y, target_ground, 1.0 - exp(-18.0 * delta))
 		if over_wall and not crashing:
+			hit_kind = "fall"
 			apply_impact(Vector3.ZERO, 0.85, true, true)
 
 	ground_y = maxf(terrain_floor, deck_y_now) if (not over_wall and on_deck_now) else terrain_floor

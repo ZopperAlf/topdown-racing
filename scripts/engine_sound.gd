@@ -29,10 +29,10 @@ static func loops_for(car_id: String) -> Array:
 		_cache[id] = LAYERS.map(func(layer: String) -> AudioStream: return load("res://assets/sfx/eng_%s_%s.wav" % [id, layer]))
 	return _cache[id]
 
-## Share of each loop (linear) at these revs; throttle 0..1.
-static func mix(rpm: float, throttle: float) -> PackedFloat32Array:
+## Share of each loop (linear) at these revs; throttle 0..1; strain > 0 = labouring uphill (darker), < 0 = running free.
+static func mix(rpm: float, throttle: float, strain: float = 0.0) -> PackedFloat32Array:
 	var run := smoothstep(1200.0, 2300.0, rpm)
-	var high := smoothstep(3800.0, 5600.0, rpm)
+	var high := smoothstep(4200.0, 7600.0, rpm + strain * -2200.0)
 	var on := sqrt(throttle) * sqrt(run)
 	var off := sqrt(1.0 - throttle) * sqrt(run) * COAST_GAIN
 	return PackedFloat32Array([sqrt(1.0 - run) * 0.8, on * sqrt(1.0 - high), on * sqrt(high), off * sqrt(1.0 - high), off * sqrt(high)])
@@ -41,7 +41,7 @@ static func mix(rpm: float, throttle: float) -> PackedFloat32Array:
 static func next_gear(gear: int, s: float, gears: int) -> int:
 	if gear < gears - 1 and s > gear_top(gear, gears):
 		return gear + 1
-	if gear > 0 and s < gear_top(gear - 1, gears) * 0.86:
+	if gear > 0 and s < gear_top(gear - 1, gears) * 0.92:
 		return gear - 1
 	return gear
 

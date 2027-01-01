@@ -96,9 +96,23 @@ function wav(name, s, rate, looped) {
 	if (looped) { const o = 44 + s.length * 2; b.write('smpl', o); b.writeUInt32LE(60, o + 4); b.writeUInt32LE(1, o + 36); b.writeUInt32LE(s.length - 1, o + 56); }
 	fs.writeFileSync(new URL(name + '.wav', OUT), b);
 }
+// Blends several takes stroke by stroke: [[take, share, strength of the four cylinders or null], ...]
+function blend(parts) {
+	const n = Math.max(...parts.map(p => takes[p[0]].n));
+	const all = parts.map(([k, g, amp]) => { const t = takes[k]; let s = flatten(clean(flatten(t.s, t.n), t.n, 0.3), t.n); if (amp) s = flatten(recylinder(s, t.n, amp), t.n);
+		let a = 0, b = 0; const m = Math.floor(s.length / t.n) * t.n; for (let i = 0; i < m; i++) { a += s[i] * Math.cos(TWO * i / t.n); b += s[i] * Math.sin(TWO * i / t.n); }
+		const off = ((Math.atan2(b, a) / TWO + 1) % 1) * t.n, len = Math.floor((s.length - off - 2) / t.n * n), o = new Float32Array(len);
+		for (let i = 0; i < len; i++) { const x = off + i * t.n / n, q = Math.floor(x); o[i] = g * (s[q] * (1 - x + q) + s[q + 1] * (x - q)); } return o; });
+	const len = Math.min(...all.map(o => o.length)), s = new Float32Array(len); for (const o of all) for (let i = 0; i < len; i++) s[i] += o[i];
+	return { s, n, hz: takes[parts[0][0]].hz };
+}
 const LAYERS = ['idle', 'load_lo', 'load_hi', 'coast_lo', 'coast_hi'];
 const CARS = {
-	valenza_hf: { src: 'mini', idle: 'wrx', cyl: 4, lift: 2.2, drive: 0.75 },
+	valenza_hf: { idle: 'wrx', cyl: 4, lift: 1.7, drive: 0.9, mix: { // hard turbo four: even firing, some boxer growl, a little mechanical noise
+		load_lo: [['r19_load_lo', 0.75, [1, 0.8, 0.95, 0.75]], ['wrx_load_hi', 0.55], ['mini_load_lo', 0.25]],
+		load_hi: [['r19_load_hi', 0.75, [1, 0.8, 0.95, 0.75]], ['wrx_load_hi', 0.6], ['mini_load_hi', 0.25]],
+		coast_lo: [['wrx_coast_lo', 0.6], ['r19_coast_lo', 0.5, [1, 0.8, 0.95, 0.75]], ['mini_coast_lo', 0.3]],
+		coast_hi: [['wrx_coast_hi', 0.65], ['r19_coast_hi', 0.5, [1, 0.8, 0.95, 0.75]], ['mini_coast_hi', 0.3]] } },
 	firth_mk2: { src: 'r19', cyl: 4, lift: 1.6, drive: 0.7 },
 	sapporo_b22: { src: 'wrx', cyl: 4, lift: 1.8, drive: 0.7 },
 	monza_b4: { src: 'mini', idle: 'wrx', load_lo: 'r19', load_hi: 'r19', cyl: 5, amp: [1, 0.5, 0.95, 0.42, 0.75], lift: 2.6, drive: 0.95 },
@@ -107,7 +121,7 @@ const CARS = {
 const takes = {}, rpms = {};
 for (const k in TAKES) { const t = takes[k] = constantRevs(k), before = repeats(t.s, t.n); t.s = steady(t.s, t.n); console.log(k, 'engine share', before.toFixed(2), '->', repeats(t.s, t.n).toFixed(2)); }
 for (const car in CARS) for (const l of LAYERS) {
-	const c = CARS[car], t = takes[`${c[l] ?? c.src}_${l}`]; let s = clean(flatten(t.s, t.n), t.n, c.src === 'wrx' ? 0.5 : 0.32); if (c.amp) s = recylinder(s, t.n, c.amp);
+	const c = CARS[car], t = c.mix?.[l] ? blend(c.mix[l]) : takes[`${c[l] ?? c.src}_${l}`]; let s = clean(flatten(t.s, t.n), t.n, c.src === 'wrx' ? 0.5 : 0.32); if (c.amp) s = recylinder(s, t.n, c.amp);
 	s = voice(loop(s, t.n, c.cyl), t.hz * t.n, c.lift * (l === 'load_hi' ? 1.15 : 1), c.drive * (l.startsWith('load') ? 1.2 : 0.8));
 	// at pitch 1.0 every loop runs at 3600 rpm, whatever its own revs were
 	wav(`eng_${car}_${l}`, s, Math.round(120 * c.cyl / 4 * t.n), true); (rpms[car] ??= {})[l] = Math.round(t.hz * 30 / 1) + ' rpm ' + (s.length / (t.hz * t.n)).toFixed(2) + 's';

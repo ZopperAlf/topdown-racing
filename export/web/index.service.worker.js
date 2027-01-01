@@ -4,9 +4,9 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1798809023|5323601';
+const CACHE_VERSION = '1798813422|4304368';
 /** @type {string} */
-const CACHE_PREFIX = 'BAUHAUS GP-sw-cache-';
+const CACHE_PREFIX = 'TURBO GRAVEL-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;
 /** @type {string} */
 const OFFLINE_URL = 'index.offline.html';

@@ -81,7 +81,7 @@ var _menu_back_btn: Button
 ## Menu step 1 picks the mode, step 2 shows only the options of that mode. "mode" = Main.GameMode value.
 const MENU_MODES: Array[Dictionary] = [
 	{ "mode": 0, "title": "RALLYE", "desc": "4 Biome, 20 Etappen, 4 Meisterschaften", "options": "BIOM & ETAPPE", "col": BauhausPalette.YELLOW, "fg": BauhausPalette.INK },
-	{ "mode": 1, "title": "RALLYE-CROSS", "desc": "4 Rundkurse, 3 Gegner, eine Joker-Runde", "options": "RUNDKURS & GEGNER", "col": BauhausPalette.RED, "fg": BauhausPalette.CREAM },
+	{ "mode": 1, "title": "RALLYE-CROSS", "desc": "4 Rundkurse, 3 Gegner, Pflicht: eine Joker-Runde", "options": "RUNDKURS & GEGNER", "col": BauhausPalette.RED, "fg": BauhausPalette.CREAM },
 	{ "mode": 2, "title": "BERGRENNEN", "desc": "4 Pässe, nur bergauf", "options": "PASS", "col": Color("#2F5878"), "fg": BauhausPalette.CREAM },
 	{ "mode": 3, "title": "ZUFALLSMODUS", "desc": "Auf Zeit, mit Tagesstrecke", "options": "STRECKE", "col": Color("#2E755C"), "fg": BauhausPalette.CREAM },
 ]
@@ -114,6 +114,7 @@ var _pos_card: PanelContainer
 var _pos_big: Label
 var _pos_sub: Label
 var _lap_lbl: Label
+var _climb_profile: ClimbProfile
 var _time_lbl: Label
 var _best_lbl: Label
 var _delta_lbl: Label
@@ -153,6 +154,11 @@ class PaceNoteIcon extends Control:
 					var u: float = float(k) / 12.0
 					wpts.append(Vector2(8.0 + u * 46.0, y + sin(u * TAU * 1.5) * 4.0))
 				draw_polyline(wpts, stroke_col, 4.0, true)
+			return
+		if kind == "UP":
+			draw_colored_polygon(PackedVector2Array([Vector2(6, 46), Vector2(56, 46), Vector2(56, 12)]), Color(stroke_col, 0.35))
+			draw_line(Vector2(6, 46), Vector2(56, 12), stroke_col, 5.0, true)
+			draw_line(Vector2(6, 46), Vector2(56, 46), stroke_col, 3.0, true)
 			return
 		if kind == "CREST" or kind == "DOWN":
 			var road := PackedVector2Array()
@@ -224,6 +230,38 @@ class PaceNoteIcon extends Control:
 			tip - d * 9.0 - n * 7.5,
 		])
 		draw_colored_polygon(head, stroke_col)
+
+## Side view of a mountain road: driven part filled, car as a dot, height gained in metres.
+class ClimbProfile extends Control:
+	var heights: PackedFloat32Array = []
+	var done: float = 0.0
+	var metres: int = 0
+	var unit: float = 1.0
+
+	func _draw() -> void:
+		if heights.is_empty():
+			return
+		draw_style_box(BauhausPalette.make_stylebox(Color(0.07, 0.085, 0.11, 0.72), Color(1, 1, 1, 0.14), 1, Vector2.ZERO, 6), Rect2(Vector2.ZERO, size))
+		var area := Rect2(10.0 * unit, 28.0 * unit, size.x - 20.0 * unit, size.y - 38.0 * unit)
+		var n: int = heights.size()
+		var line: PackedVector2Array = []
+		var fill: PackedVector2Array = []
+		var car := Vector2.ZERO
+		for i in range(n):
+			var u: float = float(i) / float(n - 1)
+			var p := area.position + Vector2(u * area.size.x, (1.0 - heights[i]) * area.size.y)
+			line.append(p)
+			if u <= done:
+				fill.append(p)
+				car = p
+		if fill.size() > 2 and car.y < area.end.y - 1.0:
+			fill.append(Vector2(car.x, area.end.y + 1.0))
+			fill.append(Vector2(area.position.x, area.end.y + 1.0))
+			draw_colored_polygon(fill, Color(BauhausPalette.YELLOW, 0.55))
+		draw_polyline(line, BauhausPalette.CREAM, 2.5 * unit, true)
+		draw_circle(car, 5.0 * unit, BauhausPalette.RED)
+		draw_arc(car, 5.0 * unit, 0.0, TAU, 20, BauhausPalette.CREAM, 1.5 * unit, true)
+		draw_string(get_theme_default_font(), Vector2(10.0, 20.0) * unit, "HÖHE  +%d m" % metres, HORIZONTAL_ALIGNMENT_LEFT, -1, int(15.0 * unit), BauhausPalette.CREAM)
 
 class RallyStartLights extends Control:
 	var lit_count: int = 0 # 0..3 top stages: ROT, ROT, GELB
@@ -993,8 +1031,8 @@ func _refresh_menu_step() -> void:
 	var mode: int = int(cfg["mode"])
 	_mode_page.visible = not _menu_setup_open
 	_menu_cols.visible = _menu_setup_open
-	_menu_kicker.text = "BAUHAUS GP" if _menu_setup_open else "MODUS WÄHLEN"
-	_menu_title.text = str(cfg["title"]) if _menu_setup_open else "BAUHAUS GP"
+	_menu_kicker.text = "TURBO GRAVEL" if _menu_setup_open else "MODUS WÄHLEN"
+	_menu_title.text = str(cfg["title"]) if _menu_setup_open else "TURBO GRAVEL"
 	_stage_hdr_lbl.text = str(cfg["options"])
 	var is_daily: bool = mode == 3 and _endurance_diff_idx == TrackBuilder.ENDURANCE_DIFFICULTIES.size()
 	_stage_row.visible = mode != 3
@@ -1041,6 +1079,11 @@ func _build_hud() -> void:
 	tl.add_child(lap_card)
 	_lap_lbl = _make_label("RUNDE  1 / 3", 17, BauhausPalette.CREAM)
 	lap_card.add_child(_lap_lbl)
+
+	_climb_profile = ClimbProfile.new()
+	_climb_profile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_climb_profile.visible = false
+	_hud_root.add_child(_climb_profile)
 
 	# TOP-RIGHT: Timer + Best
 	var tr_box := VBoxContainer.new()
@@ -1443,6 +1486,9 @@ var _settings_return_focus: Control
 var _gfx_lbl: Label
 var _gfx_btns: Array[Button] = []
 var _loading_root: Control
+var _loading_copper: Control
+var _loading_card: PanelContainer
+var _loading_logo: TextureRect
 var _loading_title: Label
 var _loading_sub: Label
 var _loading_bar: ProgressBar
@@ -1464,29 +1510,37 @@ func _build_loading() -> void:
 
 	var bg := ColorRect.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.color = Color(0.055, 0.068, 0.088, 0.92)
+	bg.color = Color("#1b2230") # same as the start picture
 	_loading_root.add_child(bg)
+	_loading_copper = Control.new()
+	_loading_copper.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading_copper.draw.connect(_draw_copper_bars)
+	_loading_root.add_child(_loading_copper)
 
 	var cc := CenterContainer.new()
 	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_loading_root.add_child(cc)
 
 	var card := PanelContainer.new()
-	var sb := BauhausPalette.make_stylebox(Color(0.09, 0.105, 0.13, 0.96), HAIRLINE, 1, Vector2(0, 12), 12)
+	var sb := StyleBoxEmpty.new()
 	sb.content_margin_left = 34
 	sb.content_margin_right = 34
 	sb.content_margin_top = 26
 	sb.content_margin_bottom = 26
 	card.add_theme_stylebox_override("panel", sb)
-	card.custom_minimum_size = Vector2(360, 0)
 	cc.add_child(card)
+	_loading_card = card
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	card.add_child(vb)
 
-	var kicker := _make_label("BAUHAUS GP", 12, BauhausPalette.YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
-	vb.add_child(kicker)
+	var logo := TextureRect.new()
+	logo.texture = preload("res://assets/ui/logo.svg")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_loading_logo = logo
+	vb.add_child(logo)
 
 	_loading_title = _make_label("LÄDT…", 26, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	vb.add_child(_loading_title)
@@ -1495,13 +1549,16 @@ func _build_loading() -> void:
 	_loading_bar.max_value = 100.0
 	_loading_bar.value = 0.0
 	_loading_bar.show_percentage = false
-	_loading_bar.custom_minimum_size = Vector2(0, 14)
+	_loading_bar.custom_minimum_size = Vector2(0, 16)
 	var l_bg := StyleBoxFlat.new()
 	l_bg.bg_color = Color(0.04, 0.05, 0.07, 0.88)
-	l_bg.set_corner_radius_all(7)
+	l_bg.set_border_width_all(2)
+	l_bg.border_color = Color("#fff3d6")
 	var l_fg := StyleBoxFlat.new()
 	l_fg.bg_color = BauhausPalette.YELLOW
-	l_fg.set_corner_radius_all(7)
+	l_fg.border_width_bottom = 5
+	l_fg.border_color = Color("#d9422c")
+	l_fg.set_expand_margin_all(-2.0)
 	_loading_bar.add_theme_stylebox_override("background", l_bg)
 	_loading_bar.add_theme_stylebox_override("fill", l_fg)
 	vb.add_child(_loading_bar)
@@ -1514,6 +1571,18 @@ func _build_loading() -> void:
 	bot.add_child(_loading_pct)
 	vb.add_child(bot)
 
+## Raster bars above and below, like on the home computers of the eighties; they drift a little with every loading step.
+func _draw_copper_bars() -> void:
+	var area := _loading_copper.size
+	var k := clampf(area.y / 900.0, 1.0, 2.6)
+	var shift := float(_loading_bar.value) * 0.01 * 36.0 * k
+	var cols: Array[Color] = [Color("#7a1f2b"), Color("#d9422c"), Color("#e8742a"), Color("#f2b632"), Color("#e8742a"), Color("#d9422c"), Color("#7a1f2b")]
+	for i in range(cols.size()):
+		var h := (4.0 + 2.0 * (3.0 - absf(float(i) - 3.0))) * k
+		var y := (26.0 + float(i) * 14.0) * k - h * 0.5
+		_loading_copper.draw_rect(Rect2(0.0, y + shift, area.x, h), cols[i])
+		_loading_copper.draw_rect(Rect2(0.0, area.y - y - h - shift, area.x, h), cols[i])
+
 func show_loading(title: String, subtitle: String = "Vorbereitung…") -> void:
 	if _loading_root == null:
 		return
@@ -1522,12 +1591,22 @@ func show_loading(title: String, subtitle: String = "Vorbereitung…") -> void:
 	_loading_bar.value = 0.0
 	_loading_pct.text = "0%"
 	_loading_root.visible = true
+	# nearly the full width on an upright phone, about half the height in landscape
+	var area := _loading_root.get_viewport_rect().size
+	var k := clampf(minf(area.x * 0.86 / 460.0, area.y * 0.58 / 340.0), 0.8, 3.0)
+	_loading_card.custom_minimum_size = Vector2(460.0 * k, 0.0)
+	_loading_logo.custom_minimum_size = Vector2(392.0, 184.0) * k
+	_loading_bar.custom_minimum_size = Vector2(0.0, 16.0 * k)
+	_loading_title.add_theme_font_size_override("font_size", int(26.0 * k))
+	_loading_sub.add_theme_font_size_override("font_size", int(13.0 * k))
+	_loading_pct.add_theme_font_size_override("font_size", int(13.0 * k))
 
 func update_loading(progress_01: float, subtitle: String = "") -> void:
 	if _loading_root == null:
 		return
 	var pct: float = clampf(progress_01, 0.0, 1.0) * 100.0
 	_loading_bar.value = pct
+	_loading_copper.queue_redraw()
 	_loading_pct.text = "%d%%" % int(roundf(pct))
 	if not subtitle.is_empty():
 		_loading_sub.text = subtitle
@@ -1920,7 +1999,7 @@ func update_pacenote(note: Dictionary) -> void:
 		bg = Color(0.55, 0.13, 0.10, 0.94) if grade <= 1 else Color(0.48, 0.34, 0.02, 0.94)
 		accent = BauhausPalette.YELLOW
 		label_txt = str(note["label"])
-	elif kind == "JUMP" or kind == "CREST" or kind == "DOWN":
+	elif kind == "JUMP" or kind == "CREST" or kind == "DOWN" or kind == "UP":
 		bg = Color(0.46, 0.30, 0.06, 0.90)
 		accent = BauhausPalette.YELLOW
 		label_txt = str(note.get("label", "SPRUNG"))
@@ -1947,6 +2026,25 @@ func update_pacenote(note: Dictionary) -> void:
 	_pacenote_grade.text = label_txt
 	_pacenote_grade.add_theme_color_override("font_color", accent)
 	_pacenote_panel.visible = true
+
+func set_climb_profile(points: Array) -> void:
+	_climb_profile.visible = not points.is_empty()
+	_climb_profile.heights.clear()
+	if points.is_empty():
+		return
+	var low: float = points[0].y
+	var span: float = maxf(points[-1].y - low, 1.0)
+	for i in range(61):
+		_climb_profile.heights.append(clampf((points[int(float(i) / 60.0 * (points.size() - 1))].y - low) / span, 0.0, 1.0))
+	update_climb(0.0, 0.0)
+
+func update_climb(done: float, metres: float) -> void:
+	_climb_profile.size = Vector2(210.0, 96.0) * _climb_profile.unit
+	_climb_profile.position = _tl_box.position + Vector2(0.0, _tl_box.size.y + 10.0)
+	if absf(done - _climb_profile.done) > 0.004 or int(metres) != _climb_profile.metres:
+		_climb_profile.done = done
+		_climb_profile.metres = maxi(int(metres), 0)
+		_climb_profile.queue_redraw()
 
 func show_hud(is_time_trial: bool, laps: int = 1) -> void:
 	_lap_lbl.text = "RUNDE  1 / %d" % laps if not is_time_trial else "START"
@@ -2495,6 +2593,7 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_speed_lbl, 66 if is_port else (50 if is_mob else 34))
 	_set_fs(_speed_unit_lbl, 28 if is_port else (20 if is_mob else 12))
 	_set_fs(_boost_tag, 26 if is_port else (19 if is_mob else 11))
+	_climb_profile.unit = 2.1 if is_port else (1.5 if is_mob else 1.0)
 	if _boost_bar:
 		_boost_bar.custom_minimum_size = Vector2(0.0, 22.0 if is_port else (16.0 if is_mob else 10.0))
 

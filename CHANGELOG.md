@@ -2,6 +2,21 @@
 
 ## Unreleased (2026-12-31)
 
+### Aus BAUHAUS GP wird TURBO GRAVEL (2027-01-01)
+- Neuer Name, neues Logo mit eigenen Buchstaben, neues Icon und eigenes Startbild statt des Godot-Logos (`tools/make_art.mjs`).
+- Neuer Ladebildschirm mit Logo und Rasterbalken, auf dem Handy im Hochformat deutlich größer.
+- Spielstände bleiben erhalten: Speicherordner und Dateinamen heißen absichtlich weiter wie vorher. Der alte Browser-Cache wird aufgeräumt.
+- Bergrennen: Steigung ist jetzt zu sehen und zu spüren. Tiefere Kamera hinter dem Auto mit Blick bergauf, rund 30-50 % mehr Höhenmeter, echte Steilrampen und flachere Kehren, steile Stücke kosten deutlich Tempo. Dazu Höhentafeln alle 25 m, Höhenprofil im HUD und die Ansage STEILRAMPE. Zielzeiten angepasst; alte Berg-Bestzeiten und Ghosts bleiben gespeichert, zählen aber nicht mehr.
+- Musik neu: drei eigene Stücke im Stil alter Amiga-500-Rennspiele, mit vier Stimmen, 8-Bit-Samples und schnellen Arpeggien (`tools/make_music.mjs`).
+
+### Aufpralle, Wasser, Signale und Motoren am Limit (2027-01-01)
+- Aufpralle aus echten Aufnahmen, je nach Hindernis (Auto, Leitplanke, Fels, Eis, Holz, Fass, Pylone, Reifen, Stroh) und Stärke, mit mehreren Varianten.
+- Pfützen, Bäche und nasser Asphalt sind jetzt deutlich zu hören, mit eigenem Fahrgeräusch im Wasser.
+- Motoren klingen bei Höchsttempo nicht mehr immer gleich: längerer letzter Gang, Reaktion auf Steigung, Kurven und Untergrund. Kleine Drehzahländerungen wurden vorher verschluckt.
+- Valenza neu gemischt.
+- Neue Klänge für Menü, Startampel, Checkpoints, Runden und Ergebnisse (Sieg, Podest, Rekord, Ziel, Niederlage).
+- Zufallsmodus: dezentes Ticken in den letzten drei Sekunden.
+
 ### Echte Motorklänge (2027-01-01)
 - Motoren klingen jetzt nach echten Aufnahmen statt nach künstlich erzeugten Tönen: je Auto fünf Schleifen für Leerlauf, Gas und Schiebebetrieb, nach Drehzahl und Gaspedal überblendet (`scripts/engine_sound.gd`).
 - Fehlzündungen aus Aufnahmen eines Autos mit Anti-Lag; neues Rollgeräusch auf Schotter, Erde, Sand, Matsch und Schnee.

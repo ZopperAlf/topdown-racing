@@ -31,10 +31,10 @@ const TARGETS: Dictionary = {
 	"eislabyrinth": [46.0, 39.0, 33.0],
 	"fjord_hairpins": [45.0, 37.5, 33.5],
 	"polarnacht": [52.5, 45.0, 39.0],
-	"waldpass": [31.5, 27.5, 24.0],
-	"nebelpass": [45.0, 39.0, 34.5],
-	"canyon_aufstieg": [45.0, 38.5, 33.5],
-	"gletscherpass": [61.5, 51.5, 43.5],
+	"waldpass": [35.5, 31.0, 26.5],
+	"nebelpass": [50.0, 42.5, 37.0],
+	"canyon_aufstieg": [51.5, 43.0, 37.5],
+	"gletscherpass": [71.0, 58.5, 49.0],
 }
 const CHAMP_TIME_MARGIN := 1.04 # clean stages in a row are harder than single best runs
 const RESTART_PENALTY := 10.0

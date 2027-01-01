@@ -17,8 +17,12 @@ var _times: Dictionary = {}
 var _places: Dictionary = {}
 var _champs: Dictionary = {}
 
+## The mountain roads became steeper and slower: their old times stay in the file but count no longer.
+static func time_key(id: String) -> String:
+	return id + "_steep" if str(TrackCatalog.by_id(id).get("kind", "")) == "hill" else id
+
 func time(id: String) -> float:
-	return float(_times.get(id, INF))
+	return float(_times.get(time_key(id), INF))
 
 func place(id: String) -> int:
 	return int(_places.get(id, 0))
@@ -29,7 +33,7 @@ func champ(biome: String) -> float:
 func add_time(id: String, t: float) -> bool:
 	if t >= time(id):
 		return false
-	_times[id] = t
+	_times[time_key(id)] = t
 	store()
 	return true
 

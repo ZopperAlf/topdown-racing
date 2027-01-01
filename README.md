@@ -1,4 +1,4 @@
-# BAUHAUS GP
+# TURBO GRAVEL
 
 Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-Hour-Stil** — mit eigenen 3D-Modellen aus Blender, Motorklängen aus echten Aufnahmen ([Quellen](assets/sfx/QUELLEN.md)) und Multi-Touch-Steuerung für Web & Android.
 

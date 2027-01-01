@@ -3,7 +3,7 @@
 	<head>
 		<meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
-		<title>BAUHAUS GP</title>
+		<title>TURBO GRAVEL</title>
 		<style>
 html, body, #canvas {
 	margin: 0;
@@ -38,7 +38,7 @@ body {
 }
 
 #status {
-	background-color: #242424;
+	background-color: #1b2230;
 	display: flex;
 	flex-direction: column;
 	justify-content: center;
@@ -93,7 +93,7 @@ body {
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 <link rel="manifest" href="index.manifest.json">
-<script>/* Update check before the game starts: browsers postpone service worker updates while the game is running. */(async function(){try{if(!('serviceWorker' in navigator)||!window.caches)return;var K='bauhaus_gp_version',t=await(await fetch('index.service.worker.js?t='+Date.now(),{cache:'no-store'})).text(),v=(t.match(/CACHE_VERSION = '([^']+)'/)||[])[1],old=localStorage.getItem(K);if(!v||v===old)return;if(!old||!navigator.serviceWorker.controller){localStorage.setItem(K,v);return;}var names=(await caches.keys()).filter(function(n){return n.indexOf('BAUHAUS GP-sw-cache-')===0;});await Promise.all(names.map(async function(n){var c=await caches.open(n);await Promise.all((await c.keys()).map(async function(k){if(/\.(wasm|pck)$/.test(k.url))return c.delete(k);var r=await fetch(k.url+'?v='+encodeURIComponent(v),{cache:'no-store'});if(!r.ok)throw r.status;return c.put(k.url,r);}));}));localStorage.setItem(K,v);if(performance.now()<6000)location.reload();}catch(e){}})();</script><meta name='theme-color' content='#1b2230'><meta name='mobile-web-app-capable' content='yes'><meta name='apple-mobile-web-app-capable' content='yes'><meta name='apple-mobile-web-app-status-bar-style' content='black-translucent'><script>(function(){var ctxs=[];function wrap(name){var Orig=window[name];if(!Orig||Orig.__bhWrapped)return;function W(opt){var c=arguments.length?new Orig(opt):new Orig();ctxs.push(c);try{c.addEventListener('statechange',function(){console.log('[AUDIO WEB] state='+c.state);});}catch(e){}return c;}W.prototype=Orig.prototype;W.__bhWrapped=true;window[name]=W;}wrap('AudioContext');wrap('webkitAudioContext');function wake(){for(var i=0;i<ctxs.length;i++){var c=ctxs[i];if(c&&(c.state==='suspended'||c.state==='interrupted')){try{c.resume().catch(function(){});}catch(e){}}}}['pointerdown','touchstart','touchend','keydown','focus','pageshow'].forEach(function(ev){window.addEventListener(ev,wake,{passive:true,capture:true});});document.addEventListener('visibilitychange',function(){if(!document.hidden)wake();});})();</script>
+<style>#status{background:#1b2230 !important}#status-progress{-webkit-appearance:none;appearance:none;height:14px;width:min(60%,420px);border:2px solid #fff3d6;border-radius:2px;background:#0e1117;overflow:hidden;accent-color:#f2b632}#status-progress::-webkit-progress-bar{background:#0e1117}#status-progress::-webkit-progress-value{background:repeating-linear-gradient(90deg,#1b2230 0 3px,transparent 3px 15px),linear-gradient(#fff3d6,#f2b632 35%,#e8742a 60%,#d9422c)}#status-progress::-moz-progress-bar{background:linear-gradient(#fff3d6,#f2b632 35%,#e8742a 60%,#d9422c)}</style><script>/* Update check before the game starts: browsers postpone service worker updates while the game is running. */(async function(){try{if(!('serviceWorker' in navigator)||!window.caches)return;var K='bauhaus_gp_version',t=await(await fetch('index.service.worker.js?t='+Date.now(),{cache:'no-store'})).text(),v=(t.match(/CACHE_VERSION = '([^']+)'/)||[])[1],old=localStorage.getItem(K);if(v&&v===old){var g=await navigator.serviceWorker.getRegistration(),all=await caches.keys();if(g&&g.active&&!g.waiting&&!g.installing&&all.some(function(n){return n.indexOf('TURBO GRAVEL-sw-cache-')===0;}))await Promise.all(all.filter(function(n){return n.indexOf('BAUHAUS GP-sw-cache-')===0;}).map(function(n){return caches.delete(n);}));}if(!v||v===old)return;if(!old||!navigator.serviceWorker.controller){localStorage.setItem(K,v);return;}var names=(await caches.keys()).filter(function(n){return n.indexOf('-sw-cache-')>0;});await Promise.all(names.map(async function(n){var c=await caches.open(n);await Promise.all((await c.keys()).map(async function(k){if(/\.(wasm|pck)$/.test(k.url))return c.delete(k);var r=await fetch(k.url+'?v='+encodeURIComponent(v),{cache:'no-store'});if(!r.ok)throw r.status;return c.put(k.url,r);}));}));localStorage.setItem(K,v);if(performance.now()<6000)location.reload();}catch(e){}})();</script><meta name='theme-color' content='#1b2230'><meta name='mobile-web-app-capable' content='yes'><meta name='apple-mobile-web-app-capable' content='yes'><meta name='apple-mobile-web-app-status-bar-style' content='black-translucent'><script>(function(){var ctxs=[];function wrap(name){var Orig=window[name];if(!Orig||Orig.__bhWrapped)return;function W(opt){var c=arguments.length?new Orig(opt):new Orig();ctxs.push(c);try{c.addEventListener('statechange',function(){console.log('[AUDIO WEB] state='+c.state);});}catch(e){}return c;}W.prototype=Orig.prototype;W.__bhWrapped=true;window[name]=W;}wrap('AudioContext');wrap('webkitAudioContext');function wake(){for(var i=0;i<ctxs.length;i++){var c=ctxs[i];if(c&&(c.state==='suspended'||c.state==='interrupted')){try{c.resume().catch(function(){});}catch(e){}}}}['pointerdown','touchstart','touchend','keydown','focus','pageshow'].forEach(function(ev){window.addEventListener(ev,wake,{passive:true,capture:true});});document.addEventListener('visibilitychange',function(){if(!document.hidden)wake();});})();</script>
 	</head>
 	<body>
 		<canvas id="canvas">
@@ -112,7 +112,7 @@ body {
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":3028956,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":5209824,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4,"serviceWorker":"index.service.worker.js"};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

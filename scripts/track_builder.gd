@@ -468,13 +468,22 @@ func _control_points() -> Array[Vector3]:
 func _trace_path() -> Array[Vector3]:
 	var flat: Array[Vector3] = [Vector3(0.0, 0.0, 80.0)]
 	var heading := 0.0 # 0 = north, positive = right
+	var steep: PackedFloat32Array = [1.0] # mountain roads: share of the climb per metre
+	var ramps := 0
 	for m: Array in spec["path"]:
 		var is_bend: bool = str(m[0]) != "S"
 		var length: float = deg_to_rad(float(m[1])) * float(m[2]) if is_bend else float(m[1])
 		var bend: float = (1.0 if str(m[0]) == "R" else -1.0) / float(m[2]) if is_bend else 0.0
 		var n: int = maxi(int(roundf(length)), 1)
 		var d: float = length / float(n)
+		# Bends are flatter the tighter they are, every second straight is a real ramp
+		var push: float = lerpf(0.55, 1.0, clampf((float(m[2]) - 24.0) / 56.0, 0.0, 1.0)) if is_bend else 1.15
+		if not is_bend:
+			ramps += 1
+			if ramps % 2 == 0:
+				push = 1.6
 		for _i in range(n):
+			steep.append(push * d)
 			heading += bend * d * 0.5
 			flat.append(flat[-1] + Vector3(sin(heading) * d, 0.0, -cos(heading) * d))
 			heading += bend * d * 0.5
@@ -487,7 +496,59 @@ func _trace_path() -> Array[Vector3]:
 			k += 1
 		var t: float = clampf((u - float(prof[k][0])) / maxf(float(prof[k + 1][0]) - float(prof[k][0]), 0.0001), 0.0, 1.0)
 		flat[i].y = lerpf(float(prof[k][1]), float(prof[k + 1][1]), t if is_climb else smoothstep(0.0, 1.0, t))
+	if is_climb:
+		_shape_climb(flat, steep)
 	return flat
+
+## Gives the even climb of a mountain road its ramps and flatter bends; start, finish and total height stay as they are.
+func _shape_climb(flat: Array[Vector3], steep: PackedFloat32Array) -> void:
+	var n: int = flat.size()
+	var even: PackedFloat32Array = []
+	for i in range(n):
+		even.append(maxf(flat[i].y - flat[maxi(i - 1, 0)].y, 0.0) * steep[i])
+	var sum := 0.0
+	var soft: PackedFloat32Array = []
+	for i in range(n): # changes of slope are spread over about 20 m
+		var v := 0.0
+		for j in range(-10, 11):
+			v += even[clampi(i + j, 0, n - 1)]
+		sum += v
+		soft.append(sum)
+	var top: float = flat[-1].y
+	for i in range(n):
+		flat[i].y = top * soft[i] / sum
+
+func is_climb() -> bool:
+	return str(spec["kind"]) == "hill"
+
+## Boards with the height gained so far, every 25 m, facing the driver.
+func _build_height_boards() -> void:
+	var next := 25.0
+	for i in range(20, sample_n - 20):
+		if points[i].y - points[0].y < next:
+			continue
+		var side: float = 1.0 if int(next / 25.0) % 2 == 0 else -1.0
+		var board_node := Node3D.new()
+		board_node.position = points[i] + normals[i] * (side * (WALL_HALF_WIDTH + 2.4))
+		board_node.rotation.y = atan2(-tangents[i].x, -tangents[i].z)
+		add_child(board_node)
+		for part: Array in [[Vector3(6.6, 2.3, 0.25), Vector3(0, 3.5, 0), HazardLook.SIGNAL_YELLOW], [Vector3(0.3, 6.4, 0.2), Vector3(-2.6, 0.2, -0.1), HazardLook.BLACK], [Vector3(0.3, 6.4, 0.2), Vector3(2.6, 0.2, -0.1), HazardLook.BLACK]]:
+			var mi := MeshInstance3D.new()
+			var box := BoxMesh.new()
+			box.size = part[0]
+			mi.mesh = box
+			mi.material_override = BauhausPalette.make_emissive(part[2], 0.4, 0.6) if part[2] == HazardLook.SIGNAL_YELLOW else BauhausPalette.make_matte(part[2], 0.8, 0.0)
+			mi.position = part[1]
+			board_node.add_child(mi)
+		var txt := Label3D.new()
+		txt.text = "+%d m" % int(next)
+		txt.font_size = 220
+		txt.pixel_size = 0.0075
+		txt.modulate = HazardLook.BLACK
+		txt.outline_size = 0
+		txt.position = Vector3(0, 3.5, 0.15)
+		board_node.add_child(txt)
+		next += 25.0
 
 func _dense_course() -> Array[Vector3]:
 	if spec.has("path"):
@@ -2535,7 +2596,7 @@ func _build_rally_obstacles() -> void:
 			bpos = pos - nor * lat
 		var scale_f: float = rng.randf_range(0.95, 1.40)
 		var rot: float = rng.randf() * TAU
-		var info := { "pos": bpos, "radius": 1.05 * scale_f, "height": 1.9 * scale_f, "kind": "BOULDER", "side": 1 if side > 0.0 else -1, "s": s }
+		var info := { "pos": bpos, "radius": 1.05 * scale_f, "height": 1.9 * scale_f, "kind": "BOULDER", "side": 1 if side > 0.0 else -1, "s": s, "hit": "wood" if solid == "log" else solid }
 		var rk := MeshInstance3D.new()
 		if solid == "log":
 			# Fallen trunk, slanted across the edge of the road: three round posts match its length
@@ -2546,7 +2607,7 @@ func _build_rally_obstacles() -> void:
 			rk.basis = Basis(Vector3.UP.cross(dir).normalized(), dir, Vector3.UP) * Basis.from_scale(Vector3(1.15, 1.0, 1.15))
 			rk.position = bpos + Vector3(0, ROAD_Y + 0.46, 0)
 			for k: float in [-1.15, 1.15]:
-				collision_posts.append({ "pos": bpos + dir * k, "radius": 0.52, "height": 1.0 })
+				collision_posts.append({ "pos": bpos + dir * k, "radius": 0.52, "height": 1.0, "hit": "wood" })
 			info["pos"] = bpos
 			info["radius"] = 0.55
 			info["height"] = 1.0
@@ -2638,7 +2699,7 @@ func _add_knockable(kind: String, pos: Vector3, yaw: float, variant: int) -> voi
 	root.rotation.y = yaw + float(variant % 5) * 0.35
 	add_child(root)
 	knockables.append({
-		"node": root, "home": root.transform, "pos": pos, "floor_y": base_y + rest, "radius": radius,
+		"node": root, "home": root.transform, "pos": pos, "floor_y": base_y + rest, "radius": radius, "kind": kind,
 		"hit": false, "settled": false, "vel": Vector3.ZERO, "ang_vel": Vector3.ZERO,
 	})
 
@@ -2697,7 +2758,7 @@ func _build_circuit_furniture() -> void:
 			bm.rotation.y = atan2((sp["tan"] as Vector3).x, (sp["tan"] as Vector3).z)
 			add_child(bm)
 			for e: float in [-0.62, 0.62]:
-				collision_posts.append({ "pos": pos + (sp["normal"] as Vector3) * e, "radius": 0.58, "height": 1.15 })
+				collision_posts.append({ "pos": pos + (sp["normal"] as Vector3) * e, "radius": 0.58, "height": 1.15, "hit": "rock" })
 
 	if joker != null:
 		# Sign in the wedge where both roads have separated
@@ -2828,6 +2889,16 @@ func _build_fixed_pacenotes() -> void:
 		if k > k0 and cum_len[k] - cum_len[k0] > 28.0:
 			pacenotes.append({ "kind": "DOWN", "dir": 0, "grade": 0, "label": "STEIL BERGAB", "s": cum_len[k0], "s_end": cum_len[k0] + 6.0 })
 		k += 1
+	k = 4
+	while is_climb() and k < sample_n - 4:
+		var k0: int = k
+		var top_slope := 0.0
+		while k < sample_n - 4 and slopes[k] > 0.20:
+			top_slope = maxf(top_slope, slopes[k])
+			k += 1
+		if k > k0 and cum_len[k] - cum_len[k0] > 28.0:
+			pacenotes.append({ "kind": "UP", "dir": 0, "grade": 0, "label": "STEILRAMPE %d%%" % int(roundf(top_slope * 100.0)), "s": cum_len[k0], "s_end": cum_len[k0] + 6.0 })
+		k += 1
 
 	pacenotes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a["s"]) < float(b["s"])
@@ -2861,6 +2932,8 @@ func _place_scenic_props() -> void:
 	var is_climb: bool = str(spec["kind"]) == "hill"
 	var snow_from: float = float(spec.get("snow_line", -INF if biome == "schneenacht" else INF))
 	_place_village()
+	if is_climb:
+		_build_height_boards()
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2026 + hash(str(spec["id"])) % 10000
