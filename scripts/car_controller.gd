@@ -150,6 +150,8 @@ var _prev_rear_l := Vector3.ZERO
 var _prev_rear_r := Vector3.ZERO
 var _has_prev_rear := false
 var throttle_now: float = 0.0 # accelerator as last applied, for the engine sound
+var wear := CarWear.new()
+var _engine_smoke: CPUParticles3D
 var offtrack_level: int = 0 # surface id, see SurfaceCatalog
 var on_joker: bool = false # on the detour of a rallycross circuit
 var joker_s: float = -1.0 # distance on that detour, -1 on the main road
@@ -288,6 +290,7 @@ func _build_visuals() -> void:
 	var body := CarModel.create_body(car_model_path, body_color, accent_color)
 	if body != null:
 		_body_node.add_child(body)
+		wear.add_part(body, false)
 
 	# 4 rotating wheels placed per-car model (front 2 inside steer pivots)
 	var w_positions: Array[Vector3] = [
@@ -306,6 +309,7 @@ func _build_visuals() -> void:
 		if wheel != null:
 			wheel.scale = Vector3.ONE * car_wheel_scale
 			pivot.add_child(wheel)
+			wear.add_part(wheel, true)
 			_wheels.append(wheel)
 
 	# Subtle crisp player overhead diamond/ring marker for instant readability from the wide camera
@@ -407,6 +411,10 @@ func _build_visuals() -> void:
 	_boost_flame.direction = Vector3(0, 0.12, 1.0)
 	_boost_flame.spread = 18.0
 	_boost_flame.amount = 28
+
+	_engine_smoke = _make_particle_emitter(Vector3(0.0, 0.95, -1.25), 0.5, Color(0.30, 0.30, 0.32, 0.24), 1.6, 1.1)
+	_engine_smoke.gravity = Vector3(0, 2.6, 0)
+	_engine_smoke.amount = 14
 
 	_exhaust = ExhaustFx.new()
 	_exhaust.setup(car_id)
@@ -692,6 +700,7 @@ func reset_to_track(silent: bool = false) -> void:
 
 func apply_impact(impulse_vec: Vector3, intensity: float, trigger_tumble: bool, out_bounds: bool = false) -> void:
 	velocity += impulse_vec
+	wear.hit(-(global_transform.basis.inverse() * impulse_vec).rotated(Vector3.UP, -heading), intensity)
 	var clamped_i: float = clampf(intensity, 0.15, 1.5)
 	if _crash_sparks:
 		_crash_sparks.restart()
@@ -1716,6 +1725,9 @@ func _update_visuals(delta: float) -> void:
 		_set_spark_color(BauhausPalette.YELLOW)
 
 	_boost_flame.emitting = boost_timer > 0.0
+	if not airborne:
+		wear.drive(delta, offtrack_level, speed, is_sliding)
+	_engine_smoke.emitting = wear.is_smoking()
 
 	# Persistent surface-colored tire marks (burnout launch / rubber / golden sand rut / dark mud track!)
 	if skidmarks != null and not airborne and (is_sliding or wheelspin > 0.22 or offtrack_level > 0 or (braking_visual and speed > 18.0)):

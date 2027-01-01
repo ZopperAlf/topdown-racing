@@ -11,7 +11,7 @@ static func pages() -> Array:
 			["Start", "Gib schon vor der Ampel dosiert Gas und halte die Nadel im grünen Bereich. Bei LOS kurz loslassen und neu Gas geben: Das gibt Extra-Schub. Überdrehst du, drehen die Räder durch."],
 			["Drift und Turbo", "Halte in der Kurve DRIFT und lenke. Je länger der Drift, desto voller der Balken. Beim Loslassen bekommst du einen Turbo in zwei Stufen."],
 			["Untergrund", "Asphalt hat am meisten Halt, Eis und Pfützen am wenigsten. Matsch, Bäche und Verwehungen bremsen. Beim Tacho steht, worauf du gerade fährst."],
-			["Ansagen", "Oben erscheint, was als Nächstes kommt: Kurven, Kuppen, Bäche und Hindernisse. Rot heißt: stark bremsen."],
+			["Ansagen", "Oben erscheint, was als Nächstes kommt: Kurven, Kuppen, Bäche und Hindernisse. Rot heißt: stark bremsen. Der Co-Pilot sagt es dir auch über Funk, abschalten kannst du ihn in den Einstellungen."],
 		]],
 		["STEUERUNG", [
 			["Tastatur", "WASD oder Pfeile: fahren und lenken  ·  Leertaste oder Umschalt: Drift\nR: zurück auf die Strecke  ·  Esc: Pause"],
@@ -40,7 +40,7 @@ static func pages() -> Array:
 			["Tagesstrecke", "Jeden Tag eine Strecke, die für alle gleich ist. Du kannst sie beliebig oft versuchen."],
 		]],
 		["MÜNZEN", [
-			["Medaillen", "Auf Etappen und Pässen gibt es Bronze, Silber und Gold für Zielzeiten, im Rallye-Cross für die Plätze, im Zufallsmodus für die Entfernung. Während der Fahrt siehst du, welche Medaille noch drin ist."],
+			["Medaillen", "Auf Etappen und Pässen gibt es Bronze, Silber und Gold für Zielzeiten, im Rallye-Cross für die Plätze, im Zufallsmodus für die Entfernung. Während der Fahrt siehst du, welche Medaille noch drin ist. Jede Autoklasse (C, B, B+, A, S) hat eigene Zielzeiten: Auch im FIRTH ist Gold möglich."],
 			["Münzen", "Jede neue Medaille bringt ihre Münze: Bronze zählt %d, Silber %d und Gold %d Punkte. Gold auf Anhieb bringt alle drei. Meisterschaften zahlen doppelt. Danach gibt es für jede Zielankunft eine Bronzemünze." % [v[1], v[2], v[3]]],
 			["Freischaltungen", "Am Anfang sind der Sonnenwald, FIRTH und VALENZA frei. Weitere Modi, Landschaften und Autos kaufst du im Hauptmenü unter FREISCHALTUNGEN."],
 			["Speichern", "Zeiten, Punkte und Freischaltungen werden auf diesem Gerät gespeichert. Löschst du die Browserdaten, sind sie weg."],

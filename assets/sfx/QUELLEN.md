@@ -25,6 +25,10 @@ frei nutzbar, auch verändert und kommerziell, ohne Pflicht zur Namensnennung. W
 | Watersplash | Sheyvan | https://freesound.org/people/Sheyvan/sounds/469608/ | CC0 1.0 | `splash_*`, `water_in`, `water_out` |
 | Walking through water | rosenberg3 | https://freesound.org/people/rosenberg3/sounds/627004/ | CC0 1.0 | `splash_*`, `water_in`, `water_out` |
 
+Die Funkansagen `voice_*` (`tools/make_copilot.py`) sind mit dem Sprachprogramm Piper (https://github.com/OHF-voice/piper1-gpl, nur als Werkzeug benutzt, nicht im Spiel enthalten)
+und der Stimme „thorsten medium“ erzeugt (https://huggingface.co/rhasspy/piper-voices). Sie beruht auf den Aufnahmen von Thorsten Müller, **CC0 1.0**: https://github.com/thorstenMueller/Thorsten-Voice. Danke!
+Funkklang, Rauschen und Knacken sind synthetisch.
+
 Alle Aufnahmen wurden geschnitten, auf konstante Drehzahl umgerechnet, entrauscht und im Klang angepasst.
 Fünf- und Sechszylinder (Monza, Alpen) sind aus den Vierzylinder-Aufnahmen umgebaut.
 Die Signale `ui_*` (`tools/make_ui.mjs`) und die Umgebung `amb_*` (`tools/make_ambience.mjs`) sind vollständig synthetisch und enthalten keine fremden Aufnahmen.

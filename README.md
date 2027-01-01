@@ -10,6 +10,8 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 
 **Karriere:** Am Anfang ist die Rallye im Sonnenwald frei. Jede neue Medaille bringt Münzen (Bronze 1, Silber 2, Gold 5 Punkte), in allen Modi. Im Menü **Freischaltungen** kaufst du damit weitere Modi, Landschaften und Autos (Preise in `scripts/career.gd`).
 
+**Autoklassen:** Jede Klasse (C, B, B+, A, S) hat eigene Zielzeiten, Gold ist also mit jedem Auto möglich. Der **Co-Pilot** sagt Kurven und Hindernisse über Funk an (abschaltbar in den Einstellungen).
+
 ## Steuerung
 **PC:**
 - `WASD` / `Pfeiltasten` — Fahren & Menü-Navigation

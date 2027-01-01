@@ -131,18 +131,58 @@ uniform vec4 albedo_set[%d] : source_color;
 uniform vec4 emission_set[%d] : source_color;
 uniform vec4 surface_set[%d]; // metallic, roughness, clearcoat, clearcoat roughness
 uniform float glow_set[%d];
+// traces of driving, see CarWear
+uniform float dirt = 0.0;
+uniform vec4 dirt_col : source_color = vec4(0.4, 0.3, 0.2, 1.0);
+uniform float dirt_all_over = 0.0; // wheels
+uniform vec4 dents[6]; // place, depth
+uniform int dent_count = 0;
 varying flat int slot;
+varying vec3 place;
+varying float hurt;
+float hash3(ivec3 c) { // integers: sine hashes differ between graphics chips
+	uint n = uint(c.x) * 73856093u ^ uint(c.y) * 19349663u ^ uint(c.z) * 83492791u;
+	n = (n ^ (n >> 13u)) * 1274126177u;
+	return float((n ^ (n >> 16u)) & 65535u) / 65535.0;
+}
+float blotches(vec3 p) {
+	vec3 f = fract(p);
+	ivec3 i = ivec3(floor(p));
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(hash3(i), hash3(i + ivec3(1, 0, 0)), f.x), mix(hash3(i + ivec3(0, 1, 0)), hash3(i + ivec3(1, 1, 0)), f.x), f.y),
+		mix(mix(hash3(i + ivec3(0, 0, 1)), hash3(i + ivec3(1, 0, 1)), f.x), mix(hash3(i + ivec3(0, 1, 1)), hash3(i + ivec3(1, 1, 1)), f.x), f.y), f.z);
+}
 void vertex() {
 	slot = int(UV.x + 0.5);
+	place = VERTEX;
+	hurt = 0.0;
+	for (int i = 0; i < dent_count; i++) {
+		float f = (1.0 - smoothstep(0.10, 0.95, distance(place, dents[i].xyz))) * dents[i].w;
+		vec3 inward = normalize(vec3(-dents[i].x, -0.25 * step(0.9, dents[i].y) - 0.05, -dents[i].z));
+		VERTEX += inward * f * 0.60 * (0.45 + 1.1 * blotches(place * 5.0 + 20.0));
+		hurt = max(hurt, f);
+	}
 }
 void fragment() {
 	vec4 surf = surface_set[slot];
-	ALBEDO = albedo_set[slot].rgb;
-	METALLIC = surf.x;
-	ROUGHNESS = surf.y;
-	CLEARCOAT = surf.z;
+	vec3 paint = albedo_set[slot].rgb;
+	float mud = 0.0;
+	if (hurt > 0.02) { // scratches down to the metal
+		float scratch = smoothstep(0.52, 0.66, blotches(place * vec3(11.0, 24.0, 3.0) + 50.0) + hurt * 0.22 - 0.10);
+		paint = mix(paint * (1.0 - 0.45 * hurt), vec3(0.20, 0.19, 0.18), scratch * min(hurt * 1.8, 0.9));
+	}
+	if (dirt > 0.0) { // from below and behind, the roof stays readable
+		float spots = blotches(place * 3.0 + 30.0) * 0.40 + blotches(place * 9.0 + 70.0) * 0.32 + blotches(place * 24.0 + 90.0) * 0.28;
+		float reach = mix(mix(1.02, 0.34, clamp((place.y - 0.30) / 0.75, 0.0, 1.0)) + 0.14 * smoothstep(0.6, 1.9, place.z), 0.80, dirt_all_over);
+		mud = smoothstep(spots - 0.16, spots + 0.42, dirt * reach) * smoothstep(0.0, 0.10, dirt) * 0.88;
+		paint = mix(paint, dirt_col.rgb * (0.78 + 0.3 * spots), mud);
+	}
+	ALBEDO = paint;
+	METALLIC = surf.x * (1.0 - mud);
+	ROUGHNESS = mix(surf.y, 0.95, max(mud, hurt * 0.6));
+	CLEARCOAT = surf.z * (1.0 - max(mud, hurt));
 	CLEARCOAT_ROUGHNESS = surf.w;
-	EMISSION = emission_set[slot].rgb * glow_set[slot];
+	EMISSION = emission_set[slot].rgb * glow_set[slot] * (1.0 - 0.6 * mud);
 }
 """ % [MAX_MATERIALS, MAX_MATERIALS, MAX_MATERIALS, MAX_MATERIALS]
 	return _shader

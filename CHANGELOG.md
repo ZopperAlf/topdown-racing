@@ -2,6 +2,13 @@
 
 ## Unreleased (2026-12-31)
 
+### Co-Pilot, Schmutz, Autoklassen, schneller Start (2027-01-01)
+- **Co-Pilot:** Deutsche Funkansagen zu Kurven, Hindernissen, Joker und letzter Runde, mit Rauschen und Knacken. Abschaltbar in den Einstellungen (`scripts/co_pilot.gd`, Clips aus `tools/make_copilot.py`).
+- **Schmutz und Schäden:** Autos werden je nach Untergrund schmutzig, bekommen Beulen und rauchen nach harten Treffern. Nur Optik, zu jedem Start ist das Auto wieder heil (`scripts/car_wear.gd`).
+- **Autoklassen:** C, B, B+, A und S haben eigene Zielzeiten für Etappen, Meisterschaften und Bergrennen.
+- **Schneller Start im Browser unter Windows:** Ungenutzte Shader-Varianten werden nicht mehr gebaut (`html/head_include` in `export_presets.cfg`), Strecken teilen sich ihre Shader. Erster Start in Firefox auf dem Testrechner: 10 statt 74 Sekunden.
+- **Keine Ruckler mehr** an der Ampel, nach dem Start und beim ersten Aufprall: Alle Effekte werden vor dem Start einmal gezeichnet (`scripts/prewarm.gd`).
+
 ### Karriere: Münzen und Freischaltungen (2027-01-01)
 - Am Anfang ist nur die Rallye im **Sonnenwald** frei (fünf Etappen und Meisterschaft), mit FIRTH und VALENZA. Alles andere ist ausgegraut und zeigt seinen Preis.
 - **Münzen in allen Modi:** Bronze zählt 1, Silber 2, Gold 5 Punkte auf einem gemeinsamen Konto. Jede neue Medaille zahlt einmal, Meisterschaften doppelt, jede weitere Zielankunft eine Bronzemünze. Im Zufallsmodus zählt die Entfernung; die Tagesstrecke zahlt jeden Tag neu.

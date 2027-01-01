@@ -60,6 +60,8 @@ const HITS := { "crash": 3, "bump": 4, "wall": 3, "rock": 2, "ice": 2, "wood": 3
 const HIT_DB := { "barrel": -3.0, "cone": -6.0, "tires": -2.0, "hay": -4.0 }
 var _hits: Dictionary = {}
 var _last_hit: Dictionary = {}
+var _voice: AudioStreamPlayer
+var _voice_clips: Dictionary = {} # see CoPilot
 var _wet_player: AudioStreamPlayer
 var _last_wet_db: float = -80.0
 ## Loudness of wheels in water per surface id: puddle, stream, wet asphalt
@@ -158,6 +160,12 @@ func _ready() -> void:
 		p.bus = "Master"
 		add_child(p)
 		_sfx_players.append(p)
+
+	_voice = AudioStreamPlayer.new()
+	_voice.volume_db = -5.0
+	add_child(_voice)
+	for clip: String in CoPilot.clips():
+		_voice_clips[clip] = load("res://assets/sfx/voice_%s.wav" % clip)
 
 	for kind: String in HITS:
 		_hits[kind] = range(HITS[kind]).map(func(i: int) -> AudioStreamWAV: return load("res://assets/sfx/%s_%d.wav" % [kind, i]))
@@ -547,6 +555,8 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 	var target_eng_db := (-12.0 + share * 6.0) if revving_at_line else (-14.5 + minf(s * 0.5 + revs * 0.5, 1.0) * 5.0 + (2.0 if boost_active else 0.0) + maxf(_strain, 0.0) * 1.5)
 	if _shift_t > 0.0:
 		target_eng_db -= 4.0
+	if _voice.playing:
+		target_eng_db -= 4.0
 	_eng_pitch = lerpf(_eng_pitch, target_pitch, 0.28 if revving_at_line else 0.18)
 	_set_player_params(
 		_engine_player,
@@ -637,6 +647,16 @@ func _play_clip(kind: String, db: float, pitch: float = 1.0) -> void:
 		i = (i + 1) % clips.size() # never the same one twice in a row
 	_last_hit[kind] = i
 	_play(clips[i], db, pitch)
+
+## Co-driver over the radio; the engine steps back a little meanwhile.
+func say(clip: String) -> void:
+	if clip == "" or muted or _app_suspended or not CoPilot.is_enabled():
+		return
+	_voice.stream = _voice_clips[clip]
+	_voice.play()
+
+func is_talking() -> bool:
+	return _voice.playing
 
 func play_thunder(intensity: float = 1.0) -> void:
 	var iv: float = clampf(intensity, 0.25, 1.0)

@@ -145,6 +145,7 @@ var _terrain_nodes: Array[Node] = []
 var _scenic_nodes: Array[Node] = []
 var _terrain_mat: ShaderMaterial
 static var _scene_cache: Dictionary = {}
+static var _shader_cache: Dictionary = {} # code -> Shader: building one takes long in browsers, so tracks share them
 static var _mesh_parts_cache: Dictionary = {}
 
 static func _load_cached_scene(path: String) -> PackedScene:
@@ -1319,8 +1320,7 @@ func _build_rolling_terrain() -> void:
 		slices.append(am)
 
 	# Stylized Art of Rally golden-hour Nordic meadow / ochre moss / slate cliff shader!
-	var terrain_shader := Shader.new()
-	terrain_shader.code = """
+	var terrain_shader := _shared_shader("""
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 
@@ -1383,7 +1383,7 @@ void fragment() {
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.08;
 }
-"""
+""")
 	var tmat := ShaderMaterial.new()
 	tmat.shader = terrain_shader
 	_terrain_mat = tmat
@@ -1451,8 +1451,7 @@ func _build_gravel_shoulder() -> void:
 				st.set_normal(sn); st.set_uv(Vector2(ux_c, v1)); st.add_vertex(c1)
 				st.set_normal(sn); st.set_uv(Vector2(ux_c, v0)); st.add_vertex(c0)
 
-	var gsh := Shader.new()
-	gsh.code = """
+	var gsh := _shared_shader("""
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
@@ -1504,7 +1503,7 @@ void fragment() {
 	ROUGHNESS = mix(0.90, 0.98, to_c);
 	SPECULAR = 0.06;
 }
-"""
+""")
 	var gmat := ShaderMaterial.new()
 	gmat.shader = gsh
 	var zone_lo: PackedColorArray = []
@@ -1555,8 +1554,7 @@ func _build_road_mesh() -> void:
 		st.set_normal(road_n3); st.set_uv(Vector2(1.0, v0)); st.add_vertex(r0)
 
 	# Procedural high-contrast tarmac shader (AND multi-surface Rallye transitions along UV.y!)
-	var rsh := Shader.new()
-	rsh.code = """
+	var rsh := _shared_shader("""
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
@@ -1639,9 +1637,9 @@ void fragment() {
 
 	float groove = exp(-pow((uv.x - 0.34) * 9.5, 2.0)) + exp(-pow((uv.x - 0.66) * 9.5, 2.0));
 	float at = uv.y * 600.0 + (patch_n - 0.5) * 11.0;
-	vec4 g = ground(sec_id[0], uv, grain, patch_n, clump_n, pebble, ripple, groove, edge);
-	for (int i = 1; i < sec_count; i++) {
-		float m = smoothstep(sec_at[i] - 11.0, sec_at[i] + 11.0, at);
+	vec4 g = vec4(0.0);
+	for (int i = 0; i < sec_count; i++) { // ground() in one place only: browsers need long to build every copy of it
+		float m = i == 0 ? 1.0 : smoothstep(sec_at[i] - 11.0, sec_at[i] + 11.0, at);
 		if (m > 0.0) {
 			g = mix(g, ground(sec_id[i], uv, grain, patch_n, clump_n, pebble, ripple, groove, edge), m);
 		}
@@ -1650,7 +1648,7 @@ void fragment() {
 	ROUGHNESS = g.a;
 	SPECULAR = 0.22;
 }
-"""
+""")
 	var rmat := ShaderMaterial.new()
 	rmat.shader = rsh
 	var ids := _surf_id.duplicate()
@@ -1977,9 +1975,15 @@ func get_grid_transform(slot_index: int) -> Dictionary:
 		"s": s,
 	}
 
+static func _shared_shader(code: String) -> Shader:
+	if not _shader_cache.has(code):
+		var sh := Shader.new()
+		sh.code = code
+		_shader_cache[code] = sh
+	return _shader_cache[code]
+
 func _create_water_shader() -> void:
-	_water_shader = Shader.new()
-	_water_shader.code = """
+	_water_shader = _shared_shader("""
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 
@@ -2045,13 +2049,12 @@ void fragment() {
 		METALLIC = 0.08;
 	}
 }
-"""
+""")
 
 ## Rainwater puddle: soft merged blobs that mirror sky and clouds, a wet dark rim on the ground and a bright
 ## water edge. The mirrored colors are unlit, otherwise warm sunlight turns the blue into muddy grey.
 func _create_puddle_shader() -> void:
-	_puddle_shader = Shader.new()
-	_puddle_shader.code = """
+	_puddle_shader = _shared_shader("""
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx, shadows_disabled;
 
@@ -2125,7 +2128,7 @@ void fragment() {
 	ROUGHNESS = mix(0.85, 0.12, water);
 	SPECULAR = 0.35 * water;
 }
-"""
+""")
 
 ## Deterministic blob layout: one main pool, two lobes and a small separate splash.
 func _make_puddle_blobs(seed_v: float) -> PackedVector3Array:
@@ -2565,8 +2568,7 @@ func _build_patches() -> void:
 	if count == 0:
 		return
 	var kinds: Array = BIOME_GROUND[spec["biome"]]["soft"]
-	var sh := Shader.new()
-	sh.code = """
+	var sh := _shared_shader("""
 shader_type spatial;
 render_mode cull_disabled, shadows_disabled;
 uniform vec3 blobs[4];
@@ -2599,7 +2601,7 @@ void fragment() {
 	ALPHA = body * 0.97 * COLOR.a;
 	ROUGHNESS = mix(0.95, 0.10, gloss);
 }
-"""
+""")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(str(spec["id"])) + 11
 	for i in range(count):

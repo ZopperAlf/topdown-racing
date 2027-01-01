@@ -499,6 +499,7 @@ var _pause_root: Control
 var _mute_btn: Button
 var _touch_btn: Button
 var _assist_btn: Button
+var _copilot_btn: Button
 var _touch_ui_on: bool = false
 var _menu_box: PanelContainer
 var _menu_kicker: Label
@@ -1497,10 +1498,16 @@ func _build_settings() -> void:
 		_refresh_assist_btn()
 	)
 	_refresh_assist_btn()
-	for tb: Button in [_mute_btn, _music_btn, _touch_btn, _assist_btn, _vib_btn]:
+	_copilot_btn = _make_button("", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
+	_copilot_btn.pressed.connect(func():
+		CoPilot.set_enabled(not CoPilot.is_enabled())
+		_refresh_copilot_btn()
+	)
+	_refresh_copilot_btn()
+	for tb: Button in [_mute_btn, _music_btn, _copilot_btn, _touch_btn, _assist_btn, _vib_btn]:
 		tb.custom_minimum_size = Vector2(124, 48)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		(toggles if tb == _mute_btn or tb == _music_btn else toggles2).add_child(tb)
+		(toggles if tb in [_mute_btn, _music_btn, _copilot_btn] else toggles2).add_child(tb)
 
 	_gfx_lbl = _make_label("GRAFIKSTUFE", 12, Color(0.92, 0.88, 0.80, 0.78), HORIZONTAL_ALIGNMENT_CENTER)
 	vb.add_child(_gfx_lbl)
@@ -1702,6 +1709,9 @@ func close_unlocks() -> void:
 func set_music_label(text: String) -> void:
 	_music_btn.text = text
 
+func _refresh_copilot_btn() -> void:
+	_copilot_btn.text = "CO-PILOT: AN" if CoPilot.is_enabled() else "CO-PILOT: AUS"
+
 func _refresh_assist_btn() -> void:
 	_assist_btn.text = "FAHRHILFE: AN" if DriveAssist.is_enabled() else "FAHRHILFE: AUS"
 
@@ -1878,7 +1888,7 @@ func _get_active_nav_buttons() -> Array[Button]:
 		out.append_array(_unlock_btns)
 		out.append(_unlock_back_btn)
 	elif _settings_root and _settings_root.visible:
-		out.append_array([_mute_btn, _music_btn, _touch_btn, _assist_btn])
+		out.append_array([_mute_btn, _music_btn, _copilot_btn, _touch_btn, _assist_btn])
 		if _vib_btn.visible:
 			out.append(_vib_btn)
 		out.append_array(_gfx_btns)
@@ -2965,7 +2975,7 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_gfx_lbl, 28 if is_port else (18 if is_mob else 12))
 	_set_fs(_settings_open_btn, 28 if is_port else (19 if is_mob else 13))
 	_settings_open_btn.custom_minimum_size = Vector2(0.0, 74.0 if is_port else (52.0 if is_mob else 36.0))
-	for tb: Button in [_mute_btn, _music_btn, _touch_btn, _assist_btn, _vib_btn]:
+	for tb: Button in [_mute_btn, _music_btn, _copilot_btn, _touch_btn, _assist_btn, _vib_btn]:
 		_set_fs(tb, 38 if is_port else (26 if is_mob else 15))
 		tb.custom_minimum_size = Vector2(300.0, 112.0) if is_port else (Vector2(190.0, 74.0) if is_mob else Vector2(124.0, 48.0))
 	for gb: Button in _gfx_btns:
