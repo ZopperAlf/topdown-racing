@@ -7,6 +7,7 @@
 - **Schmutz und Schäden:** Autos werden je nach Untergrund schmutzig, bekommen Beulen und rauchen nach harten Treffern. Nur Optik, zu jedem Start ist das Auto wieder heil (`scripts/car_wear.gd`).
 - **Autoklassen:** C, B, B+, A und S haben eigene Zielzeiten für Etappen, Meisterschaften und Bergrennen.
 - **Schneller Start im Browser unter Windows:** Ungenutzte Shader-Varianten werden nicht mehr gebaut (`html/head_include` in `export_presets.cfg`), Strecken teilen sich ihre Shader. Erster Start in Firefox auf dem Testrechner: 10 statt 74 Sekunden.
+- **Startampel:** Das Fenster bleibt immer gleich groß, egal welcher Text darin steht.
 - **Keine Ruckler mehr** an der Ampel, nach dem Start und beim ersten Aufprall: Alle Effekte werden vor dem Start einmal gezeichnet (`scripts/prewarm.gd`).
 
 ### Karriere: Münzen und Freischaltungen (2027-01-01)

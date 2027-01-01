@@ -483,12 +483,14 @@ class LaunchRpmGauge extends Control:
 			elif is_red:
 				draw_rect(Rect2(x, h * 0.84, sw, maxf(2.5, h * 0.045)), Color("#FF2D1E"), true)
 
+# Longest texts of the start light panel
+const COUNTDOWN_TITLES: Array[String] = ["ACHTUNG!", "ÜBERDREHT!", "PERFEKT!"]
+const COUNTDOWN_HINTS: Array[String] = ["BELIEBIGE TASTE / TIPPEN", "ÜBERDREHT · KURZ LOSLASSEN!", "OPTIMAL · TIPPEN ZUM HALTEN", "LOSLASSEN & NEU GAS!"]
 var _countdown_center: CenterContainer
 var _countdown_lights: RallyStartLights
 var _countdown_rpm: LaunchRpmGauge
 var _countdown_lbl: Label
 var _countdown_sub_lbl: Label
-var _countdown_anim: float = 0.0
 var _countdown_fading: bool = false
 var _countdown_alpha: float = 1.0
 var _finish_root: Control
@@ -2208,10 +2210,6 @@ func _process(delta: float) -> void:
 		_banner_timer -= delta
 		if _banner_timer <= 0.0:
 			_banner_panel.visible = false
-	if _countdown_anim > 0.0:
-		_countdown_anim = maxf(_countdown_anim - delta * 2.8, 0.0)
-		var sc: float = 1.0 + _countdown_anim * 0.10
-		_countdown_panel.scale = Vector2(sc, sc)
 	if _countdown_fading and _countdown_panel.visible:
 		_countdown_alpha = maxf(_countdown_alpha - delta * 3.2, 0.0)
 		_countdown_panel.modulate.a = _countdown_alpha
@@ -2345,8 +2343,13 @@ func show_countdown_lights(lit_count: int, is_go: bool, status_override: String 
 	else:
 		_countdown_lbl.text = "ACHTUNG!" if lit_count >= 3 else "BEREIT"
 		_countdown_lbl.add_theme_color_override("font_color", Color("#FFC226") if lit_count >= 3 else Color(0.95, 0.90, 0.80, 0.85))
-	_countdown_panel.pivot_offset = _countdown_panel.size * 0.5
-	_countdown_anim = 1.0 if is_go else 0.30
+
+## Keeps the label as wide as its longest text, so that the panel around it never changes its size.
+func _reserve_width(lbl: Label, texts: Array[String]) -> void:
+	var w := 0.0
+	for txt: String in texts:
+		w = maxf(w, lbl.get_theme_font("font").get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl.get_theme_font_size("font_size")).x)
+	lbl.custom_minimum_size.x = ceilf(w) + 2.0
 
 func set_launch_rpm_style(p_style: String) -> void:
 	if _countdown_rpm:
@@ -2952,8 +2955,8 @@ func _apply_responsive_layout() -> void:
 			_countdown_rpm.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 			_countdown_rpm.custom_minimum_size = Vector2(280.0, 240.0) if is_port else (Vector2(210.0, 178.0) if is_mob else Vector2(158.0, 134.0))
 	_set_fs(_countdown_sub_lbl, 24 if is_port else (18 if is_mob else 12))
-	if _countdown_panel:
-		_countdown_panel.pivot_offset = _countdown_panel.size * 0.5
+	_reserve_width(_countdown_lbl, COUNTDOWN_TITLES)
+	_reserve_width(_countdown_sub_lbl, COUNTDOWN_HINTS)
 
 	# 4. Finish & Pause overlays
 	if _finish_card:
