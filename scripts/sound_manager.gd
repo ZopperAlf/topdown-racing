@@ -17,6 +17,30 @@ const MUSIC_DB := [-80.0, -20.0, -11.0]
 
 var music_level: int = 2
 var _music_player: AudioStreamPlayer
+
+## Quiet surroundings, rendered by tools/make_ambience.mjs. Beds are loops that fade over, calls are single animals.
+const AMB_DB := -13.5
+const AMB_BEDS: Array[String] = ["wind", "howl", "sand", "rain", "crickets", "jungle"]
+## biome -> [calls by day, calls by night, shortest and longest pause in seconds]
+const AMB_CALLS := {
+	"sonnenwald": [["finch", "tit", "blackbird", "finch", "tit", "cuckoo", "woodpecker"], ["owl"], 2.5, 7.0],
+	"regenwald": [["jungle_a", "jungle_b", "frog"], ["frog", "frog", "jungle_b"], 3.0, 8.0],
+	"wueste": [["hawk"], ["owl"], 14.0, 28.0],
+	"schneenacht": [["raven"], ["owl"], 12.0, 26.0],
+}
+var _amb_beds: Dictionary = {} # name -> AudioStreamPlayer
+var _amb_db: Dictionary = {} # name -> loudness now
+var _amb_want: Dictionary = {} # name -> wanted loudness relative to AMB_DB
+var _amb_calls: Dictionary = {} # name -> AudioStreamWAV
+var _amb_voices: Array[AudioStreamPlayer] = []
+var _amb_key: String = ""
+var _amb_biome: String = ""
+var _amb_night: bool = false
+var _amb_rainy: bool = false
+var _amb_level: float = -80.0
+var _amb_wait: float = 3.0
+var _amb_last: String = ""
+var _amb_t: float = 0.0
 var _music_track: String = ""
 var _music_want: String = ""
 var _music_duck: float = 0.0
@@ -109,6 +133,20 @@ func _ready() -> void:
 	_music_player = AudioStreamPlayer.new()
 	_music_player.volume_db = _music_db
 	add_child(_music_player)
+	for bed: String in AMB_BEDS:
+		var bp := AudioStreamPlayer.new()
+		bp.stream = load("res://assets/sfx/amb_%s.wav" % bed)
+		bp.volume_db = -80.0
+		add_child(bp)
+		_amb_beds[bed] = bp
+		_amb_db[bed] = -50.0
+	for row: Array in AMB_CALLS.values():
+		for id: String in row[0] + row[1]:
+			_amb_calls[id] = load("res://assets/sfx/amb_%s.wav" % id)
+	for i in range(2):
+		var vp := AudioStreamPlayer.new()
+		add_child(vp)
+		_amb_voices.append(vp)
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS_PATH) == OK:
 		music_level = clampi(int(cf.get_value("audio", "music", 2)), 0, 2)
@@ -155,6 +193,11 @@ func _notification(what: int) -> void:
 				_music_db = -40.0
 				_music_player.volume_db = _music_db
 				_music_player.stream_paused = true
+			for bed: String in _amb_beds: # comes back by itself through _update_ambience
+				_amb_db[bed] = -50.0
+				(_amb_beds[bed] as AudioStreamPlayer).stream_paused = true
+			for av: AudioStreamPlayer in _amb_voices:
+				av.stop()
 			for sp: AudioStreamPlayer in _sfx_players:
 				if sp.playing:
 					sp.stop()
@@ -165,6 +208,87 @@ func _notification(what: int) -> void:
 				start_loops()
 		NOTIFICATION_WM_CLOSE_REQUEST:
 			_log_event("WM_CLOSE_REQUEST")
+
+## Called every frame: what can be heard around the track. height 0..1 = share of a mountain road already climbed,
+## level_db lowers everything, for example while the game is paused.
+func set_ambience(biome: String, weather: String, night: bool, height: float, level_db: float) -> void:
+	_amb_level = level_db
+	var high: float = snappedf(height, 0.05)
+	var key := "%s|%s|%s|%.2f" % [biome, weather, night, high]
+	if key == _amb_key:
+		return
+	_amb_key = key
+	_amb_biome = biome
+	_amb_night = night
+	_amb_rainy = weather == "rain" or weather == "storm"
+	_amb_want.clear()
+	match biome:
+		"sonnenwald":
+			_amb_want["wind"] = lerpf(-5.0, 0.0, high)
+			if night and not _amb_rainy:
+				_amb_want["crickets"] = -7.0
+		"regenwald":
+			_amb_want["wind"] = -7.0
+			_amb_want["crickets" if night else "jungle"] = -11.0 if _amb_rainy else -5.0
+		"wueste":
+			_amb_want["sand"] = 4.0 if weather == "sand" else -5.0
+			_amb_want["howl"] = -2.0 if weather == "sand" else -11.0
+			if night and weather != "sand":
+				_amb_want["crickets"] = -12.0
+		"schneenacht":
+			_amb_want["howl"] = 1.0 if weather == "storm" or weather == "snow" else -4.0
+			_amb_want["wind"] = -8.0
+	if high > 0.3: # the higher, the more wind whistles over the ridge
+		_amb_want["howl"] = maxf(float(_amb_want.get("howl", -80.0)), lerpf(-14.0, 1.0, (high - 0.3) / 0.7))
+	if weather == "fog": # fog swallows the distance
+		for bed: String in _amb_want:
+			_amb_want[bed] -= 3.0
+	if _amb_rainy:
+		_amb_want["rain"] = 5.0 if weather == "storm" else 1.0
+	if weather == "storm":
+		_amb_want["howl"] = maxf(float(_amb_want.get("howl", -80.0)), 0.0)
+
+func _update_ambience(delta: float) -> void:
+	var silent: bool = muted or _app_suspended
+	_amb_t += delta
+	var gust: float = sin(_amb_t * 0.23) * 1.6 + sin(_amb_t * 0.61 + 1.0) * 1.2
+	for bed: String in AMB_BEDS:
+		var p: AudioStreamPlayer = _amb_beds[bed]
+		var want: float = -50.0
+		if not silent and _amb_want.has(bed):
+			want = maxf(AMB_DB + _amb_level + float(_amb_want[bed]) + (gust if bed in ["wind", "howl", "sand"] else 0.0), -50.0)
+		var db: float = move_toward(float(_amb_db[bed]), want, delta * (90.0 if silent else 16.0))
+		_amb_db[bed] = db
+		if db <= -49.9:
+			if p.playing and not p.stream_paused:
+				p.stream_paused = true
+			continue
+		p.volume_db = db
+		if not p.playing:
+			p.play(randf() * 5.0)
+		p.stream_paused = false
+	if silent:
+		for v: AudioStreamPlayer in _amb_voices:
+			v.stop()
+	if silent or not AMB_CALLS.has(_amb_biome):
+		return
+	_amb_wait -= delta
+	if _amb_wait > 0.0:
+		return
+	var row: Array = AMB_CALLS[_amb_biome]
+	_amb_wait = randf_range(float(row[2]), float(row[3])) * (3.0 if _amb_rainy else 1.0)
+	var calls: Array = row[1] if _amb_night else row[0]
+	var id: String = calls.pick_random()
+	if id == _amb_last:
+		id = calls.pick_random()
+	_amb_last = id
+	for v: AudioStreamPlayer in _amb_voices:
+		if not v.playing:
+			v.stream = _amb_calls[id]
+			v.volume_db = AMB_DB + _amb_level + randf_range(-1.0, 5.0)
+			v.pitch_scale = randf_range(0.94, 1.06)
+			v.play()
+			return
 
 ## Called every frame with the track that fits the current screen; changes are faded.
 func set_music(track: String, duck_db: float = 0.0) -> void:
@@ -227,6 +351,7 @@ func _engine_revs(s: float) -> float:
 func _process(delta: float) -> void:
 	_shift_t = maxf(_shift_t - delta, 0.0)
 	_update_music(delta)
+	_update_ambience(delta)
 	var eng_p: bool = _engine_player.playing if _engine_player else false
 	var drf_p: bool = _drift_player.playing if _drift_player else false
 	var b_mute: bool = AudioServer.is_bus_mute(0)

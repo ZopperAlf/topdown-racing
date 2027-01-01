@@ -27,5 +27,5 @@ frei nutzbar, auch verändert und kommerziell, ohne Pflicht zur Namensnennung. W
 
 Alle Aufnahmen wurden geschnitten, auf konstante Drehzahl umgerechnet, entrauscht und im Klang angepasst.
 Fünf- und Sechszylinder (Monza, Alpen) sind aus den Vierzylinder-Aufnahmen umgebaut.
-Die Signale `ui_*` sind vollständig synthetisch (`tools/make_ui.mjs`) und enthalten keine fremden Aufnahmen.
+Die Signale `ui_*` (`tools/make_ui.mjs`) und die Umgebung `amb_*` (`tools/make_ambience.mjs`) sind vollständig synthetisch und enthalten keine fremden Aufnahmen.
 Neue Geräusche bitte nur mit geklärter Lizenz aufnehmen und hier eintragen.

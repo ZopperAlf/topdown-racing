@@ -1454,9 +1454,79 @@ func _build_settings() -> void:
 		_gfx_btns.append(q_btn)
 	set_graphics_quality(GraphicsSettings.get_quality())
 
+	_help_btn = _make_button("SO GEHT'S", BauhausPalette.YELLOW, BauhausPalette.INK, 17)
+	_help_btn.pressed.connect(open_help)
+	vb.add_child(_help_btn)
+
 	_settings_back_btn = _make_button("ZURÜCK", BauhausPalette.TEAL, BauhausPalette.CREAM, 17)
 	_settings_back_btn.pressed.connect(close_settings)
 	vb.add_child(_settings_back_btn)
+	_build_help()
+
+## Explains the game: topics as buttons, every page fits without scrolling. The focused topic is shown, so it works with a gamepad too.
+func _build_help() -> void:
+	_help_root = ColorRect.new()
+	_help_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_help_root.color = Color(0.075, 0.09, 0.115)
+	_help_root.visible = false
+	add_child(_help_root)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_help_root.add_child(cc)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 18)
+	cc.add_child(vb)
+	_help_title = _make_label("SO GEHT'S", 30)
+	vb.add_child(_help_title)
+	_help_cols = BoxContainer.new()
+	_help_cols.add_theme_constant_override("separation", 28)
+	vb.add_child(_help_cols)
+	_help_topics = GridContainer.new()
+	_help_topics.add_theme_constant_override("h_separation", 10)
+	_help_topics.add_theme_constant_override("v_separation", 10)
+	_help_cols.add_child(_help_topics)
+	_help_page = VBoxContainer.new()
+	_help_cols.add_child(_help_page)
+	var pages := HelpTexts.pages()
+	for i in range(pages.size()):
+		var b := _make_button(str(pages[i][0]), Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_show_help_page.bind(i))
+		b.focus_entered.connect(_show_help_page.bind(i))
+		_help_topics.add_child(b)
+		_help_btns.append(b)
+	_help_back_btn = _make_button("ZURÜCK", BauhausPalette.TEAL, BauhausPalette.CREAM, 17)
+	_help_back_btn.pressed.connect(close_help)
+	vb.add_child(_help_back_btn)
+
+func _show_help_page(idx: int) -> void:
+	_help_idx = idx
+	for i in range(_help_btns.size()):
+		var on: bool = i == idx
+		_help_btns[i].add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(Color("#C98A1A") if on else Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM if on else Color(1, 1, 1, 0.16), 2 if on else 1, Vector2.ZERO, 6))
+	for old: Node in _help_page.get_children():
+		_help_page.remove_child(old)
+		old.queue_free()
+	for part: Array in HelpTexts.pages()[idx][1]:
+		_help_page.add_child(_make_label(str(part[0]), int(_help_fs * 1.15), BauhausPalette.YELLOW))
+		var txt := _make_label(str(part[1]), _help_fs, BauhausPalette.CREAM)
+		txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		txt.custom_minimum_size.x = _help_page.custom_minimum_size.x
+		_help_page.add_child(txt)
+		var gap := Control.new()
+		gap.custom_minimum_size.y = _help_fs * 0.55
+		_help_page.add_child(gap)
+
+func open_help() -> void:
+	_help_root.visible = true
+	_menu_input_guard = 0.25
+	_show_help_page(0)
+	_help_btns[0].call_deferred("grab_focus")
+
+func close_help() -> void:
+	_help_root.visible = false
+	_menu_input_guard = 0.25
+	_help_btn.call_deferred("grab_focus")
 
 func set_music_label(text: String) -> void:
 	_music_btn.text = text
@@ -1478,6 +1548,16 @@ func close_settings() -> void:
 	if _settings_return_focus != null and is_instance_valid(_settings_return_focus) and _settings_return_focus.is_visible_in_tree():
 		_settings_return_focus.call_deferred("grab_focus")
 
+var _help_root: ColorRect
+var _help_title: Label
+var _help_cols: BoxContainer
+var _help_topics: GridContainer
+var _help_page: VBoxContainer
+var _help_btns: Array[Button] = []
+var _help_back_btn: Button
+var _help_btn: Button
+var _help_idx: int = 0
+var _help_fs: int = 17
 var _settings_root: Control
 var _settings_title_lbl: Label
 var _settings_back_btn: Button
@@ -1617,12 +1697,15 @@ func hide_loading() -> void:
 
 func _get_active_nav_buttons() -> Array[Button]:
 	var out: Array[Button] = []
-	if _settings_root and _settings_root.visible:
+	if _help_root and _help_root.visible:
+		out.append_array(_help_btns)
+		out.append(_help_back_btn)
+	elif _settings_root and _settings_root.visible:
 		out.append_array([_mute_btn, _music_btn, _touch_btn])
 		if _vib_btn.visible:
 			out.append(_vib_btn)
 		out.append_array(_gfx_btns)
-		out.append(_settings_back_btn)
+		out.append_array([_help_btn, _settings_back_btn])
 	elif _pause_root and _pause_root.visible:
 		for pb: Button in _pause_buttons:
 			if pb != null and pb.is_visible_in_tree():
@@ -1704,7 +1787,9 @@ func _is_any_r2_pressed() -> bool:
 func _handle_menu_back() -> void:
 	if _menu_input_guard > 0.0:
 		return
-	if _settings_root and _settings_root.visible:
+	if _help_root and _help_root.visible:
+		close_help()
+	elif _settings_root and _settings_root.visible:
 		close_settings()
 	elif _pause_root and _pause_root.visible:
 		resume_pressed.emit()
@@ -2259,6 +2344,7 @@ func set_restart_label(text: String) -> void:
 	_pause_buttons[1].text = text
 
 func set_paused(paused: bool) -> void:
+	_help_root.visible = false
 	_settings_root.visible = false
 	_pause_root.visible = paused
 	if paused:
@@ -2661,8 +2747,24 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_settings_back_btn, 44 if is_port else (28 if is_mob else 17))
 	_settings_back_btn.custom_minimum_size = Vector2(0.0, 114.0 if is_port else (78.0 if is_mob else 52.0))
 
+	_set_fs(_help_btn, 44 if is_port else (28 if is_mob else 17))
+	_help_btn.custom_minimum_size = _settings_back_btn.custom_minimum_size
+	# Help: topics above the text on an upright phone, beside it otherwise
+	_help_fs = maxi(38 if is_port else (25 if is_mob else 19), _min_font)
+	_help_cols.vertical = is_port
+	_help_topics.columns = 2 if is_port else 1
+	_help_page.custom_minimum_size = Vector2(vp.x * 0.9, vp.y * 0.36) if is_port else Vector2(minf(vp.x * 0.60, 980.0), vp.y * (0.66 if is_mob else 0.50))
+	_set_fs(_help_title, 60 if is_port else (40 if is_mob else 32))
+	for hb: Button in _help_btns:
+		_set_fs(hb, 36 if is_port else (24 if is_mob else 15))
+		hb.custom_minimum_size = Vector2(0.0, 100.0) if is_port else (Vector2(270.0, 66.0) if is_mob else Vector2(200.0, 46.0))
+	_set_fs(_help_back_btn, 44 if is_port else (28 if is_mob else 17))
+	_help_back_btn.custom_minimum_size = Vector2(0.0, 114.0 if is_port else (70.0 if is_mob else 52.0))
+	if _help_root.visible:
+		_show_help_page(_help_idx)
+
 	if is_mob:
-		for root: Control in [_menu_root, _pause_root, _finish_root, _settings_root]:
+		for root: Control in [_menu_root, _pause_root, _finish_root, _settings_root, _help_root]:
 			_apply_touch_targets(root)
 	_relayout_bottom_hud()
 

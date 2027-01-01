@@ -1,0 +1,47 @@
+class_name HelpTexts
+extends RefCounted
+
+## Pages of "SO GEHT'S" in the settings: [button, [[heading, text], ...]].
+## Numbers that belong to the rules come from the code, so they never get out of date.
+
+static func pages() -> Array:
+	var few: int = RallyProgress.MEDALS_FOR["sapporo_b22"]
+	var many: int = RallyProgress.MEDALS_FOR["alpen_4s"]
+	return [
+		["FAHREN", [
+			["Start", "Gib schon vor der Ampel dosiert Gas und halte die Nadel im grünen Bereich. Bei LOS kurz loslassen und neu Gas geben: Das gibt Extra-Schub. Überdrehst du, drehen die Räder durch."],
+			["Drift und Turbo", "Halte in der Kurve DRIFT und lenke. Je länger der Drift, desto voller der Balken. Beim Loslassen bekommst du einen Turbo in zwei Stufen."],
+			["Untergrund", "Asphalt hat am meisten Halt, Eis und Pfützen am wenigsten. Matsch, Bäche und Verwehungen bremsen. Beim Tacho steht, worauf du gerade fährst."],
+			["Ansagen", "Oben erscheint, was als Nächstes kommt: Kurven, Kuppen, Bäche und Hindernisse. Rot heißt: stark bremsen."],
+		]],
+		["STEUERUNG", [
+			["Tastatur", "WASD oder Pfeile: fahren und lenken\nLeertaste oder Umschalt: Drift\nR: zurück auf die Strecke\nEsc: Pause"],
+			["Handy", "Links lenken, du kannst den Daumen zwischen den Pfeilen schieben. Rechts GAS, BRK (Bremse) und DRIFT. Oben rechts zurücksetzen und Pause."],
+			["Controller", "Gamepads funktionieren auch. Im Menü wählst du mit Steuerkreuz und A, zurück geht es mit B."],
+		]],
+		["RALLYE", [
+			["Darum geht es", "Fahre allein von A nach B, so schnell du kannst. Es gibt vier Landschaften mit je fünf Etappen."],
+			["Checkpoints", "An jedem Checkpoint siehst du, wie viel schneller oder langsamer du als bei deiner Bestzeit bist. Der durchsichtige Geist fährt deine beste Fahrt nach."],
+			["Meisterschaft", "Alle fünf Etappen einer Landschaft hintereinander, die Zeiten werden addiert. Ein Neustart kostet %d Strafsekunden." % int(RallyProgress.RESTART_PENALTY)],
+		]],
+		["RALLYE-CROSS", [
+			["Darum geht es", "Rundkurs gegen drei Gegner. Es zählt die Platzierung: Platz 1 bis 3 bringen Gold, Silber und Bronze."],
+			["Joker-Runde", "Jeder Fahrer muss mindestens einmal im Rennen den längeren Umweg fahren, die Joker-Runde. Ein Schild zeigt die Abzweigung. Vergisst du sie, kostet das %d Sekunden." % int(RallyProgress.JOKER_PENALTY)],
+			["Tipp", "Nimm den Joker, wenn du im Pulk steckst. Dann hast du freie Fahrt."],
+		]],
+		["BERGRENNEN", [
+			["Darum geht es", "Vier Pässe, nur bergauf, gegen die Uhr."],
+			["Steigung", "Steile Rampen kosten Tempo, schwache Motoren mehr als starke. Nimm Schwung aus den flacheren Kehren mit und rutsche möglichst wenig."],
+			["Höhe", "Das Höhenprofil und die Tafeln am Straßenrand zeigen, wie weit du schon oben bist. Auf dem Gletscherpass beginnt weiter oben der Schnee."],
+		]],
+		["ZUFALL", [
+			["Darum geht es", "Jede Fahrt eine neue Strecke. Dir läuft die Zeit davon, jeder Checkpoint gibt neue Sekunden. Wie weit kommst du?"],
+			["Schwierigkeit", "Leicht, Mittel und Schwer ändern Strecke und Zeit. Die Zeit wird für dein Auto berechnet, auch langsame Autos haben also eine Chance."],
+			["Tagesstrecke", "Jeden Tag eine Strecke, die für alle gleich ist. Du kannst sie beliebig oft versuchen."],
+		]],
+		["MEDAILLEN", [
+			["Medaillen", "Auf Etappen und Pässen gibt es Bronze, Silber und Gold für Zielzeiten, im Rallye-Cross für die Plätze. Während der Fahrt siehst du, welche Medaille noch drin ist."],
+			["Neue Autos", "FIRTH und VALENZA hast du sofort. SAPPORO gibt es ab %d Medaillen, ALPEN ab %d und MONZA für eine Meisterschaft mit Silber." % [few, many]],
+			["Speichern", "Zeiten, Medaillen und Autos werden auf diesem Gerät gespeichert. Löschst du die Browserdaten, sind sie weg."],
+		]],
+	]

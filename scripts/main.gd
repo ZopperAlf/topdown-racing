@@ -1259,6 +1259,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			_restart_current()
 
 func _update_music() -> void:
+	var climbed: float = 0.0
+	if state != GameState.MENU and mode == GameMode.HILL and player_car != null and track != null:
+		climbed = clampf(player_car.ground_y / maxf(track.points[-1].y, 1.0), 0.0, 1.0)
+	var quiet := -9.0 if state == GameState.PAUSED else (-5.0 if state == GameState.MENU else 0.0)
+	sound.set_ambience(active_scenario.id if active_scenario != null else "sonnenwald", weather, time_of_day == "night", climbed, quiet)
 	if state == GameState.MENU:
 		sound.set_music("menu")
 	else:

@@ -2,6 +2,13 @@
 
 ## Unreleased (2026-12-31)
 
+### Spielanleitung (2027-01-01)
+- Neuer Knopf **SO GEHT'S** in den Einstellungen: sieben kurze Seiten zu Fahren, Steuerung, den vier Modi sowie Medaillen und Autos (`scripts/help_texts.gd`).
+
+### Umgebungsgeräusche (2027-01-01)
+- Leise Kulisse je Landschaft, Wetter, Tageszeit und Höhe (`tools/make_ambience.mjs`): Vögel, Specht und Kuckuck im Wald, Zikaden und Frösche im Regenwald, Wind und rieselnder Sand in der Wüste, pfeifender Wind und Raben im Schnee, Regen und Sturm, nachts Grillen und Eulen.
+- Am Berg pfeift der Wind mit jedem Höhenmeter lauter.
+
 ### Aus BAUHAUS GP wird TURBO GRAVEL (2027-01-01)
 - Neuer Name, neues Logo mit eigenen Buchstaben, neues Icon und eigenes Startbild statt des Godot-Logos (`tools/make_art.mjs`).
 - Neuer Ladebildschirm mit Logo und Rasterbalken, auf dem Handy im Hochformat deutlich größer.
