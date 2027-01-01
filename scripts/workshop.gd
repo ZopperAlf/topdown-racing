@@ -5,6 +5,7 @@ extends ColorRect
 ## changed, "GANZES AUTO" shows the whole car. Parts can be tried on for free, only buying costs points.
 
 signal event(kind: String) # click, fit, buy, poor: for the sounds
+signal horn_tried(car: String, id: String)
 signal closed(car_idx: int, changed: bool)
 
 const FREE_COL := Color("#24594A")
@@ -13,7 +14,7 @@ const IDLE_COL := Color("#2F4A66")
 ## title, slots
 const TABS: Array = [
 	["GANZES AUTO", []], ["LACK", ["paint"]], ["FRONT", ["front", "lamps"]], ["HAUBE, DACH", ["hood", "roof"]],
-	["SEITE", ["wide", "skirt"]], ["HECK", ["rear", "exhaust"]], ["SPOILER", ["wing"]], ["FELGEN", ["rims"]],
+	["SEITE", ["wide", "skirt"]], ["HECK", ["rear", "exhaust"]], ["SPOILER", ["wing"]], ["FELGEN, HUPE", ["rims", "horn"]],
 ]
 ## Camera: degrees around the car (0 = from behind, 90 = from the right), degrees up, distance, where it looks
 const VIEWS := {
@@ -30,6 +31,7 @@ const VIEWS := {
 	"exhaust": [18.0, 7.0, 3.2, Vector3(0, 0.34, 1.7)],
 	"exhaust_side": [66.0, 11.0, 3.5, Vector3(0.9, 0.32, 0.55)],
 	"wing": [36.0, 19.0, 4.7, Vector3(0, 1.00, 1.45)],
+	"horn": [156.0, 13.0, 4.6, Vector3(0, 0.50, -1.3)],
 	"rims": [102.0, 7.0, 3.0, Vector3(0.9, 0.38, -1.15)],
 }
 const FLY_TIME := 0.16 # s, time constant of the camera
@@ -268,14 +270,18 @@ func _on_option(slot: String, id: String) -> void:
 			CarParts.fit(car, slot, id, _save)
 			_changed = true
 		_info.text = ""
-		event.emit("fit")
+		if slot != "horn":
+			event.emit("fit")
 	else:
 		_trial_slot = slot
 		_trial_id = id
 		var cost := CarParts.price(car, slot, id)
 		var what := "%s, für alle Autos" % CarParts.title(car, slot, id) if slot == "rims" else CarParts.title(car, slot, id)
 		_info.text = "Anprobe: %s." % what if _save.points >= cost else "Anprobe: %s. Dir fehlen noch %d Punkte." % [what, cost - _save.points]
-		event.emit("click")
+		if slot != "horn":
+			event.emit("click")
+	if slot == "horn":
+		horn_tried.emit(car, id)
 	fly_to(slot + "_" + id if VIEWS.has(slot + "_" + id) else slot)
 	_refresh()
 	_rebuild_car()

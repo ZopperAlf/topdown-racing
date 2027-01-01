@@ -11,7 +11,7 @@ signal pause_pressed
 signal reset_pressed
 
 class PadIcon extends Control:
-	var icon_kind: String = "" # left, right, reset, pause, fullscreen
+	var icon_kind: String = "" # left, right, reset, pause, fullscreen, horn
 	var icon_col: Color = Color("#EFE6D4")
 
 	func _draw() -> void:
@@ -51,6 +51,13 @@ class PadIcon extends Control:
 					tip - dir * (hl * 0.55) - perp * (hl * 0.62),
 				])
 				draw_colored_polygon(head, icon_col)
+			"horn": # bulb horn with sound waves
+				draw_circle(c + Vector2(-r * 0.95, r * 0.10), r * 0.40, icon_col)
+				draw_colored_polygon(PackedVector2Array([
+					c + Vector2(-r * 0.72, -r * 0.08), c + Vector2(r * 0.30, -r * 0.62), c + Vector2(r * 0.30, r * 0.82), c + Vector2(-r * 0.72, r * 0.28),
+				]), icon_col)
+				for k: float in [0.55, 0.95]:
+					draw_arc(c + Vector2(r * 0.30, r * 0.10), r * k, deg_to_rad(-42.0), deg_to_rad(42.0), 12, icon_col, maxf(2.5, r * 0.15), true)
 			"fullscreen":
 				var s: float = r * 0.92
 				var l: float = s * 0.58
@@ -79,6 +86,7 @@ var _pad_brake: Panel
 var _pad_reset: Panel
 var _pad_pause: Panel
 var _pad_fs: Panel
+var _pad_horn: Panel
 
 var active_allowed: bool = false
 var force_enabled: bool = false
@@ -195,6 +203,7 @@ func _build_ui() -> void:
 	_pad_reset = _create_pad("_reset",      Color("#1D222B"), "",      "reset", 24, true)
 	_pad_pause = _create_pad("_pause",      Color("#1D222B"), "",      "pause", 24, true)
 	_pad_fs    = _create_pad("_fullscreen", Color("#2A5988"), "",      "fullscreen", 24, true)
+	_pad_horn  = _create_pad("horn",        Color("#1D222B"), "",      "horn")
 	_pad_fs.visible = OS.has_feature("web")
 
 func _layout_pads() -> void:
@@ -224,6 +233,9 @@ func _layout_pads() -> void:
 		_set_pad_rect(_pad_reset, Control.PRESET_TOP_RIGHT, -(margin + u_sz * 2.0 + gap), u_top, -(margin + u_sz + gap), u_top + u_sz)
 		_set_pad_rect(_pad_fs,    Control.PRESET_TOP_RIGHT, -(margin + u_sz * 3.0 + gap * 2.0), u_top, -(margin + u_sz * 2.0 + gap * 2.0), u_top + u_sz)
 
+		# Horn above the steering, out of the way of the thumb that holds the gas
+		_set_pad_rect(_pad_horn,  Control.PRESET_BOTTOM_LEFT, margin, top - gap - u_sz, margin + u_sz, top - gap)
+
 		_set_pad_font_size(_pad_gas, 56)
 		_set_pad_font_size(_pad_brake, 48)
 		_set_all_corner_radius(30)
@@ -238,6 +250,8 @@ func _layout_pads() -> void:
 		for k in range(3):
 			var l_right: float = -28.0 - float(k) * (l_sz + 12.0)
 			_set_pad_rect([_pad_pause, _pad_reset, _pad_fs][k], Control.PRESET_TOP_RIGHT, l_right - l_sz, l_top, l_right, l_top + l_sz)
+
+		_set_pad_rect(_pad_horn,  Control.PRESET_BOTTOM_LEFT, 28.0, -196.0 - l_sz, 28.0 + l_sz, -196.0)
 
 		_set_pad_font_size(_pad_gas, 28)
 		_set_pad_font_size(_pad_brake, 24)

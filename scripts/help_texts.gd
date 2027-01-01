@@ -14,15 +14,15 @@ static func pages() -> Array:
 			["Ansagen", "Oben erscheint, was als Nächstes kommt: Kurven, Sprünge, Bäche und Hindernisse. Rot heißt: stark bremsen. Der Co-Pilot sagt es dir auch über Funk, abschalten kannst du ihn in den Einstellungen."],
 		]],
 		["STEUERUNG", [
-			["Tastatur", "WASD oder Pfeile: fahren und lenken  ·  Leertaste oder Umschalt: Drift\nR: zurück auf die Strecke  ·  Esc: Pause"],
-			["Handy", "Links lenken, du kannst den Daumen zwischen den Pfeilen schieben. Rechts GAS, BRK (Bremse) und DRIFT. Oben rechts zurücksetzen und Pause."],
+			["Tastatur", "WASD oder Pfeile: fahren und lenken  ·  Leertaste oder Umschalt: Drift\nH: Hupe  ·  R: zurück auf die Strecke  ·  Esc: Pause"],
+			["Handy", "Links lenken, du kannst den Daumen zwischen den Pfeilen schieben. Rechts GAS, BRK (Bremse) und DRIFT. Über der Lenkung sitzt die Hupe, oben rechts zurücksetzen und Pause."],
 			["Fahrhilfe", "Kurzes Antippen der Lenkung richtet das Auto gerade zur Strecke aus. An und aus in den Einstellungen."],
 			["Schlittern", "Unter Gas kommt das Heck in der Kurve herum. Lenke gegen oder geh kurz vom Gas. FIRTH, ALPEN und MONZA sind am wildesten, SAPPORO und VALENZA am gutmütigsten."],
-			["Controller", "Gamepads funktionieren auch. Im Menü wählst du mit Steuerkreuz und A, zurück geht es mit B."],
+			["Controller", "Gamepads funktionieren auch. Im Menü wählst du mit Steuerkreuz und A, zurück geht es mit B. Gehupt wird mit R1."],
 		]],
 		["RALLYE", [
 			["Darum geht es", "Fahre allein von A nach B, so schnell du kannst. Es gibt vier Landschaften mit je fünf Etappen."],
-			["Checkpoints", "An jedem Checkpoint siehst du, wie viel schneller oder langsamer du als bei deiner Bestzeit bist. Der durchsichtige Geist fährt deine beste Fahrt nach."],
+			["Checkpoints", "An jedem Checkpoint siehst du, wie viel schneller oder langsamer du als bei deiner Bestzeit bist. Der durchsichtige Geist fährt deine beste Fahrt nach, abschalten kannst du ihn in den Einstellungen."],
 			["Meisterschaft", "Alle fünf Etappen einer Landschaft hintereinander, die Zeiten werden addiert. Ein Neustart kostet %d Strafsekunden." % int(RallyProgress.RESTART_PENALTY)],
 		]],
 		["RALLYE-CROSS", [
@@ -44,7 +44,7 @@ static func pages() -> Array:
 			["Medaillen", "Auf Etappen und Pässen gibt es Bronze, Silber und Gold für Zielzeiten, im Rallye-Cross für die Plätze, im Zufallsmodus für die Entfernung. Während der Fahrt siehst du, welche Medaille noch drin ist. Jede Autoklasse (C, B, B+, A, S) hat eigene Zielzeiten: Auch im FIRTH ist Gold möglich. Die Reihen im Menü zeigen die beste Medaille jeder Etappe und die Medaille jedes Autos auf der gewählten Strecke."],
 			["Münzen", "Jede neue Medaille bringt ihre Münze: Bronze zählt %d, Silber %d und Gold %d Punkte. Gold auf Anhieb bringt alle drei. Meisterschaften zahlen doppelt. Danach gibt es für jede Zielankunft eine Bronzemünze." % [v[1], v[2], v[3]]],
 			["Freischaltungen", "Am Anfang sind der Sonnenwald, FIRTH und VALENZA frei. Weitere Modi, Landschaften und Autos kaufst du im Hauptmenü unter FREISCHALTUNGEN."],
-			["Werkstatt", "Unter WERKSTATT im Hauptmenü kaufst du Lackierungen, Felgen, Spoiler und Anbauteile für deine Autos. Anprobieren ist gratis, Felgen gelten für alle Autos. Alles ist nur Optik und macht das Auto nicht schneller."],
+			["Werkstatt", "Unter WERKSTATT im Hauptmenü kaufst du Lackierungen, Felgen, Spoiler, Anbauteile und Hupen für deine Autos. Anprobieren und Probehupen ist gratis, Felgen gelten für alle Autos. Nichts davon macht das Auto schneller."],
 			["Speichern", "Zeiten, Punkte, Freischaltungen und Umbauten werden auf diesem Gerät gespeichert. Löschst du die Browserdaten, sind sie weg."],
 		]],
 	]

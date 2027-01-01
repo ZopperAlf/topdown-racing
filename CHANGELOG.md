@@ -1,5 +1,16 @@
 # Changelog
 
+## Menü und Einstellungen (2027-01-01)
+
+- **Controller im Menü:** Ein Druck auf den Stick ist genau ein Schritt. Vorher sprang die Auswahl doppelt, bei leichtem Zittern sogar mehrfach. Gehalten geht es langsamer weiter.
+- **Geist abschaltbar:** neuer Schalter in den Einstellungen. Deine beste Fahrt wird trotzdem weiter aufgezeichnet.
+
+## Hupen (2027-01-01)
+
+- **Hupen:** Taste `H`, R1 am Controller oder der neue Knopf über der Lenkung auf dem Handy. Halten hupt länger. Im Rallye-Cross hupen Gegner in der Nähe manchmal zurück.
+- **Werkstatt:** Im Bereich FELGEN, HUPE gibt es fünf Hupen zum Probehören und Kaufen. Ab Werk klingt jedes Auto etwas anders.
+- Alle Hupen sind selbst erzeugt (`tools/make_horns.py`).
+
 ## Ein Geheimnis (2027-01-01)
 
 - **Code-Eingabe** in den Einstellungen, per Bildschirmtasten, Tastatur oder Controller. Ein Code schaltet ein verstecktes Fahrzeug frei, das vorher nirgends im Spiel auftaucht.

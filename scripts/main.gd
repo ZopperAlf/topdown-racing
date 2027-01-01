@@ -171,6 +171,7 @@ func _ready() -> void:
 	hud.car_selected.connect(_on_car_selected)
 	hud.unlock_requested.connect(_on_unlock_requested)
 	hud.workshop_event.connect(_on_workshop_event)
+	hud.workshop_horn.connect(func(car: String, id: String): sound.try_horn(car, id))
 	hud.code_entered.connect(_on_code_entered)
 	hud.code_typed.connect(sound.play_click)
 	hud.workshop_closed.connect(_on_workshop_closed)
@@ -209,6 +210,13 @@ func _ready() -> void:
 	_enter_attract_menu()
 
 func _setup_gamepad_bindings() -> void:
+	if not InputMap.has_action("horn"):
+		InputMap.add_action("horn")
+		var key := InputEventKey.new()
+		key.physical_keycode = KEY_H
+		InputMap.action_add_event("horn", key)
+	_bind_joy_btn("horn", JOY_BUTTON_RIGHT_SHOULDER)
+	_bind_joy_btn("horn", JOY_BUTTON_LEFT_STICK)
 	# Clean runtime joypad support (works alongside Keyboard & Touch without touching project.godot!)
 	_bind_joy_axis("accelerate", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_bind_joy_btn("accelerate", JOY_BUTTON_A)
@@ -1397,7 +1405,27 @@ func _on_ai_mistake(car: CarController) -> void:
 	if state == GameState.RACING and player_car != null and car.global_position.distance_to(player_car.global_position) < 40.0:
 		hud.show_banner(car.racer_name + " VERBREMST SICH!", BauhausPalette.BLUE, 1.3)
 
+const HORN_RANGE := 24.0 # m, rivals this close may answer
+var _answer_t: float = 0.0
+var _answer_car: CarController
+
+func _update_horn(delta: float) -> void:
+	if state == GameState.MENU:
+		return # the workshop plays there
+	var driving: bool = player_car != null and not player_car.finished and (state == GameState.RACING or state == GameState.COUNTDOWN)
+	if sound.update_horn(driving and Input.is_action_pressed("horn"), player_car.car_id if driving else "", str(player_car.build.get("horn", "")) if driving else "") and _answer_t <= 0.0 and randf() < 0.4:
+		_answer_car = null
+		for c: CarController in cars:
+			if c != player_car and c.global_position.distance_to(player_car.global_position) < HORN_RANGE and (_answer_car == null or randf() < 0.5):
+				_answer_car = c
+		_answer_t = randf_range(0.5, 1.1)
+	if _answer_t > 0.0 and state != GameState.PAUSED:
+		_answer_t -= delta
+		if _answer_t <= 0.0 and driving and _answer_car != null and is_instance_valid(_answer_car):
+			sound.horn_of_rival(_answer_car.car_id, str(_answer_car.build.get("horn", "")), _answer_car.global_position.distance_to(player_car.global_position))
+
 func _process(delta: float) -> void:
+	_update_horn(delta)
 	_update_music()
 	if state == GameState.PAUSED:
 		return
@@ -1626,6 +1654,9 @@ func _physics_process(delta: float) -> void:
 func _update_ghost(g: GhostRecorder, delta: float) -> void:
 	g.record_sample(player_car.race_time, player_car.global_position, player_car.heading + player_car.visual_slip, player_car.body_pitch, player_car.body_roll, delta)
 	if not g.has_ghost():
+		return
+	if not GhostRecorder.is_shown():
+		ghost_visual.visible = false # still recorded above
 		return
 	var gs := g.sample_ghost(player_car.race_time)
 	if not gs["valid"]:

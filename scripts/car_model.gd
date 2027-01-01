@@ -45,6 +45,7 @@ static func create_custom(spec: Dictionary, build: Dictionary) -> Node3D:
 		return create_body(path, col[0], col[1])
 	var shapes := build.duplicate()
 	shapes.erase("rims")
+	shapes.erase("horn")
 	if shapes.has("paint"):
 		shapes["paint"] = "x" # all liveries share one mesh
 	var variant := "" if shapes.is_empty() else car + str(shapes)

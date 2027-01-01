@@ -10,7 +10,7 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 
 **Karriere:** Am Anfang ist die Rallye im Sonnenwald frei. Jede neue Medaille bringt Münzen (Bronze 1, Silber 2, Gold 5 Punkte), in allen Modi. Im Menü **Freischaltungen** kaufst du damit weitere Modi, Landschaften und Autos (Preise in `scripts/career.gd`).
 
-**Werkstatt:** Eigene Autos umbauen: Lackierungen mit Startnummern und erfundenen Sponsoren, Front, Haube und Dach, Seite mit Wide Body, Heck, Auspuff, Spoiler und Felgen. Die Kamera fährt an das jeweilige Teil, Anprobieren kostet nichts. Alles ist nur Optik, Zeiten bleiben vergleichbar (Teile und Preise in `scripts/car_parts.gd`).
+**Werkstatt:** Eigene Autos umbauen: Lackierungen mit Startnummern und erfundenen Sponsoren, Front, Haube und Dach, Seite mit Wide Body, Heck, Auspuff, Spoiler, Felgen und Hupen. Die Kamera fährt an das jeweilige Teil, Anprobieren kostet nichts. Nichts davon macht schneller, Zeiten bleiben vergleichbar (Teile und Preise in `scripts/car_parts.gd`).
 
 **Autoklassen:** Jede Klasse (C, B, B+, A, S) hat eigene Zielzeiten, Gold ist also mit jedem Auto möglich. Der **Co-Pilot** sagt Kurven und Hindernisse über Funk an (abschaltbar in den Einstellungen).
 
@@ -18,12 +18,14 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 **PC:**
 - `WASD` / `Pfeiltasten` — Fahren & Menü-Navigation
 - `Space` / `Shift` — Drift & Drift-Boost aufladen
+- `H` — Hupe (Controller: R1)
 - `R` — Auto zurück auf die Strecke setzen
 - `Esc` — Pause / Menü
 
 **Smartphone / Touch (Web & Android):**
 - Links: `◀` / `▶` (Lenken, mit Daumen-Slide)
 - Rechts: `GAS`, `BRK`, `DRIFT` (Multi-Touch, manuelles Gas)
+- Über der Lenkung: Hupe
 - Oben rechts: `↺` (Reset), `⏸` (Pause)
 
 ## Projekt öffnen & exportieren

@@ -60,6 +60,8 @@ const HITS := { "crash": 3, "bump": 4, "wall": 3, "rock": 2, "ice": 2, "wood": 3
 const HIT_DB := { "barrel": -3.0, "cone": -6.0, "tires": -2.0, "hay": -4.0 }
 var _hits: Dictionary = {}
 var _last_hit: Dictionary = {}
+var _horn := Horn.new() # the player's
+var _horn_other := Horn.new() # rivals
 var _voice: AudioStreamPlayer
 var _voice_clips: Dictionary = {} # see CoPilot
 var _wet_player: AudioStreamPlayer
@@ -161,6 +163,8 @@ func _ready() -> void:
 		add_child(p)
 		_sfx_players.append(p)
 
+	for h: Horn in [_horn, _horn_other]:
+		add_child(h)
 	_voice = AudioStreamPlayer.new()
 	_voice.volume_db = -9.0
 	add_child(_voice)
@@ -649,6 +653,28 @@ func _play_clip(kind: String, db: float, pitch: float = 1.0) -> void:
 		i = (i + 1) % clips.size() # never the same one twice in a row
 	_last_hit[kind] = i
 	_play(clips[i], db, pitch)
+
+## Called every frame while driving. True when a new honk begins.
+func update_horn(held: bool, car: String, id: String) -> bool:
+	if muted or _app_suspended:
+		_horn.silence()
+		_horn_other.silence()
+		return false
+	if not held:
+		_horn.release()
+		return false
+	if _horn.is_held():
+		return false
+	_horn.press(car, id)
+	return true
+
+func horn_of_rival(car: String, id: String, distance: float) -> void:
+	if not muted and not _app_suspended:
+		_horn_other.honk(car, id, randf_range(0.18, 0.42), -13.0 - distance * 0.25)
+
+func try_horn(car: String, id: String) -> void:
+	if not muted and not _app_suspended:
+		_horn.honk(car, id, 1.5 if id == "tatue" else 0.7)
 
 ## Co-driver over the radio; the engine steps back a little meanwhile.
 func say(clips: PackedStringArray) -> void:

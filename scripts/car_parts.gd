@@ -1,15 +1,15 @@
 class_name CarParts
 extends RefCounted
 
-## Everything the workshop sells. Looks only: no part changes how a car drives, so times stay comparable.
+## Everything the workshop sells. Looks and the horn only: no part changes how a car drives, so times stay comparable.
 ## A build is { slot: option id }, slots that are missing or "" are stock. Parts are bought per car, rims once for all.
 ## recipe() says what CarModel does to the car model: hide parts, widen or recolour them, add simple shapes.
 
 const LIVERY_DIR := "res://assets/liveries/"
-const SLOTS: Array[String] = ["paint", "front", "lamps", "hood", "roof", "skirt", "wide", "rear", "exhaust", "wing", "rims"]
+const SLOTS: Array[String] = ["paint", "front", "lamps", "hood", "roof", "skirt", "wide", "rear", "exhaust", "wing", "rims", "horn"]
 const SLOT_TITLES := {
 	"paint": "LACKIERUNG", "front": "STOSSSTANGE VORN", "lamps": "ZUSATZLAMPEN", "hood": "MOTORHAUBE", "roof": "DACH", "skirt": "SEITENSCHÜRZEN",
-	"wide": "WIDE BODY", "rear": "STOSSSTANGE HINTEN", "exhaust": "AUSPUFF", "wing": "SPOILER", "rims": "FELGEN",
+	"wide": "WIDE BODY", "rear": "STOSSSTANGE HINTEN", "exhaust": "AUSPUFF", "wing": "SPOILER", "rims": "FELGEN", "horn": "HUPE",
 }
 ## [id, title, price]
 const OPTIONS := {
@@ -21,6 +21,7 @@ const OPTIONS := {
 	"rear": [["diffuser", "DIFFUSOR", 3], ["open", "OHNE", 2]],
 	"wing": [["none", "OHNE", 0], ["duck", "BÜRZEL", 3], ["mid", "FLÜGEL", 3], ["high", "DOPPELFLÜGEL", 3]],
 	"rims": [["star", "FÜNFSTERN", 2], ["fan", "TURBOSCHEIBE", 2], ["cross", "GOLDSPEICHE", 2], ["steel", "STAHLFELGE", 2]],
+	"horn": [["fanfare", "FANFARE", 2], ["truck", "LKW-HORN", 2], ["tatue", "TATÜTATA", 3], ["ente", "GUMMIENTE", 2], ["melodie", "MELODIE", 4]],
 }
 const PAINT_PRICE := 4
 const PAINT_TITLES := { "streifen": "STREIFEN", "zielflagge": "ZIELFLAGGE", "abendrot": "ABENDROT", "werksteam": "WERKSTEAM", "zacken": "ZACKEN" }

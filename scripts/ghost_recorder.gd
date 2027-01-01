@@ -18,6 +18,22 @@ var save_path: String = SAVE_PATH
 var _recording: Array = []
 var _sample_accum: float = 0.0
 
+## Whether the best run is shown while driving. It is recorded either way.
+const SHOW_PATH := "user://bauhaus_gp_ghostview.cfg"
+static var _shown: int = -1 # -1 = not loaded yet
+
+static func is_shown() -> bool:
+	if _shown < 0:
+		var cf := ConfigFile.new()
+		_shown = int(cf.get_value("ghost", "shown", 1)) if cf.load(SHOW_PATH) == OK else 1
+	return _shown == 1
+
+static func set_shown(on: bool) -> void:
+	_shown = int(on)
+	var cf := ConfigFile.new()
+	cf.set_value("ghost", "shown", _shown)
+	cf.save(SHOW_PATH)
+
 func _init(path: String = SAVE_PATH) -> void:
 	save_path = path
 

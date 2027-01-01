@@ -512,6 +512,7 @@ var _mute_btn: Button
 var _touch_btn: Button
 var _assist_btn: Button
 var _copilot_btn: Button
+var _ghost_btn: Button
 var _touch_ui_on: bool = false
 var _menu_box: PanelContainer
 var _menu_kicker: Label
@@ -540,6 +541,15 @@ var _last_pacenote_key: String = ""
 var _is_muted := false
 var _joy_nav_cd: float = 0.0
 var _joy_nav_dir: Vector2 = Vector2.ZERO
+# Left stick in the menu: one push is one step. Pushed counts late, let go counts early, so trembling does nothing.
+const STICK_ON := 0.65
+const STICK_OFF := 0.35
+const STICK_FIRST := 0.55 # s until a held stick goes on
+const STICK_NEXT := 0.30 # s between further steps
+var _joy_sticks: Dictionary = {} # device -> position
+var _joy_nav_dev: int = -1
+var _joy_nav_wait: bool = false # the stick has to go back to the middle first
+var _joy_nav_page: Button # first button of the page where the push began
 var _joy_r2_held: bool = false
 var _menu_input_guard: float = 0.0
 
@@ -1555,7 +1565,13 @@ func _build_settings() -> void:
 		_refresh_copilot_btn()
 	)
 	_refresh_copilot_btn()
-	for tb: Button in [_mute_btn, _music_btn, _copilot_btn, _touch_btn, _assist_btn, _vib_btn]:
+	_ghost_btn = _make_button("", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
+	_ghost_btn.pressed.connect(func():
+		GhostRecorder.set_shown(not GhostRecorder.is_shown())
+		_refresh_ghost_btn()
+	)
+	_refresh_ghost_btn()
+	for tb: Button in [_mute_btn, _music_btn, _copilot_btn, _touch_btn, _assist_btn, _ghost_btn, _vib_btn]:
 		tb.custom_minimum_size = Vector2(124, 48)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		(toggles if tb in [_mute_btn, _music_btn, _copilot_btn] else toggles2).add_child(tb)
@@ -1601,6 +1617,7 @@ func _build_settings() -> void:
 	add_child(_shop)
 	_shop.setup(_make_button, _make_label, _make_car_stage)
 	_shop.event.connect(func(kind: String): workshop_event.emit(kind))
+	_shop.horn_tried.connect(func(car: String, id: String): workshop_horn.emit(car, id))
 	_shop.closed.connect(_on_workshop_closed)
 
 ## Page for secret codes. Own letter keys: the keyboard of a phone is unreliable in a browser game.
@@ -1852,6 +1869,9 @@ func close_unlocks() -> void:
 func set_music_label(text: String) -> void:
 	_music_btn.text = text
 
+func _refresh_ghost_btn() -> void:
+	_ghost_btn.text = "GEIST: AN" if GhostRecorder.is_shown() else "GEIST: AUS"
+
 func _refresh_copilot_btn() -> void:
 	_copilot_btn.text = "CO-PILOT: AN" if CoPilot.is_enabled() else "CO-PILOT: AUS"
 
@@ -1879,6 +1899,7 @@ func close_settings() -> void:
 const CODE_MAX := 10
 signal code_entered(code: String)
 signal code_typed
+signal workshop_horn(car: String, id: String)
 var _code: String = ""
 var _code_root: ColorRect
 var _code_title: Label
@@ -2049,7 +2070,7 @@ func _get_active_nav_buttons() -> Array[Button]:
 		out.append_array(_unlock_btns)
 		out.append(_unlock_back_btn)
 	elif _settings_root and _settings_root.visible:
-		out.append_array([_mute_btn, _music_btn, _copilot_btn, _touch_btn, _assist_btn])
+		out.append_array([_mute_btn, _music_btn, _copilot_btn, _touch_btn, _assist_btn, _ghost_btn])
 		if _vib_btn.visible:
 			out.append(_vib_btn)
 		out.append_array(_gfx_btns)
@@ -2163,6 +2184,12 @@ func _handle_menu_back() -> void:
 
 func _input(event: InputEvent) -> void:
 	# Full Keyboard (WASD/Arrows/Q/E/Enter) + Controller (D-Pad/Stick/L1/R1/A-Cross/R2-Gas/B-Circle)!
+	if event is InputEventJoypadMotion: # also while driving: a menu has to know whether the stick is held
+		var mo := event as InputEventJoypadMotion
+		if mo.axis == JOY_AXIS_LEFT_X or mo.axis == JOY_AXIS_LEFT_Y:
+			var st: Vector2 = _joy_sticks.get(mo.device, Vector2.ZERO)
+			st[0 if mo.axis == JOY_AXIS_LEFT_X else 1] = mo.axis_value
+			_joy_sticks[mo.device] = st
 	var active_list := _get_active_nav_buttons()
 	if active_list.is_empty():
 		return
@@ -2261,22 +2288,37 @@ func _input(event: InputEvent) -> void:
 			return
 		# Left analog stick ("Knob") menu navigation with deadzone + clean repeat in _process()!
 		if jm.axis == JOY_AXIS_LEFT_X or jm.axis == JOY_AXIS_LEFT_Y:
-			var sx: float = Input.get_joy_axis(jm.device, JOY_AXIS_LEFT_X)
-			var sy: float = Input.get_joy_axis(jm.device, JOY_AXIS_LEFT_Y)
-			var new_dir := Vector2.ZERO
-			if absf(sx) > 0.52 or absf(sy) > 0.52:
-				if absf(sx) >= absf(sy):
-					new_dir = Vector2.RIGHT if sx > 0.0 else Vector2.LEFT
-				else:
-					new_dir = Vector2.DOWN if sy > 0.0 else Vector2.UP
-			if new_dir != _joy_nav_dir:
-				_joy_nav_dir = new_dir
-				if new_dir != Vector2.ZERO:
-					_move_focus_dir(new_dir)
-					_joy_nav_cd = 0.32
-					get_viewport().set_input_as_handled()
-				else:
-					_joy_nav_cd = 0.0
+			get_viewport().set_input_as_handled() # always: otherwise Godot's own menu navigation makes a second step
+			_on_menu_stick(jm.device)
+
+func _on_menu_stick(dev: int) -> void:
+	var st: Vector2 = _joy_sticks[dev]
+	var push: float = maxf(absf(st.x), absf(st.y))
+	if _joy_nav_wait:
+		_joy_nav_wait = _is_any_stick_out()
+		return
+	if _joy_nav_dir != Vector2.ZERO:
+		if dev == _joy_nav_dev and push < STICK_OFF:
+			_joy_nav_dir = Vector2.ZERO
+		return # the direction stays until the stick is let go
+	if push < STICK_ON:
+		return
+	if absf(st.x) >= absf(st.y):
+		_joy_nav_dir = Vector2.RIGHT if st.x > 0.0 else Vector2.LEFT
+	else:
+		_joy_nav_dir = Vector2.DOWN if st.y > 0.0 else Vector2.UP
+	_joy_nav_dev = dev
+	_joy_nav_page = _get_active_nav_buttons()[0]
+	_joy_nav_cd = STICK_FIRST
+	_move_focus_dir(_joy_nav_dir)
+
+func _is_any_stick_out() -> bool:
+	return _joy_sticks.values().any(func(st: Vector2) -> bool: return maxf(absf(st.x), absf(st.y)) >= STICK_OFF)
+
+## A stick that is still held, for example from steering, does nothing in the new page.
+func _reset_joy_nav() -> void:
+	_joy_nav_dir = Vector2.ZERO
+	_joy_nav_wait = _is_any_stick_out()
 
 func _build_car_preview(parent: Control) -> void:
 	_preview_svc = SubViewportContainer.new()
@@ -2372,11 +2414,15 @@ func _rebuild_preview_car(spec: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if _menu_input_guard > 0.0:
 		_menu_input_guard = maxf(_menu_input_guard - delta, 0.0)
-	if _joy_nav_dir != Vector2.ZERO and not _get_active_nav_buttons().is_empty():
-		_joy_nav_cd -= delta
-		if _joy_nav_cd <= 0.0:
-			_move_focus_dir(_joy_nav_dir)
-			_joy_nav_cd = 0.18
+	if _joy_nav_dir != Vector2.ZERO:
+		var nav := _get_active_nav_buttons()
+		if nav.is_empty() or nav[0] != _joy_nav_page:
+			_reset_joy_nav()
+		else:
+			_joy_nav_cd -= delta
+			if _joy_nav_cd <= 0.0:
+				_move_focus_dir(_joy_nav_dir)
+				_joy_nav_cd = STICK_NEXT
 	if _menu_root and _menu_root.visible and _preview_pivot != null:
 		_preview_pivot.rotation.y += delta * 0.72
 	if OS.has_feature("web") and _menu_root and _menu_root.visible and _web_fs_supported:
@@ -2419,7 +2465,7 @@ func show_menu() -> void:
 	_last_pacenote_key = ""
 	_menu_input_guard = 0.30
 	_joy_r2_held = _is_any_r2_pressed()
-	_joy_nav_dir = Vector2.ZERO
+	_reset_joy_nav()
 	_menu_setup_open = false
 	_refresh_menu_step()
 	_mode_tiles[_menu_sel].call_deferred("grab_focus")
@@ -2671,7 +2717,7 @@ func show_finish(title: String, subtitle: String, standings: Array[Dictionary], 
 	fill_finish_rows(standings, is_tt)
 	_menu_input_guard = 0.32
 	_joy_r2_held = _is_any_r2_pressed() # only block if player is still holding R2 across finish!
-	_joy_nav_dir = Vector2.ZERO
+	_reset_joy_nav()
 	if not _finish_buttons.is_empty():
 		_finish_buttons[0].call_deferred("grab_focus")
 
@@ -2749,7 +2795,7 @@ func set_paused(paused: bool) -> void:
 	if paused:
 		_menu_input_guard = 0.25
 		_joy_r2_held = _is_any_r2_pressed()
-		_joy_nav_dir = Vector2.ZERO
+		_reset_joy_nav()
 		if not _pause_buttons.is_empty():
 			_pause_buttons[0].call_deferred("grab_focus")
 
@@ -3181,7 +3227,7 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_gfx_lbl, 28 if is_port else (18 if is_mob else 12))
 	_set_fs(_settings_open_btn, 28 if is_port else (19 if is_mob else 13))
 	_settings_open_btn.custom_minimum_size = Vector2(0.0, 74.0 if is_port else (52.0 if is_mob else 36.0))
-	for tb: Button in [_mute_btn, _music_btn, _copilot_btn, _touch_btn, _assist_btn, _vib_btn]:
+	for tb: Button in [_mute_btn, _music_btn, _copilot_btn, _touch_btn, _assist_btn, _ghost_btn, _vib_btn]:
 		_set_fs(tb, 38 if is_port else (26 if is_mob else 15))
 		tb.custom_minimum_size = Vector2(300.0, 112.0) if is_port else (Vector2(190.0, 74.0) if is_mob else Vector2(124.0, 48.0))
 	for gb: Button in _gfx_btns:
