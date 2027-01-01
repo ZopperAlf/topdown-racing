@@ -13,6 +13,7 @@ signal night_toggled
 signal stage_selected(index: int)
 signal menu_mode_opened(mode: int)
 signal car_selected(index: int)
+signal unlock_requested(id: String)
 signal ai_car_cycle_requested(slot: int)
 signal ai_cars_randomize_requested
 signal music_toggled
@@ -73,18 +74,30 @@ var _finish_medal: Panel
 var _finish_note: Label
 var _vib_btn: Button
 var _music_btn: Button
-var _car_locks: Array[String] = [] # per car: empty = available, otherwise the unlock condition
+var _save: SaveGame = SaveGame.new() # points and unlocks, see set_career()
+var _unlocks_open_btn: Button
+var _unlock_root: ColorRect
+var _unlock_title: Label
+var _unlock_info: Label
+var _unlock_grid: GridContainer
+var _unlock_btns: Array[Button] = [] # one per Career.ITEMS
+var _unlock_lbls: Array[Array] = [] # per item: title, description, price
+var _unlock_back_btn: Button
+var _unlock_armed: int = -1 # pressed once, the second press buys
+var _unlock_return_focus: Control
+var _finish_coins: HBoxContainer
 var _stage_row: BoxContainer
 var _start_btn: Button
 var _menu_back_btn: Button
 
 ## Menu step 1 picks the mode, step 2 shows only the options of that mode. "mode" = Main.GameMode value.
 const MENU_MODES: Array[Dictionary] = [
-	{ "mode": 0, "title": "RALLYE", "desc": "4 Biome, 20 Etappen, 4 Meisterschaften", "options": "BIOM & ETAPPE", "col": BauhausPalette.YELLOW, "fg": BauhausPalette.INK },
-	{ "mode": 1, "title": "RALLYE-CROSS", "desc": "4 Rundkurse, 3 Gegner, Pflicht: eine Joker-Runde", "options": "RUNDKURS & GEGNER", "col": BauhausPalette.RED, "fg": BauhausPalette.CREAM },
-	{ "mode": 2, "title": "BERGRENNEN", "desc": "4 Pässe, nur bergauf", "options": "PASS", "col": Color("#2F5878"), "fg": BauhausPalette.CREAM },
-	{ "mode": 3, "title": "ZUFALLSMODUS", "desc": "Auf Zeit, mit Tagesstrecke", "options": "STRECKE", "col": Color("#2E755C"), "fg": BauhausPalette.CREAM },
+	{ "mode": 0, "title": "RALLYE", "desc": "", "lock": "", "options": "BIOM & ETAPPE", "col": BauhausPalette.YELLOW, "fg": BauhausPalette.INK },
+	{ "mode": 1, "title": "RALLYE-CROSS", "lock": "mode_cross", "desc": "4 Rundkurse, 3 Gegner, Pflicht: eine Joker-Runde", "options": "RUNDKURS & GEGNER", "col": BauhausPalette.RED, "fg": BauhausPalette.CREAM },
+	{ "mode": 2, "title": "BERGRENNEN", "lock": "mode_hill", "desc": "4 Pässe, nur bergauf", "options": "PASS", "col": Color("#2F5878"), "fg": BauhausPalette.CREAM },
+	{ "mode": 3, "title": "ZUFALLSMODUS", "lock": "mode_random", "desc": "Auf Zeit, mit Tagesstrecke", "options": "STRECKE", "col": Color("#2E755C"), "fg": BauhausPalette.CREAM },
 ]
+const LOCKED_COL := Color(0.19, 0.205, 0.235)
 const BIOME_COLORS: Array[Color] = [Color("#3D5836"), Color("#1F4F48"), Color("#7A5226"), Color("#24395E")]
 var _mode_page: GridContainer
 var _mode_tiles: Array[Button] = []
@@ -663,6 +676,9 @@ func _build_menu() -> void:
 	outer_vb.add_child(_mode_page)
 	for i in range(MENU_MODES.size()):
 		_add_mode_tile(i)
+	_unlocks_open_btn = _make_button("FREISCHALTUNGEN", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.YELLOW, 15)
+	_unlocks_open_btn.pressed.connect(open_unlocks)
+	outer_vb.add_child(_unlocks_open_btn)
 
 	# --- STEP 2: OPTIONS OF THE CHOSEN MODE + CAR ---
 	# Responsive 2-column content area (stacks cleanly vertically in Mobile Portrait!)
@@ -710,7 +726,12 @@ func _build_menu() -> void:
 	for bi in range(ScenarioCatalog.count()):
 		var bb := _make_button(ScenarioCatalog.get_scenario(bi).display_name.to_upper(), BIOME_COLORS[bi], BauhausPalette.CREAM, 12)
 		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bb.pressed.connect(func(): biome_selected.emit(bi))
+		bb.pressed.connect(func():
+			if Career.is_open(_biome_lock(bi), _save):
+				biome_selected.emit(bi)
+			else:
+				open_unlocks(_biome_lock(bi))
+		)
 		_biome_row.add_child(bb)
 		_biome_btns.append(bb)
 
@@ -964,7 +985,12 @@ func _add_mode_tile(i: int) -> void:
 	var tile := _make_button("", cfg["col"])
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tile.accessibility_name = str(cfg["title"])
-	tile.pressed.connect(open_menu_setup.bind(i))
+	tile.pressed.connect(func():
+		if Career.is_open(cfg["lock"], _save):
+			open_menu_setup(i)
+		else:
+			open_unlocks(cfg["lock"])
+	)
 	_mode_page.add_child(tile)
 	_mode_tiles.append(tile)
 	var vb := VBoxContainer.new()
@@ -1000,23 +1026,50 @@ func open_menu_setup(i: int) -> void:
 func _refresh_start_btn() -> void:
 	var locked: bool = _is_car_locked()
 	var title: String = "MEISTERSCHAFT" if _is_champ_shown() else str(MENU_MODES[_menu_sel]["title"])
-	_start_btn.text = "AUTO GESPERRT" if locked else title + " STARTEN"
-	_start_btn.modulate.a = 0.45 if locked else 1.0
+	_start_btn.text = "AUTO FREISCHALTEN" if locked else title + " STARTEN"
 
 func _is_car_locked() -> bool:
-	return _sel_car_idx < _car_locks.size() and _car_locks[_sel_car_idx] != ""
+	return not Career.is_open(_car_lock(), _save)
+
+func _car_lock() -> String:
+	return "car_" + CarCatalogScript.get_car_resource(_sel_car_idx).id
+
+func _biome_lock(idx: int) -> String:
+	return "biome_" + TrackCatalog.BIOMES[idx]
 
 func _is_champ_shown() -> bool:
 	return int(MENU_MODES[_menu_sel]["mode"]) == 0 and bool(_card.get("champ", false))
 
-func set_car_locks(locks: Array[String]) -> void:
-	_car_locks = locks
+## Shows points and locks everywhere in the menu.
+func set_career(save: SaveGame) -> void:
+	_save = save
+	var open_biomes := 0
+	for i in range(_biome_btns.size()):
+		open_biomes += int(Career.is_open(_biome_lock(i), save))
+	for i in range(_mode_tiles.size()):
+		var cfg: Dictionary = MENU_MODES[i]
+		var locked: bool = not Career.is_open(cfg["lock"], save)
+		var col: Color = LOCKED_COL if locked else cfg["col"]
+		var fg: Color = Color(0.72, 0.74, 0.78) if locked else cfg["fg"]
+		for st: Array in [["normal", 0.0], ["hover", 0.12], ["focus", 0.14], ["pressed", -0.10]]:
+			var sb := (_mode_tiles[i].get_theme_stylebox(st[0]) as StyleBoxFlat).duplicate() as StyleBoxFlat
+			sb.bg_color = col.lightened(st[1]) if st[1] >= 0.0 else col.darkened(-st[1])
+			_mode_tiles[i].add_theme_stylebox_override(st[0], sb)
+		_mode_titles[i].add_theme_color_override("font_color", fg)
+		_mode_descs[i].add_theme_color_override("font_color", Color(fg, 0.88))
+		var desc: String = str(cfg["desc"])
+		if i == 0:
+			desc = "%d Etappen, %d Meisterschaft%s" % [open_biomes * 5, open_biomes, "en" if open_biomes > 1 else ""]
+		_mode_descs[i].text = "GESPERRT · %d PUNKTE" % Career.price(cfg["lock"]) if locked else desc
+	_unlocks_open_btn.text = "FREISCHALTUNGEN  ·  %d PUNKTE" % save.points
 	_refresh_car_lock()
+	_refresh_unlocks()
+	_refresh_menu_step()
 
 func _refresh_car_lock() -> void:
 	var spec: Dictionary = CarCatalogScript.get_car(_sel_car_idx)
 	var locked: bool = _is_car_locked()
-	_car_tag_lbl.text = "GESPERRT · " + _car_locks[_sel_car_idx] if locked else str(spec.get("tag", ""))
+	_car_tag_lbl.text = "GESPERRT · %d PUNKTE" % Career.price(_car_lock()) if locked else str(spec.get("tag", ""))
 	_car_tag_lbl.add_theme_color_override("font_color", BauhausPalette.YELLOW if locked else Color(0.92, 0.88, 0.80, 0.72))
 	if _preview_svc:
 		_preview_svc.modulate = Color(0.30, 0.32, 0.38) if locked else Color.WHITE
@@ -1031,8 +1084,9 @@ func _refresh_menu_step() -> void:
 	var cfg: Dictionary = MENU_MODES[_menu_sel]
 	var mode: int = int(cfg["mode"])
 	_mode_page.visible = not _menu_setup_open
+	_unlocks_open_btn.visible = not _menu_setup_open
 	_menu_cols.visible = _menu_setup_open
-	_menu_kicker.text = "TURBO GRAVEL" if _menu_setup_open else "MODUS WÄHLEN"
+	_menu_kicker.text = "TURBO GRAVEL  ·  %d PUNKTE" % _save.points if _menu_setup_open else "MODUS WÄHLEN"
 	_menu_title.text = str(cfg["title"]) if _menu_setup_open else "TURBO GRAVEL"
 	_stage_hdr_lbl.text = str(cfg["options"])
 	var is_daily: bool = mode == 3 and _endurance_diff_idx == TrackBuilder.ENDURANCE_DIFFICULTIES.size()
@@ -1047,6 +1101,7 @@ func _refresh_menu_step() -> void:
 
 func _emit_start() -> void:
 	if _is_car_locked():
+		open_unlocks(_car_lock())
 		return
 	start_pressed.emit()
 
@@ -1306,6 +1361,10 @@ func _build_finish() -> void:
 	title_row.add_child(_finish_medal)
 	title_row.add_child(_finish_title)
 	vb.add_child(_finish_sub)
+	_finish_coins = HBoxContainer.new()
+	_finish_coins.alignment = BoxContainer.ALIGNMENT_CENTER
+	_finish_coins.add_theme_constant_override("separation", 10)
+	vb.add_child(_finish_coins)
 	_finish_note = _make_label("", 18, BauhausPalette.BOOST_CYAN, HORIZONTAL_ALIGNMENT_CENTER)
 	vb.add_child(_finish_note)
 
@@ -1469,6 +1528,7 @@ func _build_settings() -> void:
 	_settings_back_btn.pressed.connect(close_settings)
 	vb.add_child(_settings_back_btn)
 	_build_help()
+	_build_unlocks()
 
 ## Explains the game: topics as buttons, every page fits without scrolling. The focused topic is shown, so it works with a gamepad too.
 func _build_help() -> void:
@@ -1534,6 +1594,110 @@ func close_help() -> void:
 	_help_root.visible = false
 	_menu_input_guard = 0.25
 	_help_btn.call_deferred("grab_focus")
+
+func _build_unlocks() -> void:
+	_unlock_root = ColorRect.new()
+	_unlock_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_unlock_root.color = Color(0.075, 0.09, 0.115)
+	_unlock_root.visible = false
+	add_child(_unlock_root)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_unlock_root.add_child(cc)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	cc.add_child(vb)
+	_unlock_title = _make_label("", 30)
+	vb.add_child(_unlock_title)
+	_unlock_info = _make_label("", 15, BauhausPalette.YELLOW)
+	_unlock_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(_unlock_info)
+	_unlock_grid = GridContainer.new()
+	_unlock_grid.add_theme_constant_override("h_separation", 12)
+	_unlock_grid.add_theme_constant_override("v_separation", 12)
+	vb.add_child(_unlock_grid)
+	for i in range(Career.ITEMS.size()):
+		var it: Dictionary = Career.ITEMS[i]
+		var b := _make_button("", LOCKED_COL)
+		b.accessibility_name = str(it["title"])
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_on_unlock_pressed.bind(i))
+		_unlock_grid.add_child(b)
+		_unlock_btns.append(b)
+		var row := HBoxContainer.new()
+		row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 14)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(row)
+		var txt := VBoxContainer.new()
+		txt.alignment = BoxContainer.ALIGNMENT_CENTER
+		txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		txt.add_theme_constant_override("separation", 0)
+		txt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(txt)
+		var t := _make_label(str(it["title"]), 18)
+		var d := _make_label(str(it["desc"]), 13, Color(0.94, 0.90, 0.82, 0.80))
+		var p := _make_label("", 18, BauhausPalette.YELLOW, HORIZONTAL_ALIGNMENT_RIGHT)
+		p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		txt.add_child(t)
+		txt.add_child(d)
+		row.add_child(p)
+		_unlock_lbls.append([t, d, p])
+	_unlock_back_btn = _make_button("ZURÜCK", BauhausPalette.TEAL, BauhausPalette.CREAM, 17)
+	_unlock_back_btn.pressed.connect(close_unlocks)
+	vb.add_child(_unlock_back_btn)
+
+## Two presses buy, so that nobody spends points by accident.
+func _on_unlock_pressed(i: int) -> void:
+	var id: String = Career.ITEMS[i]["id"]
+	if _unlock_armed == i:
+		_unlock_armed = -1
+		unlock_requested.emit(id)
+		_unlock_info.text = "%s ist jetzt frei!" % str(Career.ITEMS[i]["title"])
+		return
+	_unlock_armed = i if Career.can_buy(id, _save) else -1
+	if Career.is_open(id, _save):
+		_unlock_info.text = "%s ist schon frei." % str(Career.ITEMS[i]["title"])
+	elif _unlock_armed == i:
+		_unlock_info.text = "Noch einmal drücken: %s für %d Punkte freischalten." % [Career.ITEMS[i]["title"], Career.price(id)]
+	else:
+		_unlock_info.text = "Für %s fehlen dir noch %d Punkte." % [Career.ITEMS[i]["title"], Career.price(id) - _save.points]
+	_refresh_unlocks()
+
+func _refresh_unlocks() -> void:
+	_unlock_title.text = "FREISCHALTUNGEN  ·  %d PUNKTE" % _save.points
+	for i in range(_unlock_btns.size()):
+		var id: String = Career.ITEMS[i]["id"]
+		var is_free: bool = Career.is_open(id, _save)
+		var can: bool = Career.can_buy(id, _save)
+		var armed: bool = _unlock_armed == i
+		var col: Color = Color("#24594A") if is_free else (Color("#9A6A14") if armed else (Color("#2F4A66") if can else LOCKED_COL))
+		_unlock_btns[i].add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(col, Color(1, 1, 1, 0.18), 1, Vector2.ZERO, 6))
+		_unlock_btns[i].add_theme_stylebox_override("hover", BauhausPalette.make_stylebox(col.lightened(0.10), Color(1, 1, 1, 0.42), 2, Vector2.ZERO, 6))
+		_unlock_btns[i].add_theme_stylebox_override("focus", BauhausPalette.make_stylebox(col.lightened(0.10), BauhausPalette.CREAM, 3, Vector2.ZERO, 6))
+		var price_lbl: Label = _unlock_lbls[i][2]
+		price_lbl.text = "FREI" if is_free else ("KAUFEN?" if armed else "%d P" % Career.price(id))
+		price_lbl.add_theme_color_override("font_color", BauhausPalette.CREAM if armed or is_free else BauhausPalette.YELLOW)
+		for l: Label in _unlock_lbls[i]:
+			l.modulate.a = 1.0 if is_free or can else 0.62
+
+func open_unlocks(focus_id: String = "") -> void:
+	_unlock_return_focus = get_viewport().gui_get_focus_owner()
+	_unlock_armed = -1
+	_unlock_info.text = "Münzen gibt es in jedem Modus: Bronze zählt %d, Silber %d, Gold %d Punkte." % [Career.COIN_VALUES[1], Career.COIN_VALUES[2], Career.COIN_VALUES[3]]
+	_refresh_unlocks()
+	_unlock_root.visible = true
+	_menu_input_guard = 0.25
+	var target := 0
+	for i in range(_unlock_btns.size()):
+		if Career.ITEMS[i]["id"] == focus_id:
+			target = i
+	_unlock_btns[target].call_deferred("grab_focus")
+
+func close_unlocks() -> void:
+	_unlock_root.visible = false
+	_menu_input_guard = 0.25
+	if _unlock_return_focus != null and is_instance_valid(_unlock_return_focus) and _unlock_return_focus.is_visible_in_tree():
+		_unlock_return_focus.call_deferred("grab_focus")
 
 func set_music_label(text: String) -> void:
 	_music_btn.text = text
@@ -1710,6 +1874,9 @@ func _get_active_nav_buttons() -> Array[Button]:
 	if _help_root and _help_root.visible:
 		out.append_array(_help_btns)
 		out.append(_help_back_btn)
+	elif _unlock_root and _unlock_root.visible:
+		out.append_array(_unlock_btns)
+		out.append(_unlock_back_btn)
 	elif _settings_root and _settings_root.visible:
 		out.append_array([_mute_btn, _music_btn, _touch_btn, _assist_btn])
 		if _vib_btn.visible:
@@ -1733,6 +1900,7 @@ func _get_active_nav_buttons() -> Array[Button]:
 			menu_btns.append_array(_ai_car_btns)
 		else:
 			menu_btns.append_array(_mode_tiles)
+			menu_btns.append(_unlocks_open_btn)
 		menu_btns.append_array([_settings_open_btn, _fullscreen_btn])
 		for b: Button in menu_btns:
 			if b != null and b.is_visible_in_tree():
@@ -1799,6 +1967,8 @@ func _handle_menu_back() -> void:
 		return
 	if _help_root and _help_root.visible:
 		close_help()
+	elif _unlock_root and _unlock_root.visible:
+		close_unlocks()
 	elif _settings_root and _settings_root.visible:
 		close_settings()
 	elif _pause_root and _pause_root.visible:
@@ -1819,11 +1989,11 @@ func _input(event: InputEvent) -> void:
 		var ke := event as InputEventKey
 		if not ke.pressed or ke.echo:
 			return
-		if _settings_root.visible and ke.keycode == KEY_ESCAPE:
+		if (_settings_root.visible or _unlock_root.visible) and ke.keycode == KEY_ESCAPE:
 			_handle_menu_back()
 			get_viewport().set_input_as_handled()
 			return
-		if _menu_root.visible and _menu_setup_open and not _settings_root.visible:
+		if _menu_root.visible and _menu_setup_open and not _settings_root.visible and not _unlock_root.visible:
 			if ke.keycode == KEY_Q:
 				car_selected.emit(_sel_car_idx - 1)
 				get_viewport().set_input_as_handled()
@@ -1850,11 +2020,11 @@ func _input(event: InputEvent) -> void:
 		var jb := event as InputEventJoypadButton
 		if not jb.pressed:
 			return
-		if _settings_root.visible and jb.button_index == JOY_BUTTON_START:
+		if (_settings_root.visible or _unlock_root.visible) and jb.button_index == JOY_BUTTON_START:
 			_handle_menu_back()
 			get_viewport().set_input_as_handled()
 			return
-		if _menu_root.visible and _menu_setup_open and not _settings_root.visible:
+		if _menu_root.visible and _menu_setup_open and not _settings_root.visible and not _unlock_root.visible:
 			if jb.button_index == JOY_BUTTON_LEFT_SHOULDER:
 				car_selected.emit(_sel_car_idx - 1)
 				get_viewport().set_input_as_handled()
@@ -2292,7 +2462,7 @@ func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_ti
 		_boost_tag.text = "DRIFT"
 		fill_sb.bg_color = BauhausPalette.BOOST_CYAN if drift_tier >= 2 else (BauhausPalette.YELLOW if drift_tier >= 1 else BauhausPalette.RED)
 
-func show_finish(title: String, subtitle: String, standings: Array[Dictionary], is_tt: bool, medal: int = 0, note: String = "", again_text: String = "NOCHMAL") -> void:
+func show_finish(title: String, subtitle: String, standings: Array[Dictionary], is_tt: bool, medal: int = 0, again_text: String = "NOCHMAL") -> void:
 	_finish_root.visible = true
 	_countdown_panel.visible = false
 	_wrong_way_panel.visible = false
@@ -2300,8 +2470,8 @@ func show_finish(title: String, subtitle: String, standings: Array[Dictionary], 
 	_finish_sub.text = subtitle
 	_finish_medal.visible = medal > 0
 	_style_medal_disc(_finish_medal, medal, _finish_title.get_theme_font_size("font_size") * 0.9)
-	_finish_note.text = note
-	_finish_note.visible = note != ""
+	_finish_note.visible = false
+	_finish_coins.visible = false
 	_finish_buttons[0].text = again_text
 	for c in _finish_rows.get_children():
 		c.queue_free()
@@ -2349,6 +2519,25 @@ func show_finish(title: String, subtitle: String, standings: Array[Dictionary], 
 	_joy_nav_dir = Vector2.ZERO
 	if not _finish_buttons.is_empty():
 		_finish_buttons[0].call_deferred("grab_focus")
+
+## Coins earned with the result as [0, bronze, silver, gold], empty = none. Call after show_finish().
+func show_coins(coins: Array[int], save: SaveGame) -> void:
+	for c in _finish_coins.get_children():
+		_finish_coins.remove_child(c)
+		c.queue_free()
+	var fs: int = _finish_note.get_theme_font_size("font_size")
+	for m in range(1, coins.size()):
+		if coins[m] > 0:
+			var disc := _make_medal_disc()
+			_style_medal_disc(disc, m, fs * 1.1)
+			_finish_coins.add_child(disc)
+			_finish_coins.add_child(_make_label("× %d  " % coins[m], fs))
+	var gain: int = Career.value(coins)
+	_finish_coins.add_child(_make_label(("+%d  ·  " % gain if gain > 0 else "") + "KONTO %d PUNKTE" % save.points, fs, BauhausPalette.YELLOW))
+	_finish_coins.visible = true
+	var can: PackedStringArray = Career.affordable(save)
+	_finish_note.text = "FREISCHALTBAR: " + ", ".join(can.slice(0, 2)) + (" …" if can.size() > 2 else "")
+	_finish_note.visible = not can.is_empty()
 
 func set_restart_label(text: String) -> void:
 	_pause_buttons[1].text = text
@@ -2414,7 +2603,10 @@ func show_track_card(card: Dictionary) -> void:
 	_refresh_menu_step()
 
 ## choice: 0-2 = difficulty, 3 = track of the day
-func show_random_options(choice: int, record: String, note: String) -> void:
+func show_random_options(choice: int, record: String, note: String, medal: int) -> void:
+	note += ("\n" if note != "" else "") + "Bronze ab 1/3 der Strecke, Silber ab 2/3, Gold im Ziel"
+	if medal > RallyProgress.NONE:
+		note += "  ·  geschafft: " + str(RallyProgress.MEDAL_NAMES[medal]).capitalize()
 	set_endurance_difficulty(choice)
 	_record_text = record
 	_random_note.text = note
@@ -2423,6 +2615,9 @@ func show_random_options(choice: int, record: String, note: String) -> void:
 func set_biome(idx: int) -> void:
 	for i in range(_biome_btns.size()):
 		var on: bool = i == idx
+		var is_free: bool = Career.is_open(_biome_lock(i), _save)
+		_biome_btns[i].text = ScenarioCatalog.get_scenario(i).display_name.to_upper() + ("" if is_free else " · %d P" % Career.price(_biome_lock(i)))
+		_biome_btns[i].modulate.a = 1.0 if is_free else 0.80
 		var col: Color = BIOME_COLORS[i].lightened(0.16) if on else Color(0.14, 0.17, 0.21, 0.90)
 		_biome_btns[i].add_theme_color_override("font_color", BauhausPalette.CREAM if on else Color(0.86, 0.84, 0.78, 0.78))
 		_biome_btns[i].add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(col, BauhausPalette.CREAM if on else Color(1, 1, 1, 0.14), 2 if on else 1, Vector2(0, 3), 6))
@@ -2610,6 +2805,25 @@ func _apply_responsive_layout() -> void:
 		_set_css(_mode_descs[i], 14, 12.0, unit)
 		_mode_tiles[i].custom_minimum_size = Vector2(0.0, 76.0 * unit if is_port else (minf(112.0 * unit, vp.y * 0.34) if is_mob else 128.0))
 
+	_set_css(_unlocks_open_btn, 15, 14.0, unit)
+	_unlocks_open_btn.custom_minimum_size = Vector2(0.0, 44.0)
+	_unlock_grid.columns = 1 if is_port else 3
+	_set_fs(_unlock_title, 60 if is_port else (40 if is_mob else 32))
+	_set_css(_unlock_info, 15, 13.0, unit)
+	var unlock_w: float = vp.x * 0.9 if is_port else minf(vp.x * 0.88, 1500.0 if is_mob else 1080.0)
+	_unlock_info.custom_minimum_size.x = unlock_w
+	for i in range(_unlock_btns.size()):
+		_unlock_btns[i].custom_minimum_size = Vector2(0.0, 58.0 * unit if is_port else (minf(68.0 * unit, vp.y * 0.18) if is_mob else 84.0))
+		var pad_u: float = 10.0 * unit if is_mob else 14.0
+		var row_u := _unlock_btns[i].get_child(0) as Control
+		row_u.offset_left = pad_u
+		row_u.offset_right = -pad_u
+		_set_css(_unlock_lbls[i][0], 18, 15.0, unit)
+		_set_css(_unlock_lbls[i][1], 13, 11.0, unit)
+		_set_css(_unlock_lbls[i][2], 18, 16.0, unit)
+	_set_fs(_unlock_back_btn, 44 if is_port else (28 if is_mob else 17))
+	_unlock_back_btn.custom_minimum_size = Vector2(0.0, 114.0 if is_port else (70.0 if is_mob else 52.0))
+
 	# Step 2: options card
 	_set_fs(_stage_hdr_lbl, 26 if is_port else (16 if is_mob else 11))
 	_set_fs(_stage_best_lbl, 26 if is_port else (16 if is_mob else 11))
@@ -2777,7 +2991,7 @@ func _apply_responsive_layout() -> void:
 		_show_help_page(_help_idx)
 
 	if is_mob:
-		for root: Control in [_menu_root, _pause_root, _finish_root, _settings_root, _help_root]:
+		for root: Control in [_menu_root, _pause_root, _finish_root, _settings_root, _help_root, _unlock_root]:
 			_apply_touch_targets(root)
 	_relayout_bottom_hud()
 

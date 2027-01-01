@@ -5,8 +5,7 @@ extends RefCounted
 ## Numbers that belong to the rules come from the code, so they never get out of date.
 
 static func pages() -> Array:
-	var few: int = RallyProgress.MEDALS_FOR["sapporo_b22"]
-	var many: int = RallyProgress.MEDALS_FOR["alpen_4s"]
+	var v: Array[int] = Career.COIN_VALUES
 	return [
 		["FAHREN", [
 			["Start", "Gib schon vor der Ampel dosiert Gas und halte die Nadel im grünen Bereich. Bei LOS kurz loslassen und neu Gas geben: Das gibt Extra-Schub. Überdrehst du, drehen die Räder durch."],
@@ -40,9 +39,10 @@ static func pages() -> Array:
 			["Schwierigkeit", "Leicht, Mittel und Schwer ändern Strecke und Zeit. Die Zeit wird für dein Auto berechnet, auch langsame Autos haben also eine Chance."],
 			["Tagesstrecke", "Jeden Tag eine Strecke, die für alle gleich ist. Du kannst sie beliebig oft versuchen."],
 		]],
-		["MEDAILLEN", [
-			["Medaillen", "Auf Etappen und Pässen gibt es Bronze, Silber und Gold für Zielzeiten, im Rallye-Cross für die Plätze. Während der Fahrt siehst du, welche Medaille noch drin ist."],
-			["Neue Autos", "FIRTH und VALENZA hast du sofort. SAPPORO gibt es ab %d Medaillen, ALPEN ab %d und MONZA für eine Meisterschaft mit Silber." % [few, many]],
-			["Speichern", "Zeiten, Medaillen und Autos werden auf diesem Gerät gespeichert. Löschst du die Browserdaten, sind sie weg."],
+		["MÜNZEN", [
+			["Medaillen", "Auf Etappen und Pässen gibt es Bronze, Silber und Gold für Zielzeiten, im Rallye-Cross für die Plätze, im Zufallsmodus für die Entfernung. Während der Fahrt siehst du, welche Medaille noch drin ist."],
+			["Münzen", "Jede neue Medaille bringt ihre Münze: Bronze zählt %d, Silber %d und Gold %d Punkte. Gold auf Anhieb bringt alle drei. Meisterschaften zahlen doppelt. Danach gibt es für jede Zielankunft eine Bronzemünze." % [v[1], v[2], v[3]]],
+			["Freischaltungen", "Am Anfang sind der Sonnenwald, FIRTH und VALENZA frei. Weitere Modi, Landschaften und Autos kaufst du im Hauptmenü unter FREISCHALTUNGEN."],
+			["Speichern", "Zeiten, Punkte und Freischaltungen werden auf diesem Gerät gespeichert. Löschst du die Browserdaten, sind sie weg."],
 		]],
 	]

@@ -8,6 +8,8 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 - **Bergrennen** — vier Pässe, nur bergauf, gegen die Uhr.
 - **Zufallsmodus** — neue Strecke bei jedem Start, von Checkpoint zu Checkpoint auf Zeit. Die **Tagesstrecke** ist an einem Datum für alle dieselbe.
 
+**Karriere:** Am Anfang ist die Rallye im Sonnenwald frei. Jede neue Medaille bringt Münzen (Bronze 1, Silber 2, Gold 5 Punkte), in allen Modi. Im Menü **Freischaltungen** kaufst du damit weitere Modi, Landschaften und Autos (Preise in `scripts/career.gd`).
+
 ## Steuerung
 **PC:**
 - `WASD` / `Pfeiltasten` — Fahren & Menü-Navigation

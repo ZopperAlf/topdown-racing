@@ -2,6 +2,12 @@
 
 ## Unreleased (2026-12-31)
 
+### Karriere: Münzen und Freischaltungen (2027-01-01)
+- Am Anfang ist nur die Rallye im **Sonnenwald** frei (fünf Etappen und Meisterschaft), mit FIRTH und VALENZA. Alles andere ist ausgegraut und zeigt seinen Preis.
+- **Münzen in allen Modi:** Bronze zählt 1, Silber 2, Gold 5 Punkte auf einem gemeinsamen Konto. Jede neue Medaille zahlt einmal, Meisterschaften doppelt, jede weitere Zielankunft eine Bronzemünze. Im Zufallsmodus zählt die Entfernung; die Tagesstrecke zahlt jeden Tag neu.
+- Neuer Menüpunkt **FREISCHALTUNGEN** mit drei Modi, drei Landschaften und drei Autos (`scripts/career.gd`).
+- **Alle fangen neu an:** Autos und Modi sind wieder gesperrt, das Konto steht auf null. Bestzeiten und Geister bleiben.
+
 ### Echte Berge, saubere Übergänge, Fahrhilfe (2027-01-01)
 - **Bergrennen:** Pässe rund 35 % höher und steiler (Rampen bis 40 %), tiefe Kamera mit Blick auf Gipfel und Tal, drei Bergketten, Täler mit Feldern und Dörfern, Wolken unterhalb der Straße (`scripts/mountain_view.gd`). Neue Zielzeiten; alte Bergzeiten bleiben gespeichert, zählen aber nicht mehr.
 - **Übergänge:** Pfützen, Matsch und Eis folgen jetzt exakt der Straße und werden nicht mehr abgeschnitten. Flüsse enden an ihren Ufern statt in der Luft. Keine eckigen Kanten mehr in Asphalt, Erde und Wiese.

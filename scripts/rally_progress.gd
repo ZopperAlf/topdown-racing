@@ -40,8 +40,6 @@ const CHAMP_TIME_MARGIN := 1.04 # clean stages in a row are harder than single b
 const RESTART_PENALTY := 10.0
 const JOKER_PENALTY := 15.0
 
-const MEDALS_FOR: Dictionary = { "sapporo_b22": 3, "alpen_4s": 10 }
-
 static func targets(track_id: String) -> Array:
 	return TARGETS.get(track_id, [60.0, 50.0, 45.0])
 
@@ -62,30 +60,3 @@ static func medal_for(time: float, goals: Array) -> int:
 
 static func medal_for_place(place: int) -> int:
 	return clampi(4 - place, NONE, GOLD) if place > 0 else NONE
-
-static func medal_of(track: Dictionary, save: SaveGame) -> int:
-	if track["kind"] == "cross":
-		return medal_for_place(save.place(track["id"]))
-	return medal_for(save.time(track["id"]), targets(track["id"]))
-
-static func medal_count(save: SaveGame) -> int:
-	var n := 0
-	for t: Dictionary in TrackCatalog.all():
-		if medal_of(t, save) > NONE:
-			n += 1
-	return n
-
-## Empty text = the car may be driven, otherwise the condition that unlocks it. Once unlocked, a car stays unlocked.
-static func lock_text(car_id: String, save: SaveGame) -> String:
-	if save.cars.has(car_id):
-		return ""
-	if MEDALS_FOR.has(car_id):
-		var have: int = medal_count(save)
-		var need: int = MEDALS_FOR[car_id]
-		return "" if have >= need else "Medaillen %d/%d" % [have, need]
-	if car_id == "monza_b4":
-		for biome: String in TrackCatalog.BIOMES:
-			if medal_for(save.champ(biome), champ_targets(biome)) >= SILVER:
-				return ""
-		return "Eine Meisterschaft mit Silber"
-	return ""

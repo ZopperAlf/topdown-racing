@@ -1,17 +1,16 @@
 class_name SaveGame
 extends RefCounted
 
-## Best times, places, championships, daily track and unlocked cars in one file.
+## Best times, places, championships, daily track and the career (points, medals, unlocks) in one file.
 ## The first start takes over the results from before the track catalog existed.
 
 const PATH := "user://bauhaus_gp_progress.json"
+const DAILY_KEY := "daily_"
 const OLD_RALLY_PATH := "user://bauhaus_gp_rally.json"
 
-## Targets & rules from before the catalog, only needed to keep cars that were already unlocked.
-const OLD_TARGETS: Array = [[32.5, 26.0, 22.5], [31.0, 25.0, 22.0], [36.5, 29.5, 26.0], [45.0, 37.5, 33.5]]
-const OLD_CHAMP_SILVER := 123.0
-
-var cars: Array = [] # ids of unlocked cars
+var points: int = 0
+var unlocked: Array = [] # ids from Career.ITEMS
+var _medals: Dictionary = {} # best medal already paid per track, not derived from the times: those are older than the career
 var daily: Dictionary = {} # { date, metres, rest }
 var _times: Dictionary = {}
 var _places: Dictionary = {}
@@ -29,6 +28,19 @@ func place(id: String) -> int:
 
 func champ(biome: String) -> float:
 	return float(_champs.get(biome, INF))
+
+func medal(key: String) -> int:
+	return int(_medals.get(key, 0))
+
+## Only raises a medal. Of the daily tracks just the last one is kept.
+func set_medal(key: String, m: int) -> void:
+	if m <= medal(key):
+		return
+	if key.begins_with(DAILY_KEY):
+		for old: String in _medals.keys():
+			if old.begins_with(DAILY_KEY):
+				_medals.erase(old)
+	_medals[key] = m
 
 func add_time(id: String, t: float) -> bool:
 	if t >= time(id):
@@ -69,13 +81,16 @@ func load_file() -> void:
 	_times = d.get("times", {})
 	_places = d.get("places", {})
 	_champs = d.get("champs", {})
-	cars = d.get("cars", [])
 	daily = d.get("daily", {})
+	# Files from before the career have none of these: everybody starts at zero, only the results stay
+	points = int(d.get("points", 0))
+	unlocked = d.get("unlocked", [])
+	_medals = d.get("medals", {})
 
 func store() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({ "times": _times, "places": _places, "champs": _champs, "cars": cars, "daily": daily }))
+		f.store_string(JSON.stringify({ "times": _times, "places": _places, "champs": _champs, "daily": daily, "points": points, "unlocked": unlocked, "medals": _medals }))
 		f.close()
 
 func _take_over_old_results() -> void:
@@ -83,20 +98,9 @@ func _take_over_old_results() -> void:
 	if old.is_empty():
 		return
 	var best: Dictionary = old.get("best_times", {})
-	var medals := 0
 	for t: Dictionary in TrackCatalog.RALLY:
 		if t.has("legacy") and best.has(str(t["legacy"])):
-			var sec: float = float(best[str(t["legacy"])])
-			_times[t["id"]] = sec
-			if sec <= float(OLD_TARGETS[int(t["legacy"])][0]):
-				medals += 1
-	var champ_best: float = float(old.get("champ_best", -1.0))
-	if medals >= 2:
-		cars.append("sapporo_b22")
-	if champ_best > 0.0:
-		cars.append("alpen_4s")
-		if champ_best <= OLD_CHAMP_SILVER:
-			cars.append("monza_b4")
+			_times[t["id"]] = float(best[str(t["legacy"])])
 	store()
 
 static func _read(path: String) -> Dictionary:
