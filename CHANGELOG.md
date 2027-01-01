@@ -1,5 +1,10 @@
 # Changelog
 
+## Neue Musikstücke laden wieder (2027-01-01)
+
+- Behoben: Online ließen sich die freigeschalteten Stücke weder anhören noch im Rennen abspielen, weil die komprimiert ausgelieferten Dateien doppelt ausgepackt wurden.
+- Unter MUSIK steht jetzt, wenn ein Stück noch lädt oder nicht geladen werden konnte.
+
 ## Aus Landschaften werden Länder (2027-01-01)
 
 - Sonnenwald, Regenwald, Wüste und Schneeberge heißen jetzt **Schweden, Wales, Marokko und Norwegen**. Bestzeiten, Medaillen und Freischaltungen bleiben erhalten.

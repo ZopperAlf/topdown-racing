@@ -5,6 +5,7 @@ extends Node
 ## (export/web/music) and is fetched when it is first played, then kept on the device.
 
 signal chosen_changed
+signal arrived(id: String, ok: bool) # a download has ended
 
 const MIX := "mix"
 const STANDARD := "standard"
@@ -108,6 +109,7 @@ func fetch(id: String) -> void:
 		return
 	var base: String = str(JavaScriptBridge.eval("new URL('music/', document.baseURI).href", true))
 	var req := HTTPRequest.new()
+	req.accept_gzip = false # the browser already unpacks what GitHub sends compressed, a second time fails
 	add_child(req)
 	_requests[id] = req
 	req.request_completed.connect(_on_loaded.bind(id))
@@ -120,12 +122,15 @@ func _on_loaded(result: int, code: int, _headers: PackedStringArray, body: Packe
 	var s: AudioStreamWAV = parse(body) if result == HTTPRequest.RESULT_SUCCESS and code == 200 else null
 	if s == null:
 		_failed[id] = true # the next race tries again
+		push_warning("Musikstück %s nicht geladen: Ergebnis %d, HTTP %d, %d Bytes" % [id, result, code, body.size()])
+		arrived.emit(id, false)
 		return
 	_streams[id] = s
 	DirAccess.make_dir_recursive_absolute(STORE)
 	var f := FileAccess.open(_stored(id), FileAccess.WRITE)
 	if f != null:
 		f.store_buffer(body)
+	arrived.emit(id, true)
 
 static func _stored(id: String) -> String:
 	return "%s%s_%d.qoa" % [STORE, id, VERSION]

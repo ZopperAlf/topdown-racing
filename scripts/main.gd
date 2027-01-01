@@ -195,7 +195,13 @@ func _ready() -> void:
 	hud.tune_tried.connect(func(id: String):
 		sound.jukebox.preview = id
 		sound.jukebox.fetch(id)
+		if sound.jukebox.stream(id) != null:
+			hud.show_tune_state(id, true)
 		sound.play_click()
+	)
+	sound.jukebox.arrived.connect(func(id: String, ok: bool):
+		if sound.jukebox.preview == id:
+			hud.show_tune_state(id, ok)
 	)
 	hud.tune_preview_ended.connect(func(): sound.jukebox.preview = "")
 	sound.jukebox.chosen_changed.connect(func(): hud.set_tune_label(sound.jukebox.label(), not sound.jukebox.open.is_empty()))

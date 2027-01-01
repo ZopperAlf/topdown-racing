@@ -1866,8 +1866,8 @@ func _on_unlock_pressed(i: int) -> void:
 				_unlock_info.text = "%s musst du erst unter FAHRZEUGE freischalten." % e["title"]
 		"tune":
 			if e["open"]:
-				tune_tried.emit(e["id"])
-				_unlock_info.text = "Du hörst: %s" % e["title"]
+				_unlock_info.text = "%s wird geladen …" % e["title"]
+				tune_tried.emit(e["id"]) # answers with show_tune_state()
 			else:
 				_unlock_info.text = "%s: %s" % [e["title"], e["desc"]]
 
@@ -1942,6 +1942,11 @@ func close_unlocks() -> void:
 	_menu_input_guard = 0.25
 	if _unlock_return_focus != null and is_instance_valid(_unlock_return_focus) and _unlock_return_focus.is_visible_in_tree():
 		_unlock_return_focus.call_deferred("grab_focus")
+
+## ok: it can be heard now, otherwise the download failed
+func show_tune_state(id: String, ok: bool) -> void:
+	if _unlock_root.visible and Career.CATEGORIES[_unlock_tab]["id"] == "tune":
+		_unlock_info.text = ("Du hörst: %s" if ok else "%s konnte nicht geladen werden. Prüfe die Internetverbindung.") % Career.TUNES[id]
 
 func set_tune_label(text: String, shown: bool) -> void:
 	_tune_btn.text = text
