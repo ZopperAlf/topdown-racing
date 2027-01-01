@@ -21,12 +21,24 @@ const ITEMS: Array[Dictionary] = [
 	{ "id": "car_monza_b4", "title": "MONZA B4", "desc": "Auto, Klasse S", "price": 50 },
 ]
 
-## Not for sale and not listed anywhere, only the code opens it. The code itself is not written down here.
-const SECRET_CAR := "car_e_scooter"
-const SECRET_HASH := "0c805c3bd3dbec511991e87f80a60abb2f5bd65fae1b385e280bed225d745a96"
+## Not for sale and not listed anywhere, only a code opens them. The codes themselves are not written down here.
+const SECRETS: Array[Dictionary] = [
+	{ "hash": "0c805c3bd3dbec511991e87f80a60abb2f5bd65fae1b385e280bed225d745a96", "cars": ["e_scooter"],
+		"new": "E-SCOOTER FREIGESCHALTET! Er steht jetzt bei den Autos.", "old": "Den hast du schon. Er steht bei den Autos." },
+	{ "hash": "e3fd5f465216848589c7386441711f74f1c7ce3bc42d7f3cc89bcb61b81eb218", "cars": ["pony_mucki", "pony_macki"],
+		"new": "ZWEI PONYS FREIGESCHALTET! Sie warten bei den Autos.", "old": "Die Ponys sind schon da. Sie stehen bei den Autos." },
+]
 
-static func is_secret_code(text: String) -> bool:
-	return text.strip_edges().to_upper().sha256_text() == SECRET_HASH
+## What this code opens, empty if it is none.
+static func secret_of(text: String) -> Dictionary:
+	var h := text.strip_edges().to_upper().sha256_text()
+	for s: Dictionary in SECRETS:
+		if s["hash"] == h:
+			return s
+	return {}
+
+static func _is_secret(id: String) -> bool:
+	return SECRETS.any(func(s: Dictionary) -> bool: return (s["cars"] as Array).has(id.trim_prefix("car_")))
 
 static func item(id: String) -> Dictionary:
 	for it: Dictionary in ITEMS:
@@ -38,7 +50,7 @@ static func price(id: String) -> int:
 	return int(item(id).get("price", 0))
 
 static func is_open(id: String, save: SaveGame) -> bool:
-	return (item(id).is_empty() and id != SECRET_CAR) or save.unlocked.has(id)
+	return (item(id).is_empty() and not _is_secret(id)) or save.unlocked.has(id)
 
 static func can_buy(id: String, save: SaveGame) -> bool:
 	return not is_open(id, save) and save.points >= price(id)

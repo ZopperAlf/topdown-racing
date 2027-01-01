@@ -10,6 +10,7 @@ signal finished_race(car: CarController, total_time: float)
 signal boosted(car: CarController, strength: float)
 signal joker_taken(car: CarController)
 signal jumped(car: CarController)
+signal hoofbeat(car: CarController)
 signal landed(car: CarController, strength: float)
 signal drift_tier_reached(car: CarController, tier: int)
 signal crashed(car: CarController, intensity: float, out_of_bounds: bool)
@@ -58,6 +59,10 @@ var car_front_z: float = -1.15
 var car_rear_z: float = 1.10
 var car_wheel_scale: float = 1.0
 var two_wheels: bool = false
+var pony: String = "" # look of the pony, empty for cars
+var _brain: PonyBrain
+var _rig: PonyRig
+var _fire: FireTrail
 var _lean: float = 1.0 # cars roll outwards, two wheels lean into the bend
 var racer_name: String = "DU"
 var racer_number: String = "01"
@@ -236,6 +241,8 @@ func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_playe
 		car_rear_z = float(p_spec.get("rear_z", 1.10))
 		car_wheel_scale = float(p_spec.get("wheel_scale", 1.0))
 		two_wheels = bool(p_spec.get("two_wheels", false))
+		pony = str(p_spec.get("pony", ""))
+		_brain = PonyBrain.new() if pony != "" else null
 		body_color = p_spec.get("body", body_color) as Color
 		look = p_spec
 		build = p_spec.get("build", {})
@@ -305,7 +312,21 @@ func _build_visuals() -> void:
 	_body_node = Node3D.new()
 	_visual_root.add_child(_body_node)
 
-	var body := CarModel.create_custom(look, build)
+	if pony != "":
+		_rig = PonyRig.create(pony)
+		_rig.scale = Vector3.ONE * 1.12
+		_rig.stepped.connect(func(): hoofbeat.emit(self))
+		_body_node.add_child(_rig)
+		if pony == "macki":
+			_fire = FireTrail.new()
+			add_child(_fire)
+			var glow := OmniLight3D.new()
+			glow.light_color = Color("#FF6A22")
+			glow.light_energy = 1.6
+			glow.omni_range = 7.0
+			glow.position = Vector3(0.0, 0.9, 2.4)
+			_visual_root.add_child(glow)
+	var body := CarModel.create_custom(look, build) if pony == "" else null
 	if body != null:
 		_body_node.add_child(body)
 		wear.add_part(body, false)
@@ -321,6 +342,8 @@ func _build_visuals() -> void:
 	]
 	if two_wheels:
 		w_positions = [Vector3(0, 0.35 * car_wheel_scale, car_front_z), Vector3(0, 0.35 * car_wheel_scale, car_rear_z)]
+	if pony != "":
+		w_positions.clear()
 	for i in range(w_positions.size()):
 		var pivot := Node3D.new()
 		pivot.position = w_positions[i]
@@ -443,12 +466,14 @@ func _build_visuals() -> void:
 	_exhaust.popped.connect(func(strength: float): backfired.emit(self, strength))
 	_body_node.add_child(_exhaust)
 
-	if two_wheels: # everything above is placed for a car
+	if two_wheels or pony != "": # everything above is placed for a car
 		for em: Node3D in [_smoke_l, _smoke_r, _gpu_smoke_l, _gpu_smoke_r, _splash_l, _splash_r, _spark_l, _spark_r, _boost_flame]:
 			if em != null:
-				em.position *= Vector3(0.14, 1.0, 0.72)
+				em.position *= Vector3(0.14 if two_wheels else 0.36, 1.0, 0.72)
 		for part: Node3D in _headlights_root.get_children():
-			if part is MeshInstance3D and (part as MeshInstance3D).mesh == lens_m:
+			if pony != "" and part is MeshInstance3D:
+				part.visible = false # a pony has no lamps, but its way is lit all the same
+			elif part is MeshInstance3D and (part as MeshInstance3D).mesh == lens_m:
 				part.position = Vector3(0, 1.67, -0.81)
 				part.scale = Vector3.ONE * 0.6
 			elif part is MeshInstance3D and (part as MeshInstance3D).mesh == tail_m:
@@ -727,6 +752,8 @@ func reset_to_track(silent: bool = false) -> void:
 	body_roll = 0.0
 	visual_slip = 0.0
 	over_wall = false
+	if _brain != null:
+		_brain.reset()
 	respawn_blink_timer = 1.25
 	_has_prev_rear = false
 	_update_visuals(0.0)
@@ -735,6 +762,8 @@ func reset_to_track(silent: bool = false) -> void:
 		respawned.emit(self)
 
 func apply_impact(impulse_vec: Vector3, intensity: float, trigger_tumble: bool, out_bounds: bool = false) -> void:
+	if pony != "" and not out_bounds:
+		return # nothing throws it off its feet
 	velocity += impulse_vec
 	wear.hit(-(global_transform.basis.inverse() * impulse_vec).rotated(Vector3.UP, -heading), intensity)
 	var clamped_i: float = clampf(intensity, 0.15, 1.5)
@@ -819,7 +848,11 @@ func _physics_process(delta: float) -> void:
 	if controls_enabled and not finished:
 		race_time += delta
 		if not crashing:
-			if is_ai:
+			if pony != "":
+				want_brake = is_player and Input.is_action_pressed("brake")
+				throttle = 0.0 if want_brake else 1.0
+				_run_pony(Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right") if is_player else 0.0, delta)
+			elif is_ai:
 				var ai_in := _compute_ai_input(delta)
 				throttle = ai_in["throttle"]
 				steer = ai_in["steer"]
@@ -831,7 +864,10 @@ func _physics_process(delta: float) -> void:
 				_help_straighten(steer, delta)
 	elif finished and not track.is_rally_stage:
 		_cool_speed = move_toward(_cool_speed, COOL_DOWN_SPEED, 6.0 * delta)
-		if not crashing:
+		if pony != "":
+			throttle = 1.0
+			_run_pony(0.0, delta)
+		elif not crashing:
 			var easy := _compute_ai_input(delta)
 			throttle = easy["throttle"]
 			steer = easy["steer"]
@@ -853,6 +889,16 @@ func _physics_process(delta: float) -> void:
 		_exhaust.update(delta, 0.0 if want_brake or finished else throttle, maxf(speed, wheelspin * 12.0) / maxf(car_max_speed, 1.0))
 	_update_progress(delta)
 	_update_visuals(delta)
+
+func _run_pony(steer: float, delta: float) -> void:
+	if _brain.think(self, steer, delta):
+		airborne = true
+		vert_vel = PonyBrain.JUMP_UP + speed * grade # the road may rise faster than it jumps
+		jumped.emit(self)
+	if finished:
+		_brain.limit = minf(_brain.limit, _cool_speed)
+	velocity = get_forward_vec() * velocity.length() # never slides
+	spin_vel = 0.0
 
 func _help_straighten(steer: float, delta: float) -> void:
 	if not DriveAssist.is_enabled() or airborne or drifting or Input.is_action_pressed("drift") or speed < 6.0:
@@ -1038,6 +1084,9 @@ static func grade_speed_factor(slope: float, accel: float) -> float:
 
 func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) -> void:
 	braking_visual = want_brake
+	if pony != "" and want_brake and speed < 2.5:
+		want_brake = false # stands instead of walking backwards
+		velocity = Vector3.ZERO
 	# Balanced steering inertia: responsive turn-in with natural rally weight
 	steer_inertia = lerpf(steer_inertia, steer, clampf(delta * 9.5, 0.0, 1.0))
 	steer_visual = lerpf(steer_visual, steer_inertia, clampf(delta * 11.5, 0.0, 1.0))
@@ -1168,6 +1217,11 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		target_grip_mult *= car_offroad_grip
 		target_spd_mult = minf(1.0, target_spd_mult * lerpf(1.0, car_offroad_grip, 0.28))
 
+	if pony != "": # mud, ice and water are no trouble for it
+		target_spd_mult = 1.0
+		target_drag_add = 0.0
+		target_grip_mult = 1.0
+		target_accel_mult = 1.0
 	var blend_r: float = clampf(delta * 6.5, 0.0, 1.0)
 	smooth_speed_mult = lerpf(smooth_speed_mult, target_spd_mult, blend_r)
 	smooth_drag_add = lerpf(smooth_drag_add, target_drag_add, blend_r)
@@ -1182,6 +1236,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		smooth_speed_mult = maxf(smooth_speed_mult, 0.88)
 	else:
 		max_spd *= smooth_speed_mult
+	if pony != "":
+		max_spd = minf(car_max_speed * (1.25 if boost_timer > 0.0 else 1.0), _brain.limit)
 
 	if not airborne:
 		var accel_val := car_accel * (1.55 if boost_timer > 0.0 else 1.0) * smooth_accel_mult * clampf(wheel_load, 0.5, 1.0)
@@ -1254,7 +1310,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	grade = q_slope * get_forward_vec().dot(q_tan)
 	var load_now: float = 1.0 + road_speed * road_speed * float(q["vcurv"]) / GRAVITY
 	wheel_load = lerpf(wheel_load, clampf(load_now, 0.35, 1.35), clampf(delta * 14.0, 0.0, 1.0))
-	if controls_enabled and not finished and not airborne and not crashing and absf(q_slope) > 0.004:
+	if pony == "" and controls_enabled and not finished and not airborne and not crashing and absf(q_slope) > 0.004:
 		if throttle > 0.01 or speed > 2.2:
 			velocity -= q_tan * (q_slope * SLOPE_PULL * (CLIMB_LOSS if track.is_climb() else 1.0) * delta)
 		elif absf(grade) > 0.16:
@@ -1296,7 +1352,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 					drift_tier = 0
 
 	# Solid checkpoint post collisions (exact world XZ matching TrackBuilder.collision_posts!)
-	if not over_wall and not track.collision_posts.is_empty():
+	if pony == "" and not over_wall and not track.collision_posts.is_empty():
 		var car_col_r: float = 1.08
 		for post_d: Dictionary in track.collision_posts:
 			var pp: Vector3 = post_d["pos"]
@@ -1345,7 +1401,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 				var hit_spd: float = maxf(speed, 7.0)
 				k_d["vel"] = (pdir * 0.55 + (velocity.normalized() if speed > 1.0 else pdir) * 0.75) * (hit_spd * 0.85) + Vector3(0.0, randf_range(3.6, 6.4), 0.0)
 				k_d["ang_vel"] = Vector3(randf_range(-9.0, 9.0), randf_range(-8.0, 8.0), randf_range(-9.0, 9.0))
-				velocity *= 0.94
+				if pony == "":
+					velocity *= 0.94
 				if wall_bump_cooldown <= 0.0:
 					hit_kind = str(k_d["kind"])
 					hit_force = speed / 28.0
@@ -1533,7 +1590,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		# Too fast over a crest: the road falls away quicker than the car
 		airborne = true
 		vert_vel = road_speed * q_slope
-		if load_now < -0.3:
+		if load_now < -0.3 and pony == "":
 			jumped.emit(self)
 	elif airborne:
 		vert_vel -= GRAVITY * delta
@@ -1725,9 +1782,19 @@ func _update_visuals(delta: float) -> void:
 
 	_visual_root.rotation = Vector3(_road_pitch, heading + visual_slip, _road_roll)
 	_body_node.rotation.x = body_pitch
+	if pony != "":
+		_rig.animate(delta, speed, airborne)
+		_body_node.rotation.x = 0.0 if not airborne else body_pitch
+		if _fire != null:
+			if speed > 5.0 and not airborne and not SurfaceCatalog.get_surface(offtrack_level).is_water:
+				_fire.burn(Vector3(global_position.x, ground_y, global_position.z) - get_forward_vec() * 0.9, get_right_vec(), clampf(speed / 30.0, 0.45, 1.1))
+			else:
+				_fire.lift()
 	if two_wheels:
 		_lean = lerpf(_lean, 1.0 if crashing else -5.0, 1.0 - exp(-9.0 * delta))
 	_body_node.rotation.z = body_roll * _lean if crashing else clampf(body_roll * _lean, -0.62, 0.62)
+	if pony != "" and not crashing:
+		_body_node.rotation.z = _brain.lean
 	var inv_sq := 1.0 / sqrt(maxf(squash_y, 0.5))
 	_body_node.scale = Vector3(inv_sq, squash_y, inv_sq)
 
@@ -1736,7 +1803,7 @@ func _update_visuals(delta: float) -> void:
 	_shadow_disc.global_position = Vector3(global_position.x, ground_y + 0.026, global_position.z)
 	_shadow_disc.rotation = Vector3(_shadow_slope_pitch, heading + visual_slip, _road_roll)
 	var sh_scale := clampf(1.0 - air_h * 0.08, 0.55, 1.0)
-	_shadow_disc.scale = Vector3((0.45 if two_wheels else 0.98) * sh_scale, 1.0, (1.05 if two_wheels else 1.62) * sh_scale)
+	_shadow_disc.scale = Vector3((0.45 if two_wheels else (0.50 if pony != "" else 0.98)) * sh_scale, 1.0, (1.05 if two_wheels else (0.95 if pony != "" else 1.62)) * sh_scale)
 
 	if _label_marker:
 		_label_marker.position.y = 3.25 + sin(Time.get_ticks_msec() * 0.006) * 0.25
@@ -1802,7 +1869,7 @@ func _update_visuals(delta: float) -> void:
 	_engine_smoke.emitting = wear.is_smoking()
 
 	# Persistent surface-colored tire marks (burnout launch / rubber / golden sand rut / dark mud track!)
-	if skidmarks != null and not airborne and (is_sliding or wheelspin > 0.22 or offtrack_level > 0 or (braking_visual and speed > 18.0)):
+	if skidmarks != null and pony == "" and not airborne and (is_sliding or wheelspin > 0.22 or offtrack_level > 0 or (braking_visual and speed > 18.0)):
 		var rear_l := _visual_root.to_global(Vector3(-wheel_out_x, 0.0, car_rear_z))
 		var rear_r := _visual_root.to_global(Vector3( wheel_out_x, 0.0, car_rear_z))
 		if _has_prev_rear:

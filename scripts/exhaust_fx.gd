@@ -14,6 +14,8 @@ const SETUPS := {
 	"alpen_4s": { "outlets": [Vector3(-0.44, 0.23, 2.03), Vector3(0.44, 0.23, 2.03)], "pops": 0.65, "flame": 0.85 },
 	"monza_b4": { "outlets": [Vector3(-0.36, 0.26, 1.97), Vector3(0.36, 0.26, 1.97)], "pops": 0.8, "flame": 1.0 },
 	"e_scooter": { "outlets": [], "pops": 0.0, "flame": 0.0 },
+	"pony_mucki": { "outlets": [], "pops": 0.0, "flame": 0.0 },
+	"pony_macki": { "outlets": [], "pops": 0.0, "flame": 0.0 },
 }
 const FLAME_TIME := 0.085 # s, about five frames
 

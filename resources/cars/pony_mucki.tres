@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "pony_mucki"
+display_name = "Mucki"
+short_name = "MUCKI"
+tier = "P"
+tier_col = Color(0.941, 0.620, 0.494, 1)
+tag = "Liebes Shetlandpony · läuft fast von allein"
+body_color = Color(0.541, 0.294, 0.133, 1)
+accent_color = Color(0.953, 0.933, 0.886, 1)
+max_speed = 45.0
+accel = 34.0
+brake = 36.0
+steer_rate = 3.2
+drift_steer_mult = 1.5
+offroad_grip = 1.32
+boost_mult = 1.1
+wheelspin = 0.0
+wheel_x = 0.4
+front_z = -0.75
+rear_z = 0.85
+pony = "mucki"

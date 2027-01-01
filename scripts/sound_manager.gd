@@ -55,7 +55,7 @@ const CLIPS_BANG: Array[AudioStreamWAV] = [ # 0-2 loud, 3-5 small, made by tools
 ]
 var _last_bang: int = -1
 ## Recorded impacts and water, made by tools/make_hits.mjs: kind -> number of variants
-const HITS := { "crash": 3, "bump": 4, "wall": 3, "rock": 2, "ice": 2, "wood": 3, "barrel": 3, "cone": 2, "tires": 2, "hay": 2, "splash": 3 }
+const HITS := { "crash": 3, "bump": 4, "wall": 3, "rock": 2, "ice": 2, "wood": 3, "barrel": 3, "cone": 2, "tires": 2, "hay": 2, "splash": 3, "hoof_hard": 3, "hoof_soft": 3 }
 ## Things that fly away are quieter than solid obstacles
 const HIT_DB := { "barrel": -3.0, "cone": -6.0, "tires": -2.0, "hay": -4.0 }
 var _hits: Dictionary = {}
@@ -344,6 +344,10 @@ func set_engine(car_id: String) -> void:
 	_shift_t = 0.0
 	_load = 0.0
 	_strain = 0.0
+	if _engine_profile.has("silent"):
+		for p: AudioStreamPlayer in _engine_players:
+			p.volume_db = -80.0
+		_layer_db.fill(-80.0)
 	var loops := EngineSound.loops_for(car_id)
 	if _engine_player.stream != loops[0]:
 		stop_loops()
@@ -443,6 +447,8 @@ func _set_player_params(p: AudioStreamPlayer, db: float, pitch: float, is_engine
 	var safe_db: float = clampf(db, -80.0, 6.0) if is_finite(db) else -80.0
 	var safe_pitch: float = clampf(pitch, 0.18, 4.0) if is_finite(pitch) else 1.0
 	if is_engine:
+		if _engine_profile.has("silent"):
+			safe_db = -80.0
 		_last_eng_db = safe_db
 		var new_pitch: bool = absf(safe_pitch - _last_eng_pitch) > 0.005
 		if new_pitch:
@@ -573,7 +579,7 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 
 	# gravel, sand and snow under the wheels
 	var target_roll_db := -80.0
-	if ROLL_DB.has(surface) and not airborne and s > 0.03:
+	if ROLL_DB.has(surface) and not airborne and s > 0.03 and not _engine_profile.has("silent"):
 		target_roll_db = float(ROLL_DB[surface]) + linear_to_db(clampf(s * 1.6, 0.05, 1.0)) + (4.0 if drifting else 0.0)
 	var roll_db := lerpf(_last_roll_db, target_roll_db, 0.25)
 	if absf(roll_db - _last_roll_db) > 0.08:
@@ -636,6 +642,10 @@ func play_hit(kind: String, force: float, rolled: bool = false) -> void:
 		_play_clip(kind if _hits.has(kind) else "wall", db, pitch)
 	if rolled or kind == "fall" or (f > 0.92 and not HIT_DB.has(kind) and kind != "crate"):
 		_play_clip("crash", -2.5 if rolled else -6.0, randf_range(0.93, 1.05))
+
+func play_hoof(surface: int, pace: float) -> void:
+	var hard: bool = not ROLL_DB.has(surface) and not WET_DB.has(surface)
+	_play_clip("hoof_hard" if hard else "hoof_soft", (-15.0 if hard else -10.0) + clampf(pace, 0.0, 1.0) * 4.0, randf_range(0.93, 1.07))
 
 func play_splash(intensity: float = 0.7) -> void:
 	_play_clip("splash", -10.0 + clampf(intensity, 0.0, 1.0) * 6.0, randf_range(0.88, 1.15))

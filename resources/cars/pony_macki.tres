@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "pony_macki"
+display_name = "Macki"
+short_name = "MACKI"
+tier = "P"
+tier_col = Color(0.851, 0.200, 0.090, 1)
+tag = "Böses Shetlandpony · mit Feuerspur"
+body_color = Color(0.541, 0.294, 0.133, 1)
+accent_color = Color(0.953, 0.933, 0.886, 1)
+max_speed = 47.0
+accel = 38.0
+brake = 36.0
+steer_rate = 3.2
+drift_steer_mult = 1.5
+offroad_grip = 1.32
+boost_mult = 1.1
+wheelspin = 0.0
+wheel_x = 0.4
+front_z = -0.75
+rear_z = 0.85
+pony = "macki"

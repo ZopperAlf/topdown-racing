@@ -9,8 +9,9 @@ const CLIPS := {
 	"truck": preload("res://assets/sfx/horn_truck.wav"), "tatue": preload("res://assets/sfx/horn_tatue.wav"),
 	"melodie": preload("res://assets/sfx/horn_melodie.wav"), "ente": preload("res://assets/sfx/horn_ente.wav"),
 	"klingel": preload("res://assets/sfx/horn_klingel.wav"),
+	"pony_mucki": preload("res://assets/sfx/horn_mucki.wav"), "pony_macki": preload("res://assets/sfx/horn_macki.wav"),
 }
-const ONCE: Array[String] = ["melodie", "ente", "klingel"]
+const ONCE: Array[String] = ["melodie", "ente", "klingel", "pony_mucki", "pony_macki"]
 ## Every car sounds a little different ex works: the small ones higher, the big ones lower
 const STOCK_PITCH := { "firth_mk2": 1.10, "valenza_hf": 1.20, "sapporo_b22": 0.96, "alpen_4s": 1.03, "monza_b4": 0.86 }
 const MIN_TIME := 0.13 # s, also a short tap is a proper honk
@@ -26,6 +27,8 @@ var _loud: float = -8.0
 static func clip_of(car: String, id: String) -> String:
 	if car == "e_scooter":
 		return "klingel"
+	if CLIPS.has(car):
+		return car # neighs
 	return id if CLIPS.has(id) else "stock"
 
 func _ready() -> void:

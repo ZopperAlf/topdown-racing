@@ -77,6 +77,7 @@ var _track_strip: MedalStrip
 var _stage_top_hdr: HBoxContainer
 var _car_strip: MedalStrip
 var _car_strip_lbl: Label
+var _strip_cars: Array[int] = [] # catalog index of each disc
 var _car_medal_lbl: Label
 var _finish_note: Label
 var _vib_btn: Button
@@ -947,7 +948,7 @@ func _build_menu() -> void:
 
 	_car_prev_btn = _make_button("<", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 18)
 	_car_prev_btn.custom_minimum_size = Vector2(42, 42)
-	_car_prev_btn.pressed.connect(func(): car_selected.emit(_sel_car_idx - 1))
+	_car_prev_btn.pressed.connect(func(): car_selected.emit(CarCatalogScript.step(_sel_car_idx, -1)))
 	top_car_row.add_child(_car_prev_btn)
 
 	_car_tier_panel = PanelContainer.new()
@@ -981,7 +982,7 @@ func _build_menu() -> void:
 
 	_car_next_btn = _make_button(">", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 18)
 	_car_next_btn.custom_minimum_size = Vector2(42, 42)
-	_car_next_btn.pressed.connect(func(): car_selected.emit(_sel_car_idx + 1))
+	_car_next_btn.pressed.connect(func(): car_selected.emit(CarCatalogScript.step(_sel_car_idx, 1)))
 	top_car_row.add_child(_car_next_btn)
 
 	# What every car has reached on the chosen track
@@ -993,7 +994,7 @@ func _build_menu() -> void:
 	_car_medal_lbl = _make_label("", 11, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 	medal_hdr.add_child(_car_medal_lbl)
 	_car_strip = MedalStrip.new()
-	_car_strip.picked.connect(func(i: int): car_selected.emit(i))
+	_car_strip.picked.connect(func(i: int): car_selected.emit(_strip_cars[i]))
 	cp_main_row.add_child(_car_strip)
 
 	_car_stats_grid = GridContainer.new()
@@ -2218,11 +2219,11 @@ func _input(event: InputEvent) -> void:
 			return
 		if _menu_root.visible and _menu_setup_open and not _settings_root.visible and not _unlock_root.visible:
 			if ke.keycode == KEY_Q:
-				car_selected.emit(_sel_car_idx - 1)
+				car_selected.emit(CarCatalogScript.step(_sel_car_idx, -1))
 				get_viewport().set_input_as_handled()
 				return
 			elif ke.keycode == KEY_E:
-				car_selected.emit(_sel_car_idx + 1)
+				car_selected.emit(CarCatalogScript.step(_sel_car_idx, 1))
 				get_viewport().set_input_as_handled()
 				return
 		if ke.keycode == KEY_A or ke.keycode == KEY_LEFT:
@@ -2253,11 +2254,11 @@ func _input(event: InputEvent) -> void:
 			return
 		if _menu_root.visible and _menu_setup_open and not _settings_root.visible and not _unlock_root.visible:
 			if jb.button_index == JOY_BUTTON_LEFT_SHOULDER:
-				car_selected.emit(_sel_car_idx - 1)
+				car_selected.emit(CarCatalogScript.step(_sel_car_idx, -1))
 				get_viewport().set_input_as_handled()
 				return
 			elif jb.button_index == JOY_BUTTON_RIGHT_SHOULDER:
-				car_selected.emit(_sel_car_idx + 1)
+				car_selected.emit(CarCatalogScript.step(_sel_car_idx, 1))
 				get_viewport().set_input_as_handled()
 				return
 		match jb.button_index:
@@ -2409,6 +2410,8 @@ func _rebuild_preview_car(spec: Dictionary) -> void:
 	if car != null:
 		if bool(spec.get("two_wheels", false)):
 			car.scale = Vector3.ONE * 0.58 # a standing rider is much taller than a car
+		elif car is PonyRig:
+			car.scale = Vector3.ONE * 0.72
 		_preview_car_holder.add_child(car)
 
 func _process(delta: float) -> void:
@@ -2804,7 +2807,7 @@ func set_muted(m: bool) -> void:
 	_mute_btn.text = "TON: AUS" if m else "TON: AN"
 
 func set_selected_car(idx: int) -> void:
-	_sel_car_idx = ((idx % CarCatalogScript.count()) + CarCatalogScript.count()) % CarCatalogScript.count()
+	_sel_car_idx = idx if CarCatalogScript.is_listed(idx) else 1
 	var spec: Dictionary = CarCatalogScript.get_car(_sel_car_idx)
 	var tier_col: Color = spec.get("tier_col", BauhausPalette.BLUE) as Color
 	if _car_tier_lbl:
@@ -2851,9 +2854,11 @@ func show_track_card(card: Dictionary) -> void:
 
 func show_medals(tracks: Array[Dictionary], chosen: int, by_car: Array[Dictionary]) -> void:
 	_track_strip.setup(tracks, chosen)
-	_car_strip.setup(by_car, _sel_car_idx)
-	var m: int = by_car[_sel_car_idx]["medal"]
-	_car_medal_lbl.text = RallyProgress.MEDAL_NAMES[m] if m > RallyProgress.NONE else "NOCH KEINE"
+	_strip_cars.assign(by_car.map(func(d: Dictionary) -> int: return d["car"]))
+	var at: int = _strip_cars.find(_sel_car_idx)
+	_car_strip.setup(by_car, at)
+	var m: int = by_car[at]["medal"] if at >= 0 else RallyProgress.NONE
+	_car_medal_lbl.text = "NUR ZUM SPASS" if at < 0 else RallyProgress.MEDAL_NAMES[m] if m > RallyProgress.NONE else "NOCH KEINE"
 	_car_medal_lbl.add_theme_color_override("font_color", RallyProgress.MEDAL_COLORS[m] if m > RallyProgress.NONE else Color(1, 1, 1, 0.6))
 
 ## choice: 0-2 = difficulty, 3 = track of the day

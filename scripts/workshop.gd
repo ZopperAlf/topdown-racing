@@ -181,7 +181,7 @@ func close() -> void:
 
 func owned_cars() -> Array[int]:
 	var out: Array[int] = []
-	for i in range(CarCatalog.count()):
+	for i in CarCatalog.listed():
 		if _is_owned_car(i):
 			out.append(i)
 	return out

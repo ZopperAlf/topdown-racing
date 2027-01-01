@@ -113,6 +113,10 @@ func set_active_allowed(allowed: bool) -> void:
 		release_all()
 	_update_visibility()
 
+## The ponies run by themselves
+func set_without_gas(on: bool) -> void:
+	_pad_gas.visible = not on
+
 func set_force_enabled(enabled: bool) -> void:
 	force_enabled = enabled
 	if not enabled:

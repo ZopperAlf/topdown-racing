@@ -17,6 +17,8 @@ const PROFILES := {
 	"sapporo_b22": { "turbo": 0.035, "pitch": 0.97, "gears": 5 }, # boxer four with its uneven burble
 	"monza_b4": { "turbo": 0.06, "pitch": 1.04, "gears": 5 }, # five cylinder turbo
 	"e_scooter": { "turbo": 0.0, "pitch": 0.95, "gears": 1 }, # electric, see tools/make_scooter_sound.py
+	"pony_mucki": { "turbo": 0.0, "pitch": 1.0, "gears": 1, "silent": true }, # hooves instead, see SoundManager.play_hoof()
+	"pony_macki": { "turbo": 0.0, "pitch": 1.0, "gears": 1, "silent": true },
 }
 
 static var _cache: Dictionary = {}
@@ -25,7 +27,7 @@ static func profile(car_id: String) -> Dictionary:
 	return PROFILES.get(car_id, PROFILES["valenza_hf"])
 
 static func loops_for(car_id: String) -> Array:
-	var id := car_id if PROFILES.has(car_id) else "valenza_hf"
+	var id := car_id if PROFILES.has(car_id) and not profile(car_id).has("silent") else "valenza_hf"
 	if not _cache.has(id):
 		_cache[id] = LAYERS.map(func(layer: String) -> AudioStream: return load("res://assets/sfx/eng_%s_%s.wav" % [id, layer]))
 	return _cache[id]

@@ -145,7 +145,7 @@ func _ready() -> void:
 	add_child(sound)
 
 	save.load_file()
-	CarCatalogScript.secret_open = Career.is_open(Career.SECRET_CAR, save)
+	_find_secrets()
 	_recover_car_medals()
 	_load_endurance_best()
 
@@ -285,7 +285,7 @@ func _ghost_of(spec: Dictionary) -> GhostRecorder:
 
 ## Ghost of the current track, null in modes without one.
 func _active_ghost() -> GhostRecorder:
-	return _ghost_of(_current_spec()) if mode == GameMode.RALLY or mode == GameMode.HILL else null
+	return _ghost_of(_current_spec()) if (mode == GameMode.RALLY or mode == GameMode.HILL) and not _for_fun() else null
 
 func _on_unlock_requested(id: String) -> void:
 	if Career.buy(id, save):
@@ -294,21 +294,37 @@ func _on_unlock_requested(id: String) -> void:
 	else:
 		sound.play_back()
 
+func _find_secrets() -> void:
+	CarCatalogScript.found.clear()
+	for s: Dictionary in Career.SECRETS:
+		for id: String in s["cars"]:
+			if Career.is_open("car_" + id, save):
+				CarCatalogScript.found.append(CarCatalogScript.index_of(id))
+
+## Ponies run for fun: medals and cheers, but no records, ghosts or points.
+func _for_fun() -> bool:
+	return CarCatalogScript.is_pony(selected_car_index)
+
+func _pay(key: String, medal: int, per_medal: int = 1) -> Array[int]:
+	return ([] as Array[int]) if _for_fun() else Career.pay(key, medal, save, _car_id(), per_medal)
+
 func _on_code_entered(code: String) -> void:
-	if not Career.is_secret_code(code):
+	var secret := Career.secret_of(code)
+	if secret.is_empty():
 		sound.play_back()
 		hud.show_code_result("Dieser Code passt nicht.", false)
-	elif CarCatalogScript.secret_open:
+	elif Career.is_open("car_" + str(secret["cars"][0]), save):
 		sound.play_click()
-		hud.show_code_result("Den hast du schon. Er steht bei den Autos.", true)
+		hud.show_code_result(secret["old"], true)
 	else:
-		save.unlocked.append(Career.SECRET_CAR)
+		for id: String in secret["cars"]:
+			save.unlocked.append("car_" + id)
 		save.store()
-		CarCatalogScript.secret_open = true
-		_on_car_selected(CarCatalogScript.SECRET)
+		_find_secrets()
+		_on_car_selected(CarCatalogScript.index_of(secret["cars"][0]))
 		hud.set_career(save)
 		sound.play_result("podium")
-		hud.show_code_result("E-SCOOTER FREIGESCHALTET! Er steht jetzt bei den Autos.", true)
+		hud.show_code_result(secret["new"], true)
 
 func _on_workshop_event(kind: String) -> void:
 	match kind:
@@ -356,6 +372,8 @@ func _on_endurance_diff_selected(diff_idx: int) -> void:
 	_sync_menu_track()
 
 func _save_endurance_best(dist_m: float, cps: int) -> bool:
+	if _for_fun():
+		return false
 	if daily_active:
 		return save.add_daily(today(), roundf(dist_m), snappedf(endurance_time_left, 0.1))
 	var key := str(selected_endurance_diff)
@@ -484,9 +502,11 @@ func _show_medals(keys: Array[String], texts: Array[String], chosen: int) -> voi
 	for i in range(keys.size()):
 		tracks.append({ "text": texts[i], "medal": save.medal(keys[i]), "dim": false })
 	var by_car: Array[Dictionary] = []
-	for i in range(CarCatalogScript.count()):
+	for i in CarCatalogScript.listed():
 		var car := CarCatalogScript.get_car_resource(i)
-		by_car.append({ "text": car.tier, "medal": save.car_medal(car.id, keys[chosen]), "dim": not Career.is_open("car_" + car.id, save) })
+		if car.pony != "":
+			continue
+		by_car.append({ "car": i, "text": car.tier, "medal": save.car_medal(car.id, keys[chosen]), "dim": not Career.is_open("car_" + car.id, save) })
 	hud.show_medals(tracks, chosen, by_car)
 
 ## Under this key the medals of the current track are paid.
@@ -1074,6 +1094,8 @@ func _build_ghost_visual() -> void:
 	ghost_body_node = Node3D.new()
 	ghost_visual.add_child(ghost_body_node)
 
+	if _for_fun():
+		return
 	var g := _active_ghost()
 	var spec: Dictionary = CarCatalogScript.get_car(g.best_car if g != null and g.best_car >= 0 else selected_car_index)
 	var body := CarModel.create_ghost(spec, save.build(str(spec["id"])))
@@ -1112,7 +1134,7 @@ func _on_ai_car_cycle(slot: int) -> void:
 		_spawn_cars(true)
 
 func _on_car_selected(idx: int) -> void:
-	selected_car_index = ((idx % CarCatalogScript.count()) + CarCatalogScript.count()) % CarCatalogScript.count()
+	selected_car_index = idx if CarCatalogScript.is_listed(idx) else 1
 	sound.play_click()
 	hud.set_selected_car(selected_car_index)
 	_build_ghost_visual()
@@ -1144,12 +1166,13 @@ func _spawn_cars(attract: bool) -> void:
 			spec["accent"] = BauhausPalette.RACER_CONFIGS[i]["accent"]
 		add_child(c)
 		c.setup(i, track, skidmarks, is_p, is_ai, int(track.spec.get("laps", 1)), spec)
-		c.ai_joker_lap = [1, 2, 1, 3][i] if not attract else 999
+		c.ai_joker_lap = [1 if c.pony == "" else 2, 2, 1, 3][i] if not attract else 999
 		c.controls_enabled = attract
 		if is_p:
 			player_car = c
 			c.boosted.connect(_on_player_boosted)
 			c.jumped.connect(_on_player_jumped)
+			c.hoofbeat.connect(_on_hoofbeat)
 			c.landed.connect(_on_player_landed)
 			c.backfired.connect(func(_car: CarController, strength: float): sound.play_backfire(strength))
 			c.drift_tier_reached.connect(_on_player_drift_tier)
@@ -1314,6 +1337,7 @@ func _begin_session_after_track() -> void:
 	hud.show_countdown_lights(0, false, "BEREIT")
 	hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "BELIEBIGE TASTE / TIPPEN", BauhausPalette.CREAM)
 	if touch_controls:
+		touch_controls.set_without_gas(player_car.pony != "")
 		touch_controls.set_active_allowed(true)
 	for c in cars:
 		c.controls_enabled = false
@@ -1462,10 +1486,14 @@ func _process(delta: float) -> void:
 		else:
 			_launch_rpm = maxf(_launch_rpm - 0.72 * delta, 0.08)
 
-		if player_car != null:
+		if player_car.pony != "":
+			_launch_rpm = 0.08
+			sound.update_car_audio(0.0, false, false, false, true)
+			hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "LÄUFT VON ALLEIN  ·  NUR LENKEN", BauhausPalette.CREAM)
+		else:
 			player_car.set_revving_at_line(_launch_rpm, delta)
 			sound.update_car_audio(0.14 + _launch_rpm * 0.95, false, false, false, true, true)
-		hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max)
+			hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max)
 
 		var elapsed_cd: float = countdown_duration - countdown_timer
 		var lit: int = clampi(int(floorf(elapsed_cd / 0.65)) + 1, 1, 3)
@@ -1482,6 +1510,15 @@ func _process(delta: float) -> void:
 			_launch_timeout = 1.60
 			# Player MUST press forward FRESH on Green to launch!
 			_waiting_for_fresh_gas = (thr_cd > 0.30)
+			if player_car.pony != "": # off it goes, no starting trick needed
+				_waiting_for_fresh_gas = false
+				_launch_evaluated = true
+				for c in cars:
+					c.controls_enabled = true
+				hud.show_countdown_lights(3, true, "HOPP!")
+				sound.try_horn(player_car.car_id, "")
+				get_tree().create_timer(0.80).timeout.connect(hud.fade_out_countdown)
+				return
 			for c in cars:
 				if c.is_ai:
 					c.controls_enabled = true
@@ -1909,12 +1946,16 @@ func _on_endurance_timeout() -> void:
 		{ "label": "REKORD", "time_str": "%d m" % _random_record(), "color": BauhausPalette.BLUE, "is_player": false },
 	]
 	var medal: int = Career.random_medal(dist_m, track.total_length)
-	var coins: Array[int] = Career.pay(_medal_key(), medal, save, _car_id()) if medal > RallyProgress.NONE else ([] as Array[int])
+	var coins: Array[int] = _pay(_medal_key(), medal) if medal > RallyProgress.NONE else ([] as Array[int])
 	sound.play_result("record" if is_rec else "lose")
 	var title := "NEUER REKORD!" if is_rec else "ZEIT ABGELAUFEN"
 	var sub := "WEITESTE DISTANZ: %d m" % _random_record()
 	hud.show_finish(title, sub, rows, true, medal)
 	hud.show_coins(coins, save)
+
+func _on_hoofbeat(car: CarController) -> void:
+	if state == GameState.RACING or state == GameState.FINISHED:
+		sound.play_hoof(car.offtrack_level, car.speed / car.car_max_speed)
 
 func _on_player_splashed(_car: CarController, intensity: float) -> void:
 	if state == GameState.RACING:
@@ -1960,7 +2001,7 @@ func _on_player_finished(car: CarController, total_time: float) -> void:
 			{ "label": "REKORD", "time_str": "%d m" % _random_record(), "color": BauhausPalette.BLUE, "is_player": false },
 		]
 		hud.show_finish(("TAGESSTRECKE GESCHAFFT!" if daily_active else "NEUER REKORD!") if is_rec_e else "ZIEL ERREICHT!", "DISTANZ: %d m  ·  REST: %.1f s" % [int(roundf(dist_m_fin)), maxf(endurance_time_left, 0.0)], rows_e, true, RallyProgress.GOLD)
-		hud.show_coins(Career.pay(_medal_key(), RallyProgress.GOLD, save, _car_id()), save)
+		hud.show_coins(_pay(_medal_key(), RallyProgress.GOLD), save)
 	elif not _is_circuit():
 		_show_rally_finish(car, total_time)
 	else:
@@ -1991,7 +2032,8 @@ func _cross_rows() -> Array[Dictionary]:
 func _show_cross_finish(car: CarController) -> void:
 	var rows := _cross_rows()
 	var place: int = rows.find_custom(func(r: Dictionary) -> bool: return r["is_player"]) + 1
-	save.add_place(track_id, place)
+	if not _for_fun():
+		save.add_place(track_id, place)
 	sound.play_result("win" if place == 1 else ("podium" if place <= 3 else "lose"))
 	var title := "SIEG · 1. PLATZ" if place == 1 else "%d. PLATZ" % place
 	var sub := "BESTE RUNDE  " + hud.format_time(car.best_lap_time)
@@ -1999,14 +2041,15 @@ func _show_cross_finish(car: CarController) -> void:
 		sub = "* JOKER-RUNDE VERGESSEN: +%d SEKUNDEN" % int(RallyProgress.JOKER_PENALTY)
 	var medal: int = RallyProgress.medal_for_place(place)
 	hud.show_finish(title, sub, rows, false, medal)
-	hud.show_coins(Career.pay(_medal_key(), medal, save, _car_id()), save)
+	hud.show_coins(_pay(_medal_key(), medal), save)
 
 func _show_rally_finish(car: CarController, total_time: float) -> void:
 	var targets: Array = RallyProgress.targets(track_id, _car_class())
 	var medal: int = RallyProgress.medal_for(total_time, targets)
-	var is_rec: bool = save.add_time(track_id, total_time)
-	var coins: Array[int] = Career.pay(_medal_key(), medal, save, _car_id())
-	_active_ghost().save_if_better(total_time, INF, selected_car_index, car.checkpoint_splits)
+	var is_rec: bool = not _for_fun() and save.add_time(track_id, total_time)
+	var coins: Array[int] = _pay(_medal_key(), medal)
+	if _active_ghost() != null:
+		_active_ghost().save_if_better(total_time, INF, selected_car_index, car.checkpoint_splits)
 	var title := ("GIPFEL-REKORD!" if is_rec else "GIPFEL ERREICHT") if mode == GameMode.HILL else ("ETAPPEN-REKORD!" if is_rec else "RALLYE BEENDET")
 	var sub := _rally_result_text(total_time, targets, medal, is_rec, save.time(track_id))
 	var rows: Array[Dictionary] = []
@@ -2034,8 +2077,8 @@ func _show_rally_finish(car: CarController, total_time: float) -> void:
 		else:
 			var champ_t: Array = RallyProgress.champ_targets(biome, _car_class())
 			medal = RallyProgress.medal_for(total, champ_t)
-			is_rec = save.add_champ(biome, total)
-			var extra: Array[int] = Career.pay("champ_" + biome, medal, save, _car_id(), Career.CHAMP_COINS)
+			is_rec = not _for_fun() and save.add_champ(biome, total)
+			var extra: Array[int] = _pay("champ_" + biome, medal, Career.CHAMP_COINS)
 			for m in range(coins.size()):
 				coins[m] += extra[m]
 			title = "MEISTERSCHAFT BEENDET"
@@ -2057,6 +2100,8 @@ func _show_rally_finish(car: CarController, total_time: float) -> void:
 	hud.show_coins(coins, save)
 
 func _rally_result_text(t: float, targets: Array, medal: int, is_rec: bool, best: float) -> String:
+	if _for_fun():
+		return "TOLL GERITTEN!  ·  " + hud.format_time(t)
 	var out := "NEUE BESTZEIT" if is_rec else "REKORD " + hud.format_time(best)
 	if medal < RallyProgress.GOLD:
 		out += "  ·  NOCH %.2f s BIS %s" % [t - float(targets[medal]), RallyProgress.MEDAL_NAMES[medal + 1]]

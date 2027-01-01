@@ -10,12 +10,14 @@ const PATHS: Array[String] = [
 	"res://resources/cars/sapporo_b22.tres",
 	"res://resources/cars/alpen_4s.tres",
 	"res://resources/cars/monza_b4.tres",
-	"res://resources/cars/e_scooter.tres", # hidden, see SECRET
+	"res://resources/cars/e_scooter.tres", # from here on hidden, see Career.SECRETS
+	"res://resources/cars/pony_mucki.tres",
+	"res://resources/cars/pony_macki.tres",
 ]
-const SECRET := 5 # always the last one: not counted before the player has found it
+const SECRET := 5 # the scooter; it and all after it are not listed before the player has found them
 const RIVALS := 5 # rivals choose among the cars before it
 
-static var secret_open: bool = false
+static var found: Array[int] = [] # hidden ones that are open
 
 static var _cache: Array[CarTuning] = []
 static var _defaults: Array[Dictionary] = []
@@ -41,9 +43,28 @@ static func _ensure_loaded() -> void:
 			"wheelspin": res.wheelspin,
 		})
 
-static func count() -> int:
+static func is_listed(idx: int) -> bool:
+	return idx >= 0 and idx < PATHS.size() and (idx < SECRET or found.has(idx))
+
+## Cars the player can see, in the order of the menu.
+static func listed() -> Array[int]:
+	var out: Array[int] = []
+	for i in range(PATHS.size()):
+		if is_listed(i):
+			out.append(i)
+	return out
+
+## Next listed car in this direction, round and round.
+static func step(idx: int, dir: int) -> int:
+	var all := listed()
+	return all[posmod(all.find(idx) + dir, all.size())]
+
+static func is_pony(idx: int) -> bool:
+	return get_car_resource(idx).pony != ""
+
+static func index_of(id: String) -> int:
 	_ensure_loaded()
-	return _cache.size() if secret_open else SECRET
+	return _cache.find_custom(func(c: CarTuning) -> bool: return c.id == id)
 
 static func get_car_resource(idx: int) -> CarTuning:
 	_ensure_loaded()
@@ -61,7 +82,7 @@ static func get_car_in_class_of(idx: int, class_idx: int) -> Dictionary:
 	if class_idx == SECRET:
 		return get_car(SECRET) # nobody brings a rally car to a scooter race
 	var out := get_car(idx)
-	var pace := get_car(class_idx)
+	var pace := get_car(1 if is_pony(class_idx) else class_idx) # a pony races against cars
 	for k: String in PACE_KEYS:
 		out[k] = pace[k]
 	return out

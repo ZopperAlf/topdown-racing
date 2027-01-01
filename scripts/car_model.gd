@@ -57,6 +57,8 @@ static func create_wheel(body_col: Color, accent_col: Color, rim: String = "", p
 
 ## Body with four wheels, for the pictures in the menu.
 static func create_car(spec: Dictionary, build: Dictionary) -> Node3D:
+	if str(spec.get("pony", "")) != "":
+		return PonyRig.create(str(spec["pony"]))
 	var root := create_custom(spec, build)
 	if root == null:
 		return null

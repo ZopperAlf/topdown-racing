@@ -1,5 +1,12 @@
 # Changelog
 
+## Zwei neue Geheimnisse (2027-01-01)
+
+- **Zweiter Code:** schaltet zwei kleine, dicke Shetlandponys frei, ein liebes und ein böses mit Feuerspur.
+- **Für kleine Kinder gemacht:** Die Ponys laufen von allein, folgen der Straße, bremsen vor Kurven, springen über Hindernisse und stürzen nie. Man lenkt nur links und rechts, die Bremse hält an. Auf dem Handy entfällt der Gas-Knopf.
+- Sie laufen außer Konkurrenz: Medaille und Jubel gibt es, aber Bestzeiten, Geist und Punkte bleiben unverändert. Im Rallye-Cross fahren die Gegner weiter Autos.
+- Galopp, Hufe und Wiehern (Hupen-Taste) sind selbst gebaut und erzeugt (`tools/make_pony.py`, `tools/make_pony_sound.py`).
+
 ## Menü und Einstellungen (2027-01-01)
 
 - **Controller im Menü:** Ein Druck auf den Stick ist genau ein Schritt. Vorher sprang die Auswahl doppelt, bei leichtem Zittern sogar mehrfach. Gehalten geht es langsamer weiter.

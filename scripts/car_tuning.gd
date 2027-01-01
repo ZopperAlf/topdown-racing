@@ -35,6 +35,7 @@ extends Resource
 @export var wheel_scale: float = 1.00
 @export var wheel_path: String = "res://assets/models/car_wheel.glb"
 @export var two_wheels: bool = false ## one wheel in front of the other, leans into bends
+@export var pony: String = "" ## look of the PonyRig: no car at all, see PonyBrain
 
 func to_dict() -> Dictionary:
 	return {
@@ -64,5 +65,6 @@ func to_dict() -> Dictionary:
 		"wheel_scale": wheel_scale,
 		"wheel_path": wheel_path,
 		"two_wheels": two_wheels,
+		"pony": pony,
 		"resource": self,
 	}
