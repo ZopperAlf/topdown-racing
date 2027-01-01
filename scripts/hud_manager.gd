@@ -2904,8 +2904,9 @@ func show_coins(coins: Array[int], save: SaveGame) -> void:
 	_finish_note.text = "FREISCHALTBAR: " + ", ".join(can.slice(0, 2)) + (" …" if can.size() > 2 else "")
 	_finish_note.visible = not can.is_empty()
 
-func set_restart_label(text: String) -> void:
+func set_restart_label(text: String, allowed: bool = true) -> void:
 	_pause_buttons[1].text = text
+	_pause_buttons[1].modulate.a = 1.0 if allowed else 0.45
 
 func set_paused(paused: bool) -> void:
 	_help_root.visible = false

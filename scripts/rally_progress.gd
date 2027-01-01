@@ -39,16 +39,17 @@ const TARGETS: Dictionary = {
 ## Measured with the same driver in every car on all tracks.
 const CLASS_PACE: Dictionary = { "E": [1.50, 1.40], "P": [1.90, 1.80], "C": [1.44, 1.33], "B": [1.21, 1.17], "B+": [1.12, 1.12], "A": [1.065, 1.06], "S": [1.0, 1.0] }
 const CHAMP_TIME_MARGIN := 1.04 # clean stages in a row are harder than single best runs
-const RESTART_PENALTY := 10.0
+const CHAMP_RESTARTS := 3 # for all stages of a championship together
 const JOKER_PENALTY := 15.0
 
 static func targets(track_id: String, car_class: String) -> Array:
 	var pace: float = CLASS_PACE[car_class][1 if str(TrackCatalog.by_id(track_id).get("kind", "")) == "hill" else 0]
 	return (TARGETS[track_id] as Array).map(func(t: float) -> float: return roundf(t * pace * 2.0) * 0.5)
 
-static func champ_targets(biome: String, car_class: String) -> Array:
+## For the whole championship or, while it is running, for the first stages of it.
+static func champ_targets(biome: String, car_class: String, stages: int = 99) -> Array:
 	var out: Array = [0.0, 0.0, 0.0]
-	for t: Dictionary in TrackCatalog.of_kind("rally", biome):
+	for t: Dictionary in TrackCatalog.of_kind("rally", biome).slice(0, stages):
 		for i in range(3):
 			out[i] += float(targets(t["id"], car_class)[i])
 	for i in range(3):

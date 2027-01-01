@@ -1,7 +1,7 @@
 # Quellen der Geräusche
 
 Motoren, Fehlzündungen und Rollgeräusch (`tools/make_engine.mjs`) sowie Aufpralle und Wasser (`tools/make_hits.mjs`) und Zuschauer (`tools/make_crowd.mjs`) entstehen aus echten Aufnahmen von freesound.org
-(Vorschau-Dateien, geladen am 2027-01-01). Alle stehen unter **CC0 1.0** (https://creativecommons.org/publicdomain/zero/1.0/):
+(Vorschau-Dateien, geladen am 2027-01-01 und 2027-01-02). Alle stehen unter **CC0 1.0** (https://creativecommons.org/publicdomain/zero/1.0/):
 frei nutzbar, auch verändert und kommerziell, ohne Pflicht zur Namensnennung. Wir nennen die Urheber trotzdem gern.
 
 | Aufnahme | Urheber | Link | Lizenz | Verwendet für |
@@ -31,8 +31,12 @@ frei nutzbar, auch verändert und kommerziell, ohne Pflicht zur Namensnennung. W
 | Voice_Crowd_Small_Expression_Applause_Cheer_Stereo | Nox_Sound | https://freesound.org/people/Nox_Sound/sounds/752709/ | CC0 1.0 | `crowd_cheer_5` |
 | Small Audience Cheer | Robo9418 | https://freesound.org/people/Robo9418/sounds/863035/ | CC0 1.0 | `crowd_cheer_5` |
 | applause cheer ext medium crowd enthusiastic whistling for outdoor show | kyles | https://freesound.org/people/kyles/sounds/455659/ | CC0 1.0 | Anteil in `crowd_regenwald_1` |
-| Group Wow 2 | CHallSmith | https://freesound.org/people/CHallSmith/sounds/870654/ | CC0 1.0 | `crowd_gasp_0/3` |
-| Small crowd reactions | IENBA | https://freesound.org/people/IENBA/sounds/488472/ | CC0 1.0 | `crowd_gasp_1/2/3` |
+| Oh_1 | esperar | https://freesound.org/people/esperar/sounds/170780/ | CC0 1.0 | `crowd_gasp_0/3/5` |
+| Oh! (Male) | DrFortyseven | https://freesound.org/people/DrFortyseven/sounds/436108/ | CC0 1.0 | `crowd_gasp_2/4` |
+| aah | henriquedesa | https://freesound.org/people/henriquedesa/sounds/251719/ | CC0 1.0 | `crowd_gasp_0/1/2/4/5` |
+| ahh | jrssandoval | https://freesound.org/people/jrssandoval/sounds/68135/ | CC0 1.0 | `crowd_gasp_1` |
+| Short ah! | Airlane1979 | https://freesound.org/people/Airlane1979/sounds/798370/ | CC0 1.0 | `crowd_gasp_0/2/5` |
+| Ah! 1 | Airlane1979 | https://freesound.org/people/Airlane1979/sounds/798368/ | CC0 1.0 | `crowd_gasp_1/3` |
 
 Die Funkansagen `voice_*` (`tools/make_copilot.py`) sind mit dem Sprachprogramm Piper (https://github.com/OHF-voice/piper1-gpl, nur als Werkzeug benutzt, nicht im Spiel enthalten)
 und der Stimme „thorsten medium“ erzeugt (https://huggingface.co/rhasspy/piper-voices). Sie beruht auf den Aufnahmen von Thorsten Müller, **CC0 1.0**: https://github.com/thorstenMueller/Thorsten-Voice. Danke!

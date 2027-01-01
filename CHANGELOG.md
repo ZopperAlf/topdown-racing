@@ -1,5 +1,15 @@
 # Changelog
 
+## Meisterschaft nach Gesamtzeit, Tag-Nacht-Wechsel ohne Hänger (2027-01-01)
+
+- **Meisterschaft:** Für die Medaille zählt nur die Gesamtzeit. Nach jeder Etappe steht da, auf welche Medaille die Gesamtzeit gerade zusteuert, und im Rennen läuft die passende Zielzeit mit. Die Medaille der einzelnen Etappe zeigt nur noch die Farbe ihrer Zeile.
+- **Neustarts:** Es gibt 3 für die ganze Meisterschaft, dafür keine Strafsekunden mehr. Wie viele übrig sind, steht im Pausenmenü und auf der Ergebnisseite. Ein Neustart vor dem Losfahren zählt nicht.
+- **Tag und Nacht:** Der Wechsel im Menü fror in Windows-Browsern beim ersten Mal über 5 Sekunden ein. Das Scheinwerferlicht wird jetzt erst vor dem ersten Nachtrennen vorbereitet, hinter dem Ladebildschirm.
+- **Jubel:** Alle Länder sind gleich laut, und in Norwegen sind Kuhglocken und Lufthupe deutlich leiser.
+- **Erschrecken:** Springen Zuschauer zur Seite, rufen zwei oder drei Männer kurz „Oh!“ und „Ah!“, leiser als bisher und in sechs Varianten.
+- **Werkstatt:** „Fertig“ ist auf dem Handy immer zu sehen. Im Querformat rutschte die Taste aus dem Bild, wenn mehrere Teile montiert waren oder „Felgen, Hupe“ offen war.
+- **Landeswechsel:** Ein anderes Land beginnt im Menü immer mit Etappe 1.
+
 ## Echter Jubel (2027-01-01)
 
 - Die Zuschauer jubeln, pfeifen und erschrecken jetzt mit echten Stimmen aus freien Aufnahmen (CC0, siehe `assets/sfx/QUELLEN.md`). Das gleichmäßige Rauschen an der Strecke ist weg.

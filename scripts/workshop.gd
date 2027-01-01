@@ -63,6 +63,7 @@ var _car_lbl: Label
 var _panel: VBoxContainer
 var _tabs: GridContainer
 var _tab_btns: Array[Button] = []
+var _scroll: ScrollContainer
 var _body: VBoxContainer
 var _info: Label
 var _foot: HBoxContainer
@@ -118,8 +119,14 @@ func setup(make_button: Callable, make_label: Callable, stage: Callable) -> void
 		_tabs.add_child(b)
 		_tab_btns.append(b)
 	_body = VBoxContainer.new()
-	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_panel.add_child(_body)
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# Only the middle scrolls: the buttons below it stay on the screen however much there is to choose from
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.follow_focus = true
+	_scroll.add_child(_body)
+	_panel.add_child(_scroll)
 	_info = make_label.call("", 15, BauhausPalette.YELLOW)
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_panel.add_child(_info)
@@ -218,6 +225,7 @@ func show_tab(i: int) -> void:
 	for ch: Node in _body.get_children():
 		_body.remove_child(ch)
 		ch.queue_free()
+	_scroll.scroll_vertical = 0
 	_opts.clear()
 	_heads.clear()
 	_grids.clear()
@@ -237,6 +245,7 @@ func show_tab(i: int) -> void:
 		for o: Array in CarParts.options(car_id(), slot):
 			var b := _button("", IDLE_COL)
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.mouse_filter = Control.MOUSE_FILTER_PASS # a finger on a button can scroll too
 			b.pressed.connect(_on_option.bind(slot, str(o[0])))
 			grid.add_child(b)
 			_opts.append({ "btn": b, "slot": slot, "id": str(o[0]), "title": str(o[1]) })
@@ -252,7 +261,7 @@ func _add_summary() -> void:
 	for slot: String in CarParts.SLOTS:
 		if str(build.get(slot, "")) != "":
 			lines.append("%s: %s" % [CarParts.SLOT_TITLES[slot].capitalize(), CarParts.title(car_id(), slot, build[slot]).capitalize()])
-	l.text = "Alles im Serienzustand." if lines.is_empty() else "\n".join(lines)
+	l.text = "Alles im Serienzustand." if lines.is_empty() else ("  ·  " if _size["mob"] and not _size["port"] else "\n").join(lines)
 	l.text += "\n\nWähle oben einen Bereich. Anprobieren kostet nichts."
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_color_override("font_color", BauhausPalette.CREAM)

@@ -531,10 +531,13 @@ void fragment() {
 """
 	return _beam_shader
 
-func set_headlights_enabled(on: bool) -> void:
+func set_headlights_enabled(on: bool, lights_up: bool = true) -> void:
 	_headlights_on = on
 	if _headlights_root != null:
 		_headlights_root.visible = on
+		for part: Node in _headlights_root.get_children():
+			if part is SpotLight3D:
+				(part as SpotLight3D).visible = lights_up
 
 func _make_gpu_dust_emitter(local_pos: Vector3) -> GPUParticles3D:
 	var gp := GPUParticles3D.new()

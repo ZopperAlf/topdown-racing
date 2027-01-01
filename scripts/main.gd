@@ -51,8 +51,8 @@ var _conditions_id: String = "" # track whose time of day & weather are set
 var _built_id: String = ""
 var sand_particles: CPUParticles3D
 var champ_active: bool = false
-var champ_times: Array[float] = [] # finished stages incl. penalties
-var champ_penalty: float = 0.0 # restarts of the current stage
+var champ_times: Array[float] = [] # finished stages
+var champ_restarts: int = RallyProgress.CHAMP_RESTARTS # left
 var _ghosts: Dictionary = {} # track id -> GhostRecorder
 var _cam_yaw: float = 0.0
 var ai_car_indices: Array[int] = [0, 2, 3] # only the model, the class is the one of the player
@@ -110,6 +110,8 @@ var endurance_time_left: float = 0.0
 var _time_tick: int = 0 # last full second heard, for the closing countdown
 var _rally_cam_target: Vector3 = Vector3.ZERO
 const STANDARD_TUNES := { "rally": "SCHOTTERPISTE", "race": "ERSTE KURVE" }
+var _lamps_warm: bool = false
+var _is_warming: bool = false # _prewarm() has just begun
 var _reveal_wait: int = 0 # frames before it begins: the camera stays at the car until _prewarm() has drawn everything
 var _reveal_t: float = -1.0 # >= 0: the title card of a new country is on, the camera flies back along the road to the car
 var _cam_zoom_smooth: float = 0.0
@@ -429,6 +431,8 @@ func _on_stage_selected(idx: int) -> void:
 	_sync_menu_track()
 
 func _on_biome_selected(idx: int) -> void:
+	if idx != menu_biome:
+		menu_index[GameMode.RALLY] = 0 # a country begins with its first stage
 	menu_biome = idx
 	sound.play_click()
 	_sync_menu_track()
@@ -469,7 +473,7 @@ func _sync_menu_track(new_track: bool = true) -> void:
 			"badge": spec["difficulty"], "col": TrackCatalog.DIFF_COLORS[spec["difficulty"]],
 		}
 		if is_champ:
-			card.merge({ "name": "Meisterschaft", "desc": "Alle 5 Etappen nacheinander, die Gesamtzeit zählt", "badge": "ALLE 5", "col": BauhausPalette.RED }, true)
+			card.merge({ "name": "Meisterschaft", "desc": "Die Gesamtzeit zählt · %d Neustarts für alle 5 Etappen" % RallyProgress.CHAMP_RESTARTS, "badge": "ALLE 5", "col": BauhausPalette.RED }, true)
 		if mode == GameMode.CROSS:
 			var place: int = save.place(track_id)
 			card["desc"] = "%s · %s · %d Runden" % [ScenarioCatalog.get_by_id(spec["biome"]).display_name, spec["desc"], int(spec["laps"])]
@@ -645,7 +649,7 @@ func _rebuild_track_async(spec: Dictionary, title_txt: String) -> void:
 		var st_info: Dictionary = track.build_step(step_i)
 		hud.update_loading(float(st_info["progress"]), str(st_info["label"]))
 		await get_tree().process_frame
-	hud.update_loading(1.0, "Bereit!")
+	hud.update_loading(1.0, "Licht und Effekte…")
 	await get_tree().process_frame
 	hud.hide_loading()
 	_is_loading = false
@@ -864,11 +868,13 @@ func _apply_track_conditions(force: bool = false) -> void:
 	if state == GameState.MENU and track != null and not _is_loading:
 		track.apply_scenario_look(active_scenario) # menu background shows the chosen biome right away
 
+## In the menu only the lamps glow: things lit by a spot light need shaders of their own, and Windows browsers take
+## seconds to build them. Before the first race at night that happens behind the loading screen, see _begin_session_async().
 func _sync_headlights() -> void:
 	var hl_on: bool = (time_of_day == "night")
 	for c in cars:
 		if c != null and is_instance_valid(c):
-			c.set_headlights_enabled(hl_on)
+			c.set_headlights_enabled(hl_on, state != GameState.MENU)
 
 func _apply_atmosphere() -> void:
 	if world_env == null or sky_mat == null or key_sun == null or bounce_light == null:
@@ -1230,6 +1236,9 @@ func _spawn_cars(attract: bool) -> void:
 		for c in cars:
 			c.rivals = cars.duplicate()
 	_sync_headlights()
+	if attract and not _lamps_warm: # lamps and beams of the night, so that the switch in the menu does not stutter
+		_lamps_warm = true
+		Prewarm.run(self, [cars[0]._headlights_root], [camera.global_position - camera.global_basis.z * 30.0])
 
 func _enter_attract_menu() -> void:
 	state = GameState.MENU
@@ -1266,7 +1275,7 @@ func _start_mode() -> void:
 	sound.jukebox.pick()
 	champ_active = _is_champ_selected()
 	champ_times.clear()
-	champ_penalty = 0.0
+	champ_restarts = RallyProgress.CHAMP_RESTARTS
 	if champ_active:
 		_apply_track_conditions(true)
 	if mode == GameMode.ENDURANCE:
@@ -1275,21 +1284,25 @@ func _start_mode() -> void:
 	_begin_session_async()
 
 ## Championship: "again" on the result screen means next stage (or a new championship after the last one),
-## restarting a running stage costs a time penalty.
+## a running stage can only be restarted a few times in the whole championship.
 func _restart_current() -> void:
 	if _is_loading:
+		return
+	var on_the_way: bool = champ_active and state != GameState.FINISHED and player_car != null and player_car.race_time > 0.0
+	if on_the_way and champ_restarts <= 0:
+		sound.play_back()
 		return
 	sound.play_start()
 	if champ_active:
 		if state == GameState.FINISHED:
 			if champ_times.size() >= _menu_tracks().size():
 				champ_times.clear()
-			champ_penalty = 0.0
+				champ_restarts = RallyProgress.CHAMP_RESTARTS
 			track_id = _menu_tracks()[champ_times.size()]["id"]
 			sound.jukebox.pick()
 			_apply_track_conditions(true) # same conditions for everyone
-		elif player_car != null and player_car.race_time > 0.0:
-			champ_penalty += RallyProgress.RESTART_PENALTY
+		elif on_the_way:
+			champ_restarts -= 1
 	_begin_session_async()
 
 ## What comes after the track just driven: the next one of the list, after the last stage of a country the first one
@@ -1346,15 +1359,29 @@ func _begin_session_async() -> void:
 		title = "ZUFALL · %s · #%d" % [TrackBuilder.ENDURANCE_DIFFICULTIES[selected_endurance_diff]["label"], active_endurance_seed]
 	if champ_active:
 		title = "ETAPPE %d/%d · %s" % [champ_times.size() + 1, _menu_tracks().size(), title]
+	_is_warming = false
 	await _rebuild_track_async(spec, title)
 	_begin_session_after_track()
+	if not _is_warming:
+		return
+	# The first frames take browsers a while, keep the loading screen until they are through
+	_is_loading = true
+	_start_press_guard = 9.0
+	hud.show_loading(title, "Licht und Effekte werden vorbereitet…")
+	hud.update_loading(1.0, "Licht und Effekte…")
+	for i in range(Prewarm.FRAMES + 2):
+		await get_tree().process_frame
+	hud.hide_loading()
+	_is_loading = false
+	_start_press_guard = 0.22
 
 ## Draws everything that can show up in the race once, so that no shader has to be built while driving.
 func _prewarm() -> void:
-	var key := "%s|%d|%s|%s" % [_built_id, selected_car_index, active_scenario, player_car.build]
+	var key := "%s|%d|%s|%s|%s" % [_built_id, selected_car_index, active_scenario, player_car.build, time_of_day == "night"]
 	if key == _warm_key:
 		return
 	_warm_key = key
+	_is_warming = true
 	var fwd := -player_car.global_basis.z
 	var at := player_car.global_position + Vector3.UP * 0.6
 	Prewarm.run(self, [self], [at + fwd * 7.0, at - fwd * 5.0])
@@ -1364,7 +1391,7 @@ func _begin_session_after_track() -> void:
 		_apply_atmosphere()
 		_light_mountain()
 	_sync_puddle_sky()
-	hud.set_restart_label("ETAPPE NEU (+%d s)" % int(RallyProgress.RESTART_PENALTY) if champ_active else "NEUSTART")
+	hud.set_restart_label(("ETAPPE NEU  (NOCH %d)" % champ_restarts if champ_restarts > 0 else "KEIN NEUSTART MEHR") if champ_active else "NEUSTART", not champ_active or champ_restarts > 0)
 	if mode == GameMode.ENDURANCE:
 		endurance_times = track.compute_endurance_times(CarCatalogScript.get_car_resource(selected_car_index))
 		endurance_time_left = endurance_times[0]
@@ -1396,6 +1423,7 @@ func _begin_session_after_track() -> void:
 	_waiting_for_start_press = true
 	_start_press_guard = 0.22
 	state = GameState.COUNTDOWN
+	_sync_headlights() # the cars were made while the menu was still on: now with light on the road
 	var spec_p: Dictionary = CarCatalogScript.get_car(selected_car_index)
 	_launch_sweet_min = float(spec_p.get("sweet_min", 0.66))
 	_launch_sweet_max = float(spec_p.get("sweet_max", 0.85))
@@ -1883,12 +1911,17 @@ func _relief_zoom() -> float:
 	return clampf((player_car.ground_y - around) * 0.018, -0.10, 0.18)
 
 ## Best medal that is still possible in the running attempt.
+func _champ_total() -> float:
+	return champ_times.reduce(func(sum: float, t: float) -> float: return sum + t, 0.0)
+
 func _medal_goal_text() -> String:
 	if _is_circuit():
 		return "JOKER OK" if player_car.joker_count > 0 else "JOKER OFFEN"
 	if mode == GameMode.ENDURANCE:
 		return ""
 	var targets: Array = RallyProgress.targets(track_id, _car_class())
+	if champ_active: # the time for this stage that keeps the total on course for the medal
+		targets = RallyProgress.champ_targets(TrackCatalog.BIOMES[menu_biome], _car_class(), champ_times.size() + 1).map(func(t: float) -> float: return t - _champ_total())
 	var m: int = RallyProgress.medal_for(player_car.race_time, targets)
 	return "" if m == RallyProgress.NONE else "%s  %s" % [RallyProgress.MEDAL_NAMES[m], hud.format_time(float(targets[m - 1]))]
 
@@ -2186,22 +2219,30 @@ func _show_rally_finish(car: CarController, total_time: float) -> void:
 		var stages := _menu_tracks()
 		var stage_n: int = stages.size()
 		var biome: String = TrackCatalog.BIOMES[menu_biome]
-		champ_times.append(total_time + champ_penalty)
-		var total := 0.0
+		champ_times.append(total_time)
+		var total := _champ_total()
 		for i in range(champ_times.size()):
-			total += champ_times[i]
 			rows.append({
 				"label": "%d · %s" % [i + 1, str(stages[i]["name"]).to_upper()],
 				"time_str": hud.format_time(champ_times[i]),
-				"color": TrackCatalog.DIFF_COLORS[stages[i]["difficulty"]],
+				"color": RallyProgress.MEDAL_COLORS[RallyProgress.medal_for(champ_times[i], RallyProgress.targets(str(stages[i]["id"]), _car_class()))],
 				"is_player": false,
 			})
 		rows.append({ "label": "GESAMT", "time_str": hud.format_time(total), "color": BauhausPalette.YELLOW, "is_player": true })
 		if champ_times.size() < stage_n:
 			title = "ETAPPE %d / %d GESCHAFFT" % [champ_times.size(), stage_n]
 			again = "NÄCHSTE ETAPPE"
-			if champ_penalty > 0.0:
-				sub = "INKL. +%d s STRAFE FÜR NEUSTART" % int(champ_penalty)
+			rows.append({ "label": "NEUSTARTS", "time_str": "NOCH %d" % champ_restarts, "color": BauhausPalette.TEAL if champ_restarts > 0 else BauhausPalette.RED, "is_player": false })
+			# Only the total counts here, the medal of the stage shows as the color of its row
+			var so_far: Array = RallyProgress.champ_targets(biome, _car_class(), champ_times.size())
+			var course: int = RallyProgress.medal_for(total, so_far)
+			medal = RallyProgress.NONE
+			is_rec = false
+			sub = "GESAMT AUF KURS: " + RallyProgress.MEDAL_NAMES[course] if course > RallyProgress.NONE else "GESAMT NOCH OHNE MEDAILLE"
+			if course < RallyProgress.GOLD:
+				sub += "  ·  %.2f s BIS %s" % [total - float(so_far[course]), RallyProgress.MEDAL_NAMES[course + 1]]
+			if _for_fun():
+				sub = "TOLL GERITTEN!"
 		else:
 			var champ_t: Array = RallyProgress.champ_targets(biome, _car_class())
 			medal = RallyProgress.medal_for(total, champ_t)

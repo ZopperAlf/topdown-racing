@@ -24,7 +24,7 @@ static func pages() -> Array:
 			["Darum geht es", "Fahre allein von A nach B, so schnell du kannst. Es gibt vier Länder mit je fünf Etappen: Schweden, Wales, Marokko und Norwegen."],
 			["Checkpoints", "An jedem Checkpoint siehst du, wie viel schneller oder langsamer du als bei deiner Bestzeit bist. Der durchsichtige Geist fährt deine beste Fahrt nach, abschalten kannst du ihn in den Einstellungen."],
 			["Engstellen und offene Stellen", "Die Straße wird mal breiter, mal enger. Wo die Leitplanke fehlt, bremst dich die Wiese, und dahinter liegt der Graben. Dort stehen Zuschauer mitten auf der Strecke und springen erst kurz vor dir zur Seite."],
-			["Meisterschaft", "Alle fünf Etappen eines Landes hintereinander, die Zeiten werden addiert. Ein Neustart kostet %d Strafsekunden." % int(RallyProgress.RESTART_PENALTY)],
+			["Meisterschaft", "Alle fünf Etappen eines Landes hintereinander, für die Medaille zählt nur die Gesamtzeit. Für alle Etappen zusammen hast du %d Neustarts." % RallyProgress.CHAMP_RESTARTS],
 		]],
 		["RALLYE-CROSS", [
 			["Darum geht es", "Rundkurs gegen drei Gegner in deiner Autoklasse. Es zählt die Platzierung: Platz 1 bis 3 bringen Gold, Silber und Bronze."],

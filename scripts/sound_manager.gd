@@ -35,7 +35,7 @@ var _amb_calls: Dictionary = {} # name -> versions of it
 var _amb_take: Dictionary = {} # name -> version heard last
 var _amb_voices: Array[AudioStreamPlayer] = []
 ## Real voices, made by tools/make_crowd.mjs: kind or country -> number of clips
-const CROWD := { "cheer": 6, "gasp": 4, "sonnenwald": 2, "regenwald": 2, "wueste": 2, "schneenacht": 2 }
+const CROWD := { "cheer": 6, "gasp": 6, "sonnenwald": 2, "regenwald": 2, "wueste": 2, "schneenacht": 2 }
 var _crowd_clips: Dictionary = {}
 var _crowd_last: Dictionary = {} # never the same clip twice in a row
 var _crowd_pause: float = 0.0
