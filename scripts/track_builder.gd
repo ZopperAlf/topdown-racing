@@ -171,6 +171,8 @@ var _tribune_scene: PackedScene
 
 var _boost_shader: Shader
 var _water_shader: Shader
+var _puddle_shader: Shader
+var _puddle_mats: Array[ShaderMaterial] = []
 
 # Spline segments grouped into bounded chunks -> whole chunks are skipped during closest-point lookups
 const CHUNK_SIZE := 13
@@ -293,6 +295,7 @@ func build_step(step_idx: int) -> Dictionary:
 		0:
 			_create_boost_shader()
 			_create_water_shader()
+			_create_puddle_shader()
 			_sample_spline()
 			_prepare_stage_rivers()
 			_build_spline_chunks()
@@ -658,11 +661,7 @@ func query_surface_at(world_pos: Vector3, q: Dictionary) -> int:
 				return 5 # BACH
 		# Rainwater puddles on the road
 		for pd: Dictionary in puddles:
-			var pp: Vector3 = pd["pos"]
-			var dx: float = world_pos.x - pp.x
-			var dz: float = world_pos.z - pp.z
-			var r: float = float(pd["radius"])
-			if dx * dx + dz * dz <= r * r:
+			if _is_in_puddle(pd, world_pos):
 				return 4 # PFÜTZE
 
 	var lat: float = float(q["lateral"])
@@ -1573,8 +1572,6 @@ func _create_water_shader() -> void:
 shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 
-uniform float is_stream = 0.0;
-uniform float shape_seed = 0.0;
 uniform vec3 deep_col    : source_color = vec3(0.055, 0.255, 0.345);
 uniform vec3 shallow_col : source_color = vec3(0.20, 0.56, 0.62);
 uniform vec3 sky_refl    : source_color = vec3(0.84, 0.78, 0.68);
@@ -1599,7 +1596,7 @@ float water_h(vec2 p, float t) {
 
 void fragment() {
 	vec2 uv = UV;
-	if (is_stream > 0.5) {
+	{
 		float bank = abs(uv.x - 0.5) * 2.0; // 0 center -> 1 outer bank
 		vec2 p = vec2(uv.x * 6.0, uv.y * 32.0);
 		float t = TIME;
@@ -1634,36 +1631,131 @@ void fragment() {
 		ROUGHNESS = mix(0.06, 0.28, clamp(foam, 0.0, 1.0));
 		SPECULAR = 0.95;
 		METALLIC = 0.08;
-	} else {
-		// Next-gen rainwater puddle: unique organic shapes + wet soaking rim + ripples!
-		vec2 d = (uv - vec2(0.5)) * 2.0;
-		float ang = atan(d.y, d.x);
-		float n = vnoise(uv * 5.8 + vec2(shape_seed, shape_seed * 0.63));
-		float lobe = sin(ang * 2.0 + shape_seed * 1.7) * 0.14 + cos(ang * 3.0 - shape_seed * 2.3) * 0.09;
-		float r = length(d) + lobe + (n - 0.5) * 0.28;
-		float e = 0.03;
-		float rip = sin(r * 22.0 - TIME * 2.8 + n * 3.0) * 0.5 + 0.5;
-		float rip2 = vnoise(uv * 18.0 + vec2(TIME * 0.22, -TIME * 0.18));
-		vec3 n_pert = normalize(vec3((rip2 - 0.5) * 0.35, 1.0, (rip - 0.5) * 0.28));
-		NORMAL = normalize((VIEW_MATRIX * vec4(n_pert, 0.0)).xyz);
-
-		// Wet dark damp soil/asphalt halo outside puddle water edge
-		float damp_halo = smoothstep(0.98, 0.76, r);
-		float water_mask = smoothstep(0.78, 0.58, r);
-		float fres = pow(max(1.0 - max(dot(NORMAL, VIEW), 0.0), 0.001), 2.6);
-
-		vec3 damp_col = vec3(0.07, 0.06, 0.055);
-		vec3 puddle_body = mix(vec3(0.11, 0.28, 0.36), sky_refl, 0.38 + fres * 0.52 + rip * 0.12);
-		vec3 col = mix(damp_col, puddle_body, water_mask);
-
-		ALBEDO = col;
-		ALPHA = max(damp_halo * 0.52, water_mask * 0.88);
-		ROUGHNESS = mix(0.28, 0.035, water_mask);
-		SPECULAR = mix(0.45, 1.0, water_mask);
-		METALLIC = 0.14 * water_mask;
 	}
 }
 """
+
+## Rainwater puddle: soft merged blobs that mirror sky and clouds, a wet dark rim on the ground and a bright
+## water edge. The mirrored colors are unlit, otherwise warm sunlight turns the blue into muddy grey.
+func _create_puddle_shader() -> void:
+	_puddle_shader = Shader.new()
+	_puddle_shader.code = """
+shader_type spatial;
+render_mode cull_disabled, specular_schlick_ggx, shadows_disabled;
+
+uniform vec3 blobs[4]; // xy = center, z = radius, in plane space -1..1
+uniform vec2 half_size = vec2(3.0);
+uniform vec3 sky_top     : source_color = vec3(0.35, 0.50, 0.65);
+uniform vec3 sky_horizon : source_color = vec3(0.91, 0.77, 0.62);
+uniform float rain = 0.0;
+
+varying vec3 wpos;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float smin(float a, float b, float k) {
+	float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+	return mix(b, a, h) - k * h * (1.0 - h);
+}
+// Expanding ring of one drop per grid cell
+float drop_ring(vec2 p, float cell, float speed, float seed) {
+	vec2 id = floor(p / cell);
+	float h = hash(id + seed);
+	float t = TIME * speed + h * 7.0;
+	float life = fract(t);
+	vec2 c = (id + 0.3 + 0.4 * vec2(hash(id + floor(t) + seed), hash(id.yx - floor(t) + seed))) * cell;
+	float r = length(p - c);
+	return (1.0 - smoothstep(0.03, 0.10, abs(r - life * cell * 0.30))) * (1.0 - life);
+}
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 d = (UV - vec2(0.5)) * 2.0;
+	float edge = 10.0;
+	for (int i = 0; i < 4; i++) {
+		edge = smin(edge, length(d - blobs[i].xy) - blobs[i].z, 0.16);
+	}
+	// Signed distance to the water line in meters (negative = water)
+	float m = edge * min(half_size.x, half_size.y) + (vnoise(wpos.xz * 1.6) - 0.5) * 0.22;
+	float aa = max(fwidth(m), 0.02);
+	float water = 1.0 - smoothstep(-aa, aa, m);
+	float damp = 1.0 - smoothstep(0.0, 0.75, m);
+
+	// Mirrored sky with slowly drifting clouds
+	vec2 cp = wpos.xz * 0.33 + vec2(TIME * 0.045, TIME * 0.02);
+	float cloud = smoothstep(0.50, 0.72, vnoise(cp) * 0.7 + vnoise(cp * 2.3) * 0.3);
+	float depth = smoothstep(0.0, 1.5, -m);
+	vec3 water_blue = mix(sky_top, vec3(0.10, 0.34, 0.46) * (0.25 + sky_top.b * 1.6), 0.45);
+	water_blue = max(water_blue, vec3(0.030, 0.095, 0.180));
+	vec3 col = mix(water_blue * 1.25, water_blue * 0.72, depth);
+	col = mix(col, mix(sky_horizon, vec3(sky_horizon.b), 0.35), cloud * 0.55);
+
+	float rings = drop_ring(wpos.xz, 1.9, 0.35, 3.0) * 0.35;
+	rings += (drop_ring(wpos.xz, 0.9, 1.3, 11.0) + drop_ring(wpos.xz + 0.45, 1.1, 1.1, 29.0)) * rain;
+	// Moonlight floor: at night the water line must still show on dark asphalt
+	vec3 shine = max(mix(sky_horizon, vec3(1.0), 0.45) * (0.35 + 0.65 * sky_horizon.b), vec3(0.38, 0.54, 0.76));
+	col = mix(col, shine, clamp(rings * 0.55, 0.0, 0.7));
+
+	// Thin bright water line
+	float line = water * smoothstep(-0.17 - aa, -0.05, m);
+	col = mix(col, shine, line * 0.75);
+
+	ALBEDO = vec3(0.015);
+	EMISSION = col * water;
+	ALPHA = max(water * 0.95, damp * 0.55);
+	ROUGHNESS = mix(0.85, 0.12, water);
+	SPECULAR = 0.35 * water;
+}
+"""
+
+## Deterministic blob layout: one main pool, two lobes and a small separate splash.
+func _make_puddle_blobs(seed_v: float) -> PackedVector3Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(seed_v * 1000.0)
+	var a: float = rng.randf() * TAU
+	var b: float = a + PI + rng.randf_range(-0.9, 0.9)
+	var c: float = a + rng.randf_range(1.2, 1.9)
+	return PackedVector3Array([
+		Vector3(0.0, 0.0, 0.44),
+		Vector3(cos(a) * 0.40, sin(a) * 0.40, rng.randf_range(0.24, 0.32)),
+		Vector3(cos(b) * 0.44, sin(b) * 0.44, rng.randf_range(0.18, 0.28)),
+		Vector3(cos(c) * 0.80, sin(c) * 0.80, rng.randf_range(0.07, 0.10)),
+	])
+
+## True inside the visible water of a puddle (same blobs as the shader), optionally grown by `margin` meters.
+func _is_in_puddle(pd: Dictionary, world_pos: Vector3, margin: float = 0.0) -> bool:
+	var off: Vector3 = world_pos - (pd["pos"] as Vector3)
+	var reach: float = float(pd["radius"]) + margin
+	if off.x * off.x + off.z * off.z > reach * reach:
+		return false
+	var half: Vector2 = pd["half"]
+	var ax: Vector3 = pd["ax"]
+	var az: Vector3 = pd["az"]
+	var p := Vector2((off.x * ax.x + off.z * ax.z) / half.x, (off.x * az.x + off.z * az.z) / half.y)
+	var grow: float = margin / minf(half.x, half.y)
+	for bl: Vector3 in pd["blobs"]:
+		if p.distance_squared_to(Vector2(bl.x, bl.y)) < (bl.z + grow) * (bl.z + grow):
+			return true
+	return false
+
+func _is_near_puddle(world_pos: Vector3, margin: float) -> bool:
+	for pd: Dictionary in puddles:
+		if _is_in_puddle(pd, world_pos, margin):
+			return true
+	return false
+
+## Puddles mirror the current sky, so they fit every biome, time of day and weather.
+func set_sky_look(sky_top: Color, sky_horizon: Color, rain: float) -> void:
+	for pm: ShaderMaterial in _puddle_mats:
+		pm.set_shader_parameter("sky_top", sky_top)
+		pm.set_shader_parameter("sky_horizon", sky_horizon)
+		pm.set_shader_parameter("rain", rain)
 
 func _build_rally_checkpoints() -> void:
 	checkpoints.clear()
@@ -1810,6 +1902,7 @@ func update_checkpoint_visuals(next_cp: int) -> void:
 func _build_rally_water_features() -> void:
 	streams.clear()
 	puddles.clear()
+	_puddle_mats.clear()
 
 	# Stage-specific flowing streams cutting perpendicular across the road & valley!
 	var stage_cfg: Dictionary = STAGES[stage_index]
@@ -1819,7 +1912,6 @@ func _build_rally_water_features() -> void:
 		stream_fracs.append(float(sf))
 	var stream_mat := ShaderMaterial.new()
 	stream_mat.shader = _water_shader
-	stream_mat.set_shader_parameter("is_stream", 1.0)
 
 	var post_mat := BauhausPalette.make_matte(Color("#5C4128"), 0.88, 0.0)
 	var post_m := CylinderMesh.new()
@@ -1925,11 +2017,14 @@ func _build_rally_water_features() -> void:
 		var sx: float = float(ps.get("sx", 1.0))
 		var sz: float = float(ps.get("sz", 1.0))
 		var pm := PlaneMesh.new()
-		pm.size = Vector2(rad * 2.5 * sx, rad * 2.5 * sz)
+		var half := Vector2(rad * 1.25 * sx, rad * 1.25 * sz)
+		var blobs := _make_puddle_blobs(float(ps["seed"]))
+		pm.size = half * 2.0
 		var puddle_mat := ShaderMaterial.new()
-		puddle_mat.shader = _water_shader
-		puddle_mat.set_shader_parameter("is_stream", 0.0)
-		puddle_mat.set_shader_parameter("shape_seed", float(ps.get("seed", 0.0)))
+		puddle_mat.shader = _puddle_shader
+		puddle_mat.set_shader_parameter("blobs", blobs)
+		puddle_mat.set_shader_parameter("half_size", half)
+		_puddle_mats.append(puddle_mat)
 		var pmi := MeshInstance3D.new()
 		pmi.mesh = pm
 		pmi.material_override = puddle_mat
@@ -1944,8 +2039,7 @@ func _build_rally_water_features() -> void:
 		pmi.basis = Basis(pd_t3, pd_up, pd_nor).rotated(pd_up, float(ps.get("rot", 0.0)))
 		pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(pmi)
-		# Trigger matches effective puddle footprint (never damp rim!)
-		puddles.append({ "pos": ppos, "radius": rad * 0.76 * maxf(sx, sz) * 0.85 })
+		puddles.append({ "pos": ppos, "radius": maxf(half.x, half.y), "half": half, "ax": pmi.basis.x, "az": pmi.basis.z, "blobs": blobs })
 
 func _build_rally_obstacles() -> void:
 	# Deterministic stage-specific STATIC boulders + KNOCKABLE tire stacks & rally barrels!
@@ -1956,27 +2050,24 @@ func _build_rally_obstacles() -> void:
 	rng.seed = (4201 + endurance_seed * 37 + endurance_difficulty * 777) if is_endurance_stage else (4201 + stage_index * 777)
 
 	# Materials for knockable rally barrels & stacked tires
-	var mat_barrel_a := BauhausPalette.make_matte(Color("#D1452C"), 0.56, 0.16)
-	var mat_barrel_b := BauhausPalette.make_matte(Color("#E8AA24"), 0.56, 0.14)
-	var mat_band := BauhausPalette.make_matte(Color("#EFE8D8"), 0.50, 0.08)
-	var mat_tire := BauhausPalette.make_matte(Color("#1A1C20"), 0.86, 0.04)
+	var mat_boulder := HazardLook.make_material(HazardLook.LIGHT, HazardLook.SIGNAL_YELLOW, -0.30, 0.52, 0.13, 8)
+	var mat_barrel_a := HazardLook.make_material(HazardLook.SIGNAL, HazardLook.LIGHT, -0.17, 0.17)
+	var mat_barrel_b := HazardLook.make_material(HazardLook.SIGNAL_YELLOW, HazardLook.LIGHT, -0.17, 0.17)
+	var mat_tire_low := HazardLook.make_material(HazardLook.SIGNAL, HazardLook.SIGNAL, 0.0, 0.0)
+	var mat_tire_top := HazardLook.make_material(HazardLook.LIGHT, HazardLook.LIGHT, 0.0, 0.0)
 
 	var barrel_m := CylinderMesh.new()
 	barrel_m.top_radius = 0.44
 	barrel_m.bottom_radius = 0.44
 	barrel_m.height = 1.12
 	barrel_m.radial_segments = 14
-	var band_m := CylinderMesh.new()
-	band_m.top_radius = 0.455
-	band_m.bottom_radius = 0.455
-	band_m.height = 0.24
-	band_m.radial_segments = 14
 	var tire_m := TorusMesh.new()
-	tire_m.inner_radius = 0.24
-	tire_m.outer_radius = 0.54
+	tire_m.inner_radius = 0.26
+	tire_m.outer_radius = 0.66
 	tire_m.rings = 14
 	tire_m.ring_segments = 8
 
+	var rock_parts := _get_mesh_parts("res://assets/models/prop_boulder.glb")
 	# 1. Static solid boulders sitting along outer/shoulder hazards (registered in collision_posts!)
 	for bi in range(boulder_n):
 		var frac: float = lerpf(0.14, 0.86, float(bi + 0.5) / float(maxi(boulder_n, 1)))
@@ -1997,18 +2088,25 @@ func _build_rally_obstacles() -> void:
 		var side: float = 1.0 if (bi % 2 == 0) else -1.0
 		var lat: float = side * rng.randf_range(5.4, 7.6) # right on road edge / shoulder!
 		var bpos: Vector3 = pos + nor * lat
+		if _is_near_puddle(bpos, 2.4) and not _is_near_puddle(pos - nor * lat, 2.4):
+			side = -side # never half inside a puddle
+			bpos = pos - nor * lat
 		var scale_f: float = rng.randf_range(0.95, 1.40)
 
-		if _rock_scene:
-			var rk := _rock_scene.instantiate() as Node3D
-			rk.position = bpos + Vector3(0.0, ROAD_Y - 0.16, 0.0)
-			rk.rotation.y = rng.randf() * TAU
-			rk.scale = Vector3(scale_f, scale_f * 0.88, scale_f)
+		var rot: float = rng.randf() * TAU
+		if not rock_parts.is_empty():
+			# Main rock only, squeezed to a round shape so that it looks as wide as it collides
+			var rk := MeshInstance3D.new()
+			rk.mesh = rock_parts[0]["mesh"] as Mesh
+			rk.material_override = mat_boulder
+			rk.position = bpos + Vector3(0.0, ROAD_Y + 0.50 * scale_f, 0.0)
+			rk.rotation.y = rot
+			rk.scale = Vector3(0.52, 0.95, 0.80) * scale_f
 			add_child(rk)
 
 		collision_posts.append({
 			"pos": bpos,
-			"radius": 0.95 * scale_f,
+			"radius": 1.05 * scale_f,
 			"height": 1.9 * scale_f,
 			"kind": "BOULDER",
 			"side": 1 if side > 0.0 else -1,
@@ -2034,16 +2132,12 @@ func _build_rally_obstacles() -> void:
 			bm.mesh = barrel_m
 			bm.material_override = mat_barrel_a if (pi % 4 == 0) else mat_barrel_b
 			root.add_child(bm)
-			var st_mi := MeshInstance3D.new()
-			st_mi.mesh = band_m
-			st_mi.material_override = mat_band
-			root.add_child(st_mi)
 		else:
 			root.position = Vector3(ppos.x, base_y + 0.24, ppos.z)
-			for tk in range(2):
+			for tk in range(3):
 				var tm := MeshInstance3D.new()
 				tm.mesh = tire_m
-				tm.material_override = mat_tire
+				tm.material_override = mat_tire_top if tk == 1 else mat_tire_low
 				tm.position = Vector3(0.0, float(tk) * 0.30, 0.0)
 				root.add_child(tm)
 		add_child(root)

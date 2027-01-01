@@ -2,6 +2,12 @@
 
 ## Unreleased (2026-12-31)
 
+### Hindernisse & Pfützen (2027-01-01)
+- **Hindernisse heben sich von jedem Untergrund ab** (`scripts/hazard_look.gd`): heller Körper, Signalfarbe, dunkle Kontur und leichtes Eigenleuchten. Steine auf der Strecke sind weiß mit gelb-schwarzen Warnstreifen, Reifenstapel orange-weiß und dreilagig, Fässer orange oder gelb mit weißem Band.
+- **Steine** sind jetzt ungefähr so breit, wie sie kollidieren, und liegen nicht mehr halb in Pfützen, wenn die andere Straßenseite frei ist.
+- **Neue Pfützen:** weiche Form, nasser Rand, helle Wasserkante und gespiegelter Himmel mit Wolken. Die Farben folgen Biom und Tageszeit, bei Regen fallen Tropfenringe.
+- **Pfützen wirken nur noch dort, wo Wasser zu sehen ist**, statt in einem Kreis darum herum.
+
 ### Menü in zwei Schritten, schnellere Autos (2027-01-01)
 - **Neues Startmenü:** Schritt 1 wählt den Modus (Rallye, Rennen, Zeitfahren, Ausdauer), Schritt 2 zeigt nur die passenden Optionen, das Auto und den Startknopf. Zurück per Knopf, `Esc` oder `B`. Q/E wechselt das Auto nur noch in Schritt 2.
 - **Jedes Auto ist jetzt ein einziges Mesh mit einem Material** (`scripts/car_model.gd`): `75` → `12` Mesh-Teile pro Auto, im GP-Rennen `665` → `304` Zeichenaufrufe. Die GLB-Dateien bleiben unverändert; zusammengefasst wird beim ersten Laden.

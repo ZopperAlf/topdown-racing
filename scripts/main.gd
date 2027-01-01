@@ -735,6 +735,11 @@ func _apply_atmosphere() -> void:
 	_base_sun_energy = key_sun.light_energy
 	_base_ambient_energy = world_env.ambient_light_energy
 	_sync_headlights()
+	_sync_puddle_sky()
+
+func _sync_puddle_sky() -> void:
+	if track != null and sky_mat != null:
+		track.set_sky_look(sky_mat.sky_top_color, sky_mat.sky_horizon_color, 1.0 if weather == "rain" or weather == "storm" else 0.0)
 
 func set_time_of_day(preset: String) -> void:
 	time_of_day = preset
@@ -1062,6 +1067,7 @@ func _begin_session() -> void:
 	_begin_session_after_track()
 
 func _begin_session_after_track() -> void:
+	_sync_puddle_sky()
 	var car_res_e: CarTuning = CarCatalogScript.get_car_resource(selected_car_index)
 	var e_timers: Dictionary = TrackBuilder.compute_endurance_timers(selected_endurance_diff, car_res_e)
 	endurance_time_left = float(e_timers["start_time"])
