@@ -2,6 +2,23 @@
 
 ## Unreleased (2026-12-31)
 
+### Oberfläche, Kamera & Nacht (2027-01-01)
+- **Handy-Bedienung in echter Fingergröße:** Schrift mindestens `11 px`, Buttons mindestens `44 px` (sehr flache Browserfenster: `38 px`), berechnet aus der tatsächlichen Pixeldichte (`BauhausPalette.ui_unit()`). Das geöffnete KI-Menü blendet auf dem Handy unwichtigere Bereiche aus, damit alles auf den Bildschirm passt.
+- **Gemeinsames Einstellungsmenü** für Ton, Touch-Tasten und Grafikstufe, erreichbar über Startmenü und Pause (Maus, Touch, Tastatur, Controller). Die Ton-/Touch-Knöpfe liegen nicht mehr über dem Rennen.
+- **Freie Sicht:** GP-Kamera zeigt die Strecke höher im Bild, der Tacho sitzt im Touch-Querformat zwischen den Tasten. Das HUD wird auf dem Desktop nicht mehr durch die Handy-Randberechnung eingerückt.
+- **Zeitfahren im Hochformat** nutzt jetzt wie das Rennen die Verfolgerkamera.
+- **Hellere Nacht** und weich auslaufende Scheinwerferkegel (Shader statt Volumenkörper).
+- Symbole, die im Browser als leere Kästchen erschienen (KI-Knopf, „Falsche Richtung“), durch vorhandene Zeichen ersetzt.
+- Co-Driver-Anzeige wird nur noch bei einer neuen Ansage neu aufgebaut.
+
+### Performance & Fehlerbehebungen (2027-01-01)
+- **Streckenaufbau rund 6× schneller** (`1,2–1,5 s` → `0,19–0,25 s` auf dem Entwicklungs-PC): Die Spline wird in Abschnitte mit Begrenzungsrahmen geteilt, weit entfernte Abschnitte werden bei der Abstandssuche übersprungen (`_build_spline_chunks()`). Davon profitiert auch die Streckenabfrage der Autos (`query_closest()`).
+- **Ausdauer-Neustart ohne Neuaufbau:** Gleicher Seed, Schwierigkeitsgrad und Szenario verwenden die vorhandene Strecke weiter. Umgefahrene Fässer und Reifenstapel stehen nach jedem Neustart wieder (`reset_knockables()`).
+- **Flüssige Bewegung auf 120/144/165-Hz-Displays:** Physik-Interpolation für Autos, Kamera und Ghost (in `main.gd` aktiviert), ohne Nachziehen bei Respawn und Start.
+- **Grafikstufe in der Pause wechseln friert das Auto nicht mehr ein:** Es werden nur Gelände und Vegetation neu gebaut (`rebuild_quality_detail()`). Die gewählte Rallye-Etappe bleibt erhalten.
+- **Im Menü gewähltes Wetter und Tag/Nacht** gelten jetzt auch in der Rallye, ohne dass zusätzlich das Biom gewechselt werden muss.
+- **Schattenreichweite der Grafikstufen wirkt jetzt** und wird nicht mehr von der Kamera überschrieben.
+
 ### Fahrzeuge (Blender) & Auswahl
 - **4 neue Rallye-Fahrzeuge** im *Art of Rally*-Stil erstellt und als GLB exportiert, plus Verfeinerung des bestehenden Modells (**markenfreie Hommage-Namen**):
   - **C — Firth MK2 1800** (`car_escort.glb`, 159 km/h) – leichter 70er-Hecktriebler, sehr driftfreudig

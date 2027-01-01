@@ -9,6 +9,7 @@ var _next_idx := 0
 var _active_count := 0
 
 func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # marks are placed once, never moved
 	var quad := PlaneMesh.new()
 	quad.size = Vector2(0.30, 1.0)
 

@@ -119,6 +119,7 @@ var _smoke_r: CPUParticles3D
 var _gpu_smoke_l: GPUParticles3D
 var _gpu_smoke_r: GPUParticles3D
 var _use_gpu_dust: bool = false
+static var _beam_shader: Shader
 var _headlights_root: Node3D
 var _headlights_on: bool = false
 var _splash_l: CPUParticles3D
@@ -327,13 +328,11 @@ func _build_visuals() -> void:
 	cone_m.top_radius = 0.18    # +Y tip -> rotated +90 deg X sits at bumper (z = -2.05)!
 	cone_m.bottom_radius = 3.25 # -Y base -> rotated +90 deg X fans wide forward (z = -15.55)!
 	cone_m.height = 13.5
+	cone_m.cap_top = false
+	cone_m.cap_bottom = false
 	cone_m.radial_segments = 16
-	var cone_mat := StandardMaterial3D.new()
-	cone_mat.albedo_color = Color(1.0, 0.94, 0.72, 0.22)
-	cone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	cone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	cone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	cone_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var cone_mat := ShaderMaterial.new()
+	cone_mat.shader = _get_beam_shader()
 	cone_m.material = cone_mat
 	for sx_hl: float in [-0.62, 0.62]:
 		var lens := MeshInstance3D.new()
@@ -361,7 +360,8 @@ func _build_visuals() -> void:
 		spot.position = Vector3(sx_hl, 0.92, -2.12)
 		spot.rotation_degrees = Vector3(-16.0, 0.0, 0.0)
 		spot.light_color = Color("#FFF0C4")
-		spot.light_energy = 14.0
+		spot.light_energy = 9.0
+		spot.light_specular = 0.1 # no blown-out glare patch on the asphalt
 		spot.spot_range = 44.0
 		spot.spot_angle = 36.0
 		spot.spot_attenuation = 0.85
@@ -413,6 +413,28 @@ func _build_visuals() -> void:
 	_crash_sparks.initial_velocity_max = 15.0
 	_crash_sparks.gravity = Vector3(0, -22.0, 0)
 	_visual_root.add_child(_crash_sparks)
+
+## Soft light beam: fades out along its length and towards its silhouette, so it never looks solid.
+static func _get_beam_shader() -> Shader:
+	if _beam_shader == null:
+		_beam_shader = Shader.new()
+		_beam_shader.code = """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+
+varying float along;
+
+void vertex() {
+	along = clamp(0.5 - VERTEX.y / 13.5, 0.0, 1.0); // 0 = bumper, 1 = far end
+}
+
+void fragment() {
+	float rim = pow(max(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0001), 1.6);
+	ALBEDO = vec3(1.0, 0.92, 0.70);
+	ALPHA = 0.16 * pow(max(1.0 - along, 0.0001), 1.8) * rim;
+}
+"""
+	return _beam_shader
 
 func set_headlights_enabled(on: bool) -> void:
 	_headlights_on = on
@@ -590,6 +612,7 @@ func reset_to_grid(slot_index: int) -> void:
 	current_dust_col = Color(0.82, 0.81, 0.78, 0.42)
 	_visual_root.visible = true
 	_update_visuals(0.016)
+	reset_physics_interpolation()
 
 func reset_to_track(silent: bool = false) -> void:
 	var sp := track.sample_at_s(current_s)
@@ -632,6 +655,8 @@ func reset_to_track(silent: bool = false) -> void:
 	over_wall = false
 	respawn_blink_timer = 1.25
 	_has_prev_rear = false
+	_update_visuals(0.0)
+	reset_physics_interpolation() # teleport: do not glide across the map
 	if not silent:
 		respawned.emit(self)
 

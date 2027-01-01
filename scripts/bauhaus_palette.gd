@@ -31,6 +31,14 @@ static func make_matte(col: Color, roughness: float = 0.72, metallic: float = 0.
 	m.metallic = metallic
 	return m
 
+## Viewport units per CSS/density-independent pixel (phones shrink the 1600x900 canvas a lot).
+static var ui_scale_override: float = 0.0 # > 0 simulates a device pixel ratio for layout tests
+
+static func ui_unit(vp: Viewport) -> float:
+	var ratio: float = ui_scale_override if ui_scale_override > 0.0 else maxf(DisplayServer.screen_get_scale(), 1.0)
+	var win_w: float = maxf(float(vp.get_window().size.x), 1.0)
+	return clampf(vp.get_visible_rect().size.x * ratio / win_w, 0.5, 5.0)
+
 static func make_emissive(col: Color, strength: float = 2.4, roughness: float = 0.25) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col

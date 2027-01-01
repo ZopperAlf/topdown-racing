@@ -96,8 +96,13 @@ var current_track_stage_index: int = -1
 var _rally_cam_target: Vector3 = Vector3.ZERO
 var _cam_zoom_smooth: float = 0.0
 var _is_loading: bool = false
+var _shadow_distance: float = 195.0 # limit of the active graphics tier
+var _built_endurance_key: String = "" # seed/difficulty/scenario of the endurance track currently built
 
 func _ready() -> void:
+	# Cars & camera move at the 60 Hz physics tick: interpolate so 120/144/165 Hz displays stay smooth
+	get_tree().physics_interpolation = true
+	Engine.physics_jitter_fix = 0.0
 	is_lite_platform = (
 		OS.has_feature("web")
 		or OS.has_feature("mobile")
@@ -358,7 +363,8 @@ func _apply_graphics_quality(q: int, rebuild_active_track: bool = true) -> void:
 		vp.scaling_3d_scale = float(prof.get("render_scale", 1.0))
 	if key_sun != null:
 		key_sun.shadow_enabled = bool(prof.get("shadow_enabled", true))
-		key_sun.directional_shadow_max_distance = float(prof.get("shadow_max_distance", 195.0))
+		_shadow_distance = float(prof.get("shadow_max_distance", 195.0))
+		key_sun.directional_shadow_max_distance = _shadow_distance
 		key_sun.shadow_opacity = float(prof.get("shadow_opacity", 0.88))
 		key_sun.light_energy = float(prof.get("sun_energy", 1.65))
 	if world_env != null:
@@ -378,20 +384,25 @@ func _apply_graphics_quality(q: int, rebuild_active_track: bool = true) -> void:
 		rain_particles.amount = int(prof.get("rain_amount", 140))
 	_apply_atmosphere()
 	if rebuild_active_track and track != null and not _is_loading:
-		var want_r: bool = current_track_is_rally
-		var want_s: int = current_track_stage_index
-		current_track_stage_index = -999 # force rebuild with new MultiMesh/terrain density
-		if want_r:
-			selected_stage_index = clampi(want_s, 0, TrackBuilder.STAGES.size() - 1)
-		_rebuild_track(want_r)
+		track.rebuild_quality_detail()
+
+func _endurance_key() -> String:
+	return "%d/%d/%s" % [active_endurance_seed, selected_endurance_diff, active_scenario.id if active_scenario != null else ""]
+
+## True when the requested track is already built, so restarts skip the whole rebuild.
+func _is_track_current(want_rally: bool, want_stage: int) -> bool:
+	if track == null or current_track_is_rally != want_rally or current_track_stage_index != want_stage:
+		return false
+	return want_stage != TrackBuilder.ENDURANCE_STAGE_INDEX or _built_endurance_key == _endurance_key()
 
 func _rebuild_track(want_rally: bool) -> void:
 	var want_end: bool = (mode == GameMode.ENDURANCE and want_rally)
 	var want_stage: int = TrackBuilder.ENDURANCE_STAGE_INDEX if want_end else (selected_stage_index if want_rally else -1)
-	if not want_end and current_track_is_rally == want_rally and current_track_stage_index == want_stage and track != null:
+	if _is_track_current(want_rally, want_stage):
 		return
 	current_track_is_rally = want_rally
 	current_track_stage_index = want_stage
+	_built_endurance_key = _endurance_key() if want_end else ""
 	if track != null:
 		track.queue_free()
 	track = TrackBuilder.new()
@@ -402,13 +413,14 @@ func _rebuild_track(want_rally: bool) -> void:
 func _rebuild_track_async(want_rally: bool, title_txt: String) -> void:
 	var want_end: bool = (mode == GameMode.ENDURANCE and want_rally)
 	var want_stage: int = TrackBuilder.ENDURANCE_STAGE_INDEX if want_end else (selected_stage_index if want_rally else -1)
-	if not want_end and current_track_is_rally == want_rally and current_track_stage_index == want_stage and track != null:
+	if _is_track_current(want_rally, want_stage):
 		return
 	_is_loading = true
 	hud.show_loading(title_txt, "Strecke wird vorbereitet…")
 	await get_tree().process_frame
 	current_track_is_rally = want_rally
 	current_track_stage_index = want_stage
+	_built_endurance_key = _endurance_key() if want_end else ""
 	if track != null:
 		remove_child(track)
 		track.queue_free()
@@ -659,18 +671,18 @@ func _apply_atmosphere() -> void:
 				world_env.fog_light_color = Color("#A8BECE")
 				world_env.tonemap_exposure = 0.74 if is_lite_platform else 0.70
 			"night":
-				sky_mat.sky_top_color = Color("#060B17")
-				sky_mat.sky_horizon_color = Color("#131D30")
+				sky_mat.sky_top_color = Color("#0C1730")
+				sky_mat.sky_horizon_color = Color("#24365A")
 				sky_mat.ground_horizon_color = Color("#0E1420")
-				key_sun.light_color = Color("#6A8EC9")
-				key_sun.light_energy = 0.36 if is_lite_platform else 0.32
+				key_sun.light_color = Color("#8FA9D6")
+				key_sun.light_energy = 0.56 if is_lite_platform else 0.52
 				key_sun.rotation_degrees = Vector3(-34.0, 42.0, 0.0)
 				bounce_light.light_color = Color("#283A5A")
 				bounce_light.light_energy = 0.12
-				world_env.ambient_light_color = Color("#243656")
-				world_env.ambient_light_energy = 0.20 if is_lite_platform else 0.14
+				world_env.ambient_light_color = Color("#8095BC")
+				world_env.ambient_light_energy = 0.56 if is_lite_platform else 0.50
 				world_env.fog_light_color = Color("#111A2B")
-				world_env.tonemap_exposure = 0.90 if is_lite_platform else 0.86
+				world_env.tonemap_exposure = 1.08 if is_lite_platform else 1.05
 			_: # "sunset" (Natural Nordic Golden Hour)
 				sky_mat.sky_top_color = Color("#42658A")
 				sky_mat.sky_horizon_color = Color("#CFA780")
@@ -1005,20 +1017,21 @@ func _return_to_menu() -> void:
 	get_tree().paused = false
 	_enter_attract_menu_async()
 
+## Applies the mode's own scenario unless the player picked a biome. Weather & night chosen in the menu
+## survive, because they are only reset when the scenario really changes.
+func _use_default_scenario(scn: ScenarioTuning) -> void:
+	if not user_picked_scenario and (active_scenario == null or active_scenario.id != scn.id):
+		active_scenario = scn
+		weather = scn.default_weather
+		time_of_day = scn.time_of_day
+	_apply_atmosphere()
+
 func _begin_session_async() -> void:
 	get_tree().paused = false
 	if mode == GameMode.RALLY:
-		if not user_picked_scenario:
-			active_scenario = ScenarioCatalog.get_for_stage(selected_stage_index)
-			weather = active_scenario.default_weather
-			time_of_day = active_scenario.time_of_day
-		_apply_atmosphere()
+		_use_default_scenario(ScenarioCatalog.get_for_stage(selected_stage_index))
 	elif mode == GameMode.ENDURANCE:
-		if not user_picked_scenario:
-			active_scenario = ScenarioCatalog.get_scenario(selected_endurance_diff % ScenarioCatalog.count())
-			weather = active_scenario.default_weather
-			time_of_day = active_scenario.time_of_day
-		_apply_atmosphere()
+		_use_default_scenario(ScenarioCatalog.get_scenario(selected_endurance_diff % ScenarioCatalog.count()))
 	var want_rally: bool = (mode == GameMode.RALLY or mode == GameMode.ENDURANCE)
 	if mode == GameMode.ENDURANCE and active_endurance_seed <= 0:
 		active_endurance_seed = randi_range(1000, 9999)
@@ -1041,10 +1054,11 @@ func _begin_session_after_track() -> void:
 	active_endurance_cp_bonus = float(e_timers["cp_bonus"])
 	if track.is_rally_stage:
 		track.update_checkpoint_visuals(0)
+		track.reset_knockables()
 	_spawn_cars(false)
 	_cam_zoom_smooth = 0.0
 	var vp_start: Vector2 = get_viewport().get_visible_rect().size
-	var start_port_follow: bool = (vp_start.y > vp_start.x * 1.02 and mode == GameMode.RACE)
+	var start_port_follow: bool = (vp_start.y > vp_start.x * 1.02 and (mode == GameMode.RACE or mode == GameMode.TIME_TRIAL))
 	var use_rally_like: bool = (mode == GameMode.RALLY or mode == GameMode.ENDURANCE)
 	if (use_rally_like or start_port_follow) and player_car != null:
 		var p_start: Vector3 = player_car.global_position
@@ -1055,6 +1069,8 @@ func _begin_session_after_track() -> void:
 	else:
 		camera.position = BASE_CAM_POS
 		camera.look_at(BASE_CAM_TARGET, Vector3.UP)
+	camera.v_offset = 0.0 if (use_rally_like or start_port_follow) else _gp_view_shift()
+	camera.reset_physics_interpolation()
 	ghost.reset_recording()
 	race_elapsed = 0.0
 	# 4-stage Rallye start: ROT -> ROT -> GELB -> ALLE GRÜN (3 * 0.65s + randomized 0.40..0.95s hold)
@@ -1257,16 +1273,6 @@ func _process(delta: float) -> void:
 					if state == GameState.RACING:
 						hud.fade_out_countdown()
 				)
-		if player_car != null and mode == GameMode.TIME_TRIAL:
-			ghost.record_sample(player_car.race_time, player_car.global_position, player_car.heading + player_car.visual_slip, player_car.body_pitch, player_car.body_roll, delta)
-			if ghost.has_ghost():
-				var gs := ghost.sample_ghost(player_car.race_time)
-				if gs["valid"]:
-					ghost_visual.visible = true
-					ghost_visual.global_position = gs["pos"]
-					ghost_visual.rotation.y = float(gs["yaw"])
-					ghost_body_node.rotation.x = float(gs["pitch"])
-					ghost_body_node.rotation.z = float(gs["roll"])
 		if player_car != null:
 			if not _launch_evaluated:
 				sound.update_car_audio(0.14 + _launch_rpm * 0.95, false, false, false, true, true)
@@ -1366,8 +1372,30 @@ func _physics_process(delta: float) -> void:
 				else:
 					c.ai_rubber_band = lerpf(c.ai_rubber_band, 1.0, delta * 1.5)
 
+	if state == GameState.RACING and mode == GameMode.TIME_TRIAL and player_car != null:
+		_update_ghost(delta)
+
 	# Keep camera synced to the exact physics tick rate -> ZERO micro-stutter / zuckeln!
 	_update_camera(delta)
+
+func _update_ghost(delta: float) -> void:
+	ghost.record_sample(player_car.race_time, player_car.global_position, player_car.heading + player_car.visual_slip, player_car.body_pitch, player_car.body_roll, delta)
+	if not ghost.has_ghost():
+		return
+	var gs := ghost.sample_ghost(player_car.race_time)
+	if not gs["valid"]:
+		return
+	ghost_visual.global_position = gs["pos"]
+	ghost_visual.rotation.y = float(gs["yaw"])
+	ghost_body_node.rotation.x = float(gs["pitch"])
+	ghost_body_node.rotation.z = float(gs["roll"])
+	if not ghost_visual.visible:
+		ghost_visual.visible = true
+		ghost_visual.reset_physics_interpolation()
+
+## Moves the whole-track GP view up, so the speedometer & touch buttons do not cover the home straight.
+func _gp_view_shift() -> float:
+	return -13.0 if (touch_controls != null and touch_controls.force_enabled) else -6.0
 
 func _update_camera(delta: float) -> void:
 	shake_amount = lerpf(shake_amount, 0.0, clampf(delta * 9.0, 0.0, 1.0))
@@ -1375,9 +1403,10 @@ func _update_camera(delta: float) -> void:
 
 	var vp_sz: Vector2 = get_viewport().get_visible_rect().size
 	var is_portrait_view: bool = vp_sz.y > vp_sz.x * 1.02
-	var use_portrait_race_follow: bool = (is_portrait_view and mode == GameMode.RACE)
+	var use_portrait_race_follow: bool = (is_portrait_view and (mode == GameMode.RACE or mode == GameMode.TIME_TRIAL))
 	var use_follow_cam: bool = (state != GameState.MENU and player_car != null and (mode == GameMode.RALLY or mode == GameMode.ENDURANCE or use_portrait_race_follow))
 
+	camera.v_offset = lerpf(camera.v_offset, 0.0 if (use_follow_cam or state == GameState.MENU) else _gp_view_shift(), clampf(delta * 6.5, 0.0, 1.0))
 	if use_follow_cam:
 		# Calm, rock-steady scrolling telephoto camera (follows true 3D hill elevation!)
 		var car_xyz := Vector3(player_car.global_position.x, player_car.global_position.y, player_car.global_position.z)
@@ -1405,7 +1434,7 @@ func _update_camera(delta: float) -> void:
 		if snow_particles:
 			snow_particles.position = Vector3(_rally_cam_target.x, _rally_cam_target.y + 28.0, _rally_cam_target.z)
 		if key_sun:
-			key_sun.directional_shadow_max_distance = 155.0
+			key_sun.directional_shadow_max_distance = minf(155.0, _shadow_distance)
 		return
 
 	# GP Circuit whole-track telephoto overview (ultra-steady)
@@ -1429,7 +1458,7 @@ func _update_camera(delta: float) -> void:
 	if snow_particles:
 		snow_particles.position = Vector3(0.0, 30.0, 0.0)
 	if key_sun:
-		key_sun.directional_shadow_max_distance = 195.0
+		key_sun.directional_shadow_max_distance = minf(195.0, _shadow_distance)
 
 func _get_player_rank() -> int:
 	if player_car == null:

@@ -218,8 +218,8 @@ func _layout_pads() -> void:
 		_set_pad_rect(_pad_gas,   Control.PRESET_BOTTOM_RIGHT, -(margin + half_w),            top, -margin,                                 bot)
 
 		# Large top-right utility buttons in Portrait (incl. Fullscreen + Landscape Lock on Web!)
-		var u_sz: float = clampf(w * 0.095, 112.0, 152.0)
-		var u_top: float = 204.0
+		var u_sz: float = clampf(44.0 * BauhausPalette.ui_unit(get_viewport()), 112.0, 190.0)
+		var u_top: float = 224.0
 		_set_pad_rect(_pad_pause, Control.PRESET_TOP_RIGHT, -(margin + u_sz), u_top, -margin, u_top + u_sz)
 		_set_pad_rect(_pad_reset, Control.PRESET_TOP_RIGHT, -(margin + u_sz * 2.0 + gap), u_top, -(margin + u_sz + gap), u_top + u_sz)
 		_set_pad_rect(_pad_fs,    Control.PRESET_TOP_RIGHT, -(margin + u_sz * 3.0 + gap * 2.0), u_top, -(margin + u_sz * 2.0 + gap * 2.0), u_top + u_sz)
@@ -233,9 +233,11 @@ func _layout_pads() -> void:
 		_set_pad_rect(_pad_right, Control.PRESET_BOTTOM_LEFT,  196.0, -178.0, 346.0, -28.0)
 		_set_pad_rect(_pad_gas,   Control.PRESET_BOTTOM_RIGHT, -180.0, -190.0,  -28.0, -28.0)
 		_set_pad_rect(_pad_brake, Control.PRESET_BOTTOM_RIGHT, -338.0, -172.0, -198.0, -28.0)
-		_set_pad_rect(_pad_pause, Control.PRESET_TOP_RIGHT,  -98.0, 174.0,  -28.0, 244.0)
-		_set_pad_rect(_pad_reset, Control.PRESET_TOP_RIGHT, -180.0, 174.0, -110.0, 244.0)
-		_set_pad_rect(_pad_fs,    Control.PRESET_TOP_RIGHT, -262.0, 174.0, -192.0, 244.0)
+		var l_sz: float = clampf(44.0 * BauhausPalette.ui_unit(get_viewport()), 70.0, 122.0)
+		var l_top: float = 186.0
+		for k in range(3):
+			var l_right: float = -28.0 - float(k) * (l_sz + 12.0)
+			_set_pad_rect([_pad_pause, _pad_reset, _pad_fs][k], Control.PRESET_TOP_RIGHT, l_right - l_sz, l_top, l_right, l_top + l_sz)
 
 		_set_pad_font_size(_pad_gas, 28)
 		_set_pad_font_size(_pad_brake, 24)

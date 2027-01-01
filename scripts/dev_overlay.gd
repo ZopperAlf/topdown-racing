@@ -89,7 +89,7 @@ func _build_ui() -> void:
 	title.add_theme_color_override("font_color", Color("#F0CE74"))
 	hdr.add_child(title)
 
-	var close_btn := _make_chip("✕", Color("#4A2624"), func(): set_open(false))
+	var close_btn := _make_chip("×", Color("#4A2624"), func(): set_open(false))
 	close_btn.custom_minimum_size = Vector2(44, 38)
 	hdr.add_child(close_btn)
 	outer_vb.add_child(hdr)

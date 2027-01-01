@@ -435,7 +435,8 @@ var _pause_title_lbl: Label
 var _tr_box: VBoxContainer
 var _tl_box: HBoxContainer
 var _br_box: VBoxContainer
-var _bl_box: HBoxContainer
+var _min_font: int = 0 # smallest readable font on phones (viewport units)
+var _min_tap: float = 0.0 # smallest comfortable touch target (viewport units)
 var _menu_buttons: Array[Button] = []
 var _finish_buttons: Array[Button] = []
 var _pause_buttons: Array[Button] = []
@@ -462,6 +463,7 @@ func _ready() -> void:
 	_build_countdown()
 	_build_finish()
 	_build_pause()
+	_build_settings()
 	_build_loading()
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
@@ -483,6 +485,7 @@ func _make_button(text: String, bg: Color, fg: Color = BauhausPalette.CREAM, fon
 	b.add_theme_color_override("font_color", fg)
 	b.add_theme_color_override("font_hover_color", fg)
 	b.add_theme_color_override("font_pressed_color", fg)
+	b.add_theme_color_override("font_focus_color", fg)
 	b.add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(bg, Color(1, 1, 1, 0.18), 1, Vector2(0, 6), 6))
 	b.add_theme_stylebox_override("hover", BauhausPalette.make_stylebox(bg.lightened(0.12), Color(1, 1, 1, 0.42), 2, Vector2(0, 8), 6))
 	b.add_theme_stylebox_override("pressed", BauhausPalette.make_stylebox(bg.darkened(0.10), Color(1, 1, 1, 0.12), 1, Vector2(0, 2), 6))
@@ -556,12 +559,22 @@ func _build_menu() -> void:
 	_fullscreen_btn.custom_minimum_size = Vector2(118, 36)
 	_fullscreen_btn.visible = false
 	_fullscreen_btn.pressed.connect(_on_fullscreen_pressed)
-	hdr_right_vb.add_child(_fullscreen_btn)
+	# Side by side: stacked they would push the menu off flat phone screens
+	var hdr_btns := HBoxContainer.new()
+	hdr_btns.alignment = BoxContainer.ALIGNMENT_END
+	hdr_btns.add_theme_constant_override("separation", 8)
+	hdr_right_vb.add_child(hdr_btns)
+	hdr_btns.add_child(_fullscreen_btn)
 
 	_fullscreen_hint_lbl = _make_label("Vollbild hier nicht verfügbar · Tipp: Zum Home-Bildschirm", 11, Color(0.95, 0.84, 0.56, 0.86), HORIZONTAL_ALIGNMENT_RIGHT)
 	_fullscreen_hint_lbl.visible = false
 	hdr_right_vb.add_child(_fullscreen_hint_lbl)
 
+	_settings_open_btn = _make_button("EINSTELLUNGEN", Color(0.18, 0.22, 0.28, 0.92), BauhausPalette.CREAM, 13)
+	_settings_open_btn.custom_minimum_size = Vector2(150, 36)
+	_settings_open_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_settings_open_btn.pressed.connect(open_settings)
+	hdr_btns.add_child(_settings_open_btn)
 	hdr_right_vb.add_child(_menu_best_lbl)
 	_init_web_fullscreen()
 
@@ -700,7 +713,7 @@ func _build_menu() -> void:
 	b_race.pressed.connect(func(): start_race_pressed.emit())
 	sec_row.add_child(b_race)
 
-	_ai_toggle_btn = _make_button("KI ▾", Color(0.20, 0.23, 0.28, 0.92), BauhausPalette.CREAM, 14)
+	_ai_toggle_btn = _make_button("KI +", Color(0.20, 0.23, 0.28, 0.92), BauhausPalette.CREAM, 14)
 	_ai_toggle_btn.custom_minimum_size = Vector2(78, 46)
 	_ai_toggle_btn.pressed.connect(_toggle_ai_drawer)
 	sec_row.add_child(_ai_toggle_btn)
@@ -898,7 +911,8 @@ func _toggle_ai_drawer() -> void:
 	if _ai_panel:
 		_ai_panel.visible = _ai_expanded
 	if _ai_toggle_btn:
-		_ai_toggle_btn.text = "KI ▲" if _ai_expanded else "KI ▾"
+		_ai_toggle_btn.text = "KI –" if _ai_expanded else "KI +"
+	_update_drawer_space()
 
 func _build_hud() -> void:
 	_hud_root = Control.new()
@@ -1011,25 +1025,6 @@ func _build_hud() -> void:
 	boost_box.add_child(_boost_tag)
 	boost_box.add_child(_boost_bar)
 
-	# BOTTOM-LEFT: Mute & Touch toggle pills
-	var bl := HBoxContainer.new()
-	bl.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	bl.offset_left = 28
-	bl.offset_top = -60
-	bl.offset_bottom = -24
-	bl.add_theme_constant_override("separation", 8)
-	_hud_root.add_child(bl)
-	_bl_box = bl
-	_mute_btn = _make_button("TON: AN", GLASS_DARK, BauhausPalette.CREAM, 12)
-	_mute_btn.custom_minimum_size = Vector2(96, 36)
-	_mute_btn.pressed.connect(func(): mute_toggled.emit())
-	bl.add_child(_mute_btn)
-
-	_touch_btn = _make_button("TOUCH: AUS", GLASS_DARK, BauhausPalette.CREAM, 12)
-	_touch_btn.custom_minimum_size = Vector2(114, 36)
-	_touch_btn.pressed.connect(func(): touch_toggled.emit())
-	bl.add_child(_touch_btn)
-
 	# TOP-CENTER: Transient event banner
 	var bc := CenterContainer.new()
 	_banner_center = bc
@@ -1053,7 +1048,7 @@ func _build_hud() -> void:
 	_hud_root.add_child(wc)
 	_wrong_way_panel = PanelContainer.new()
 	_wrong_way_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(BauhausPalette.RED, HAIRLINE, 1, Vector2(0, 6), 6))
-	_wrong_way_lbl = _make_label("← FALSCHE RICHTUNG →", 18, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	_wrong_way_lbl = _make_label("‹ FALSCHE RICHTUNG ›", 18, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	_wrong_way_panel.add_child(_wrong_way_lbl)
 	_wrong_way_panel.visible = false
 	wc.add_child(_wrong_way_panel)
@@ -1224,18 +1219,72 @@ func _build_pause() -> void:
 	b_mnu.pressed.connect(func(): menu_pressed.emit())
 	vb.add_child(b_res)
 	vb.add_child(b_rst)
+	var b_set := _make_button("EINSTELLUNGEN", Color(0.20, 0.34, 0.46, 0.92), BauhausPalette.CREAM, 17)
+	b_set.pressed.connect(open_settings)
+	vb.add_child(b_set)
 	vb.add_child(b_mnu)
 
-	var gfx_lbl := _make_label("GRAFIKSTUFE", 11, Color(0.92, 0.88, 0.80, 0.68), HORIZONTAL_ALIGNMENT_CENTER)
-	vb.add_child(gfx_lbl)
+
+	_pause_buttons = [b_res, b_rst, b_set, b_mnu]
+	for i in range(_pause_buttons.size()):
+		var prev_p := _pause_buttons[(i - 1 + _pause_buttons.size()) % _pause_buttons.size()]
+		var next_p := _pause_buttons[(i + 1) % _pause_buttons.size()]
+		_pause_buttons[i].focus_neighbor_top = prev_p.get_path()
+		_pause_buttons[i].focus_neighbor_bottom = next_p.get_path()
+
+## Shared settings overlay (sound, touch buttons, graphics tier) for the main menu & pause menu.
+func _build_settings() -> void:
+	_settings_root = Control.new()
+	_settings_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_settings_root.visible = false
+	add_child(_settings_root)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.05, 0.06, 0.08, 0.62)
+	_settings_root.add_child(dim)
+
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_settings_root.add_child(cc)
+
+	var card := PanelContainer.new()
+	var sb := BauhausPalette.make_stylebox(Color(0.09, 0.105, 0.13, 0.96), HAIRLINE, 1, Vector2(0, 12), 10)
+	sb.content_margin_left = 34
+	sb.content_margin_right = 34
+	sb.content_margin_top = 24
+	sb.content_margin_bottom = 26
+	card.add_theme_stylebox_override("panel", sb)
+	cc.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	card.add_child(vb)
+	_settings_title_lbl = _make_label("EINSTELLUNGEN", 30, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	vb.add_child(_settings_title_lbl)
+
+	var toggles := HBoxContainer.new()
+	toggles.add_theme_constant_override("separation", 10)
+	vb.add_child(toggles)
+	_mute_btn = _make_button("TON: AN", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
+	_mute_btn.pressed.connect(func(): mute_toggled.emit())
+	_touch_btn = _make_button("TOUCH: AUS", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
+	_touch_btn.pressed.connect(func(): touch_toggled.emit())
+	for tb: Button in [_mute_btn, _touch_btn]:
+		tb.custom_minimum_size = Vector2(190, 48)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		toggles.add_child(tb)
+
+	_gfx_lbl = _make_label("GRAFIKSTUFE", 12, Color(0.92, 0.88, 0.80, 0.78), HORIZONTAL_ALIGNMENT_CENTER)
+	vb.add_child(_gfx_lbl)
 	var gfx_row := HBoxContainer.new()
-	gfx_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	gfx_row.add_theme_constant_override("separation", 6)
+	gfx_row.add_theme_constant_override("separation", 10)
 	vb.add_child(gfx_row)
 	_gfx_btns.clear()
 	for qi in range(GraphicsSettings.LABELS.size()):
-		var q_btn := _make_button(GraphicsSettings.LABELS[qi], Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 13)
-		q_btn.custom_minimum_size = Vector2(96, 40)
+		var q_btn := _make_button(GraphicsSettings.LABELS[qi], Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
+		q_btn.custom_minimum_size = Vector2(124, 48)
+		q_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		q_btn.pressed.connect(func():
 			set_graphics_quality(qi)
 			graphics_quality_selected.emit(qi)
@@ -1244,13 +1293,28 @@ func _build_pause() -> void:
 		_gfx_btns.append(q_btn)
 	set_graphics_quality(GraphicsSettings.get_quality())
 
-	_pause_buttons = [b_res, b_rst, b_mnu]
-	for i in range(_pause_buttons.size()):
-		var prev_p := _pause_buttons[(i - 1 + _pause_buttons.size()) % _pause_buttons.size()]
-		var next_p := _pause_buttons[(i + 1) % _pause_buttons.size()]
-		_pause_buttons[i].focus_neighbor_top = prev_p.get_path()
-		_pause_buttons[i].focus_neighbor_bottom = next_p.get_path()
+	_settings_back_btn = _make_button("ZURÜCK", BauhausPalette.TEAL, BauhausPalette.CREAM, 17)
+	_settings_back_btn.pressed.connect(close_settings)
+	vb.add_child(_settings_back_btn)
 
+func open_settings() -> void:
+	_settings_return_focus = get_viewport().gui_get_focus_owner()
+	_settings_root.visible = true
+	_menu_input_guard = 0.25
+	_mute_btn.call_deferred("grab_focus")
+
+func close_settings() -> void:
+	_settings_root.visible = false
+	_menu_input_guard = 0.25
+	if _settings_return_focus != null and is_instance_valid(_settings_return_focus) and _settings_return_focus.is_visible_in_tree():
+		_settings_return_focus.call_deferred("grab_focus")
+
+var _settings_root: Control
+var _settings_title_lbl: Label
+var _settings_back_btn: Button
+var _settings_open_btn: Button
+var _settings_return_focus: Control
+var _gfx_lbl: Label
 var _gfx_btns: Array[Button] = []
 var _loading_root: Control
 var _loading_title: Label
@@ -1348,7 +1412,11 @@ func hide_loading() -> void:
 
 func _get_active_nav_buttons() -> Array[Button]:
 	var out: Array[Button] = []
-	if _pause_root and _pause_root.visible:
+	if _settings_root and _settings_root.visible:
+		out.append_array([_mute_btn, _touch_btn])
+		out.append_array(_gfx_btns)
+		out.append(_settings_back_btn)
+	elif _pause_root and _pause_root.visible:
 		for pb: Button in _pause_buttons:
 			if pb != null and pb.is_visible_in_tree():
 				out.append(pb)
@@ -1357,7 +1425,7 @@ func _get_active_nav_buttons() -> Array[Button]:
 			if fb != null and fb.is_visible_in_tree():
 				out.append(fb)
 	elif _menu_root and _menu_root.visible:
-		for b: Button in [_stage_prev_btn, _stage_next_btn, _scenario_btn, _weather_btn, _night_btn, _rally_cta_btn, _race_btn, _ai_toggle_btn, _tt_btn, _endurance_btn, _car_prev_btn, _car_next_btn]:
+		for b: Button in [_stage_prev_btn, _stage_next_btn, _scenario_btn, _weather_btn, _night_btn, _rally_cta_btn, _race_btn, _ai_toggle_btn, _tt_btn, _endurance_btn, _car_prev_btn, _car_next_btn, _settings_open_btn, _fullscreen_btn]:
 			if b != null and b.is_visible_in_tree():
 				out.append(b)
 		for db: Button in _endurance_diff_btns:
@@ -1429,7 +1497,9 @@ func _is_any_r2_pressed() -> bool:
 func _handle_menu_back() -> void:
 	if _menu_input_guard > 0.0:
 		return
-	if _pause_root and _pause_root.visible:
+	if _settings_root and _settings_root.visible:
+		close_settings()
+	elif _pause_root and _pause_root.visible:
 		resume_pressed.emit()
 	elif _finish_root and _finish_root.visible:
 		menu_pressed.emit()
@@ -1449,7 +1519,11 @@ func _input(event: InputEvent) -> void:
 		var ke := event as InputEventKey
 		if not ke.pressed or ke.echo:
 			return
-		if _menu_root.visible:
+		if _settings_root.visible and ke.keycode == KEY_ESCAPE:
+			_handle_menu_back()
+			get_viewport().set_input_as_handled()
+			return
+		if _menu_root.visible and not _settings_root.visible:
 			if ke.keycode == KEY_Q:
 				car_selected.emit(_sel_car_idx - 1)
 				get_viewport().set_input_as_handled()
@@ -1476,7 +1550,11 @@ func _input(event: InputEvent) -> void:
 		var jb := event as InputEventJoypadButton
 		if not jb.pressed:
 			return
-		if _menu_root.visible:
+		if _settings_root.visible and jb.button_index == JOY_BUTTON_START:
+			_handle_menu_back()
+			get_viewport().set_input_as_handled()
+			return
+		if _menu_root.visible and not _settings_root.visible:
 			if jb.button_index == JOY_BUTTON_LEFT_SHOULDER:
 				car_selected.emit(_sel_car_idx - 1)
 				get_viewport().set_input_as_handled()
@@ -1575,6 +1653,7 @@ func _build_car_preview(parent: Control) -> void:
 	pcam.look_at(Vector3(0.0, 0.56, 0.0), Vector3.UP)
 
 	_preview_pivot = Node3D.new()
+	_preview_pivot.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # turned every frame in _process
 	_preview_pivot.rotation.y = 0.45
 	_preview_vp.add_child(_preview_pivot)
 
@@ -1706,6 +1785,11 @@ func update_pacenote(note: Dictionary) -> void:
 	var dir_sign: int = int(note.get("dir", 1))
 	var grade: int = int(note.get("grade", 4))
 	var dist: int = int(note.get("dist", 50))
+	_pacenote_dist.text = "%dm" % dist if dist > 14 else "JETZT!"
+	var key: String = "%s|%d|%d|%s" % [kind, dir_sign, grade, str(note.get("label", ""))]
+	if key == _last_pacenote_key and _pacenote_panel.visible:
+		return
+	_last_pacenote_key = key
 
 	var bg := Color(0.09, 0.105, 0.13, 0.84)
 	var accent := BauhausPalette.CREAM
@@ -1744,7 +1828,6 @@ func update_pacenote(note: Dictionary) -> void:
 	_pacenote_icon.update_icon(kind, dir_sign, grade, accent)
 	_pacenote_grade.text = label_txt
 	_pacenote_grade.add_theme_color_override("font_color", accent)
-	_pacenote_dist.text = "%dm" % dist if dist > 14 else "JETZT!"
 	_pacenote_panel.visible = true
 
 func show_hud(is_time_trial: bool) -> void:
@@ -1971,6 +2054,7 @@ func show_finish(title: String, subtitle: String, standings: Array[Dictionary], 
 		_finish_buttons[0].call_deferred("grab_focus")
 
 func set_paused(paused: bool) -> void:
+	_settings_root.visible = false
 	_pause_root.visible = paused
 	if paused:
 		_menu_input_guard = 0.25
@@ -2062,7 +2146,15 @@ func _is_mobile_mode() -> bool:
 
 func _set_fs(node: Control, sz: int) -> void:
 	if node:
-		node.add_theme_font_size_override("font_size", sz)
+		node.add_theme_font_size_override("font_size", maxi(sz, _min_font))
+
+## Phones: no button smaller than a fingertip (44 CSS px), whatever its base layout size is.
+func _apply_touch_targets(node: Node) -> void:
+	if node is Button:
+		var b := node as Button
+		b.custom_minimum_size = b.custom_minimum_size.max(Vector2(_min_tap, _min_tap))
+	for ch in node.get_children():
+		_apply_touch_targets(ch)
 
 func _init_web_fullscreen() -> void:
 	if not OS.has_feature("web"):
@@ -2104,6 +2196,9 @@ func _update_web_fullscreen_ui(force_show_web: bool = false) -> void:
 
 func _get_safe_margins(vp: Vector2) -> Dictionary:
 	var out := { "left": 0.0, "right": 0.0, "top": 0.0, "bottom": 0.0 }
+	# Only phones/tablets have notches; on desktop the "safe area" is the taskbar/monitor work area
+	if not OS.has_feature("mobile"):
+		return out
 	var scr_sz: Vector2i = DisplayServer.screen_get_size()
 	var safe: Rect2i = DisplayServer.get_display_safe_area()
 	if scr_sz.x <= 0 or scr_sz.y <= 0 or safe.size.x <= 0 or safe.size.y <= 0:
@@ -2125,6 +2220,11 @@ func _apply_responsive_layout() -> void:
 	var is_mob: bool = _is_mobile_mode() or is_port
 	var profile: String = "mobile_portrait" if is_port else ("mobile_landscape" if is_mob else "desktop")
 	_last_layout_profile = profile
+	var unit: float = BauhausPalette.ui_unit(get_viewport())
+	_min_font = int(ceilf(11.0 * unit)) if is_mob else 0
+	_min_tap = 44.0 * unit if is_mob else 0.0
+	if profile == "mobile_landscape":
+		_min_tap = minf(_min_tap, vp.y * 0.115) # very flat browser windows: keep the whole menu on screen
 	var sm := _get_safe_margins(vp)
 	var sa_l: float = float(sm["left"])
 	var sa_r: float = float(sm["right"])
@@ -2157,7 +2257,7 @@ func _apply_responsive_layout() -> void:
 
 	if _fullscreen_btn:
 		_set_fs(_fullscreen_btn, 28 if is_port else (19 if is_mob else 13))
-		_fullscreen_btn.custom_minimum_size = Vector2(210.0, 74.0) if is_port else (Vector2(154.0, 52.0) if is_mob else Vector2(118.0, 36.0))
+		_fullscreen_btn.custom_minimum_size = Vector2(0.0, 74.0) if is_port else (Vector2(154.0, 52.0) if is_mob else Vector2(118.0, 36.0))
 	if _fullscreen_hint_lbl:
 		_set_fs(_fullscreen_hint_lbl, 22 if is_port else (15 if is_mob else 11))
 		_fullscreen_hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2167,11 +2267,6 @@ func _apply_responsive_layout() -> void:
 	if _tr_box:
 		_tr_box.offset_top = 24.0 + sa_t
 		_tr_box.offset_right = -(28.0 + sa_r)
-	if _br_box:
-		_br_box.offset_right = -(28.0 + sa_r)
-	if _bl_box:
-		_bl_box.offset_left = 28.0 + sa_l
-
 	if _menu_cols:
 		_menu_cols.vertical = is_port
 		_menu_cols.add_theme_constant_override("separation", 24 if is_port else (20 if is_mob else 18))
@@ -2260,7 +2355,7 @@ func _apply_responsive_layout() -> void:
 		sbar.custom_minimum_size = Vector2(0.0, 18.0 if is_port else (11.0 if is_mob else 8.0))
 
 	if _menu_ctrl_lbl:
-		_menu_ctrl_lbl.visible = not is_port
+		_menu_ctrl_lbl.visible = not is_mob
 		if profile == "mobile_landscape":
 			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Anbremsen = Drift"
 		else:
@@ -2285,30 +2380,20 @@ func _apply_responsive_layout() -> void:
 		_tr_box.offset_left = -520.0 if is_port else (-390.0 if is_mob else -246.0)
 	if _br_box:
 		_br_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		_br_box.offset_left = -500.0 if is_port else (-380.0 if is_mob else -238.0)
-
-	var pill_font: int = 30 if is_port else (20 if is_mob else 12)
-	var pill_h: float = 82.0 if is_port else (56.0 if is_mob else 36.0)
-	if _mute_btn:
-		_set_fs(_mute_btn, pill_font)
-		_mute_btn.custom_minimum_size = Vector2(210.0 if is_port else (146.0 if is_mob else 96.0), pill_h)
-	if _touch_btn:
-		_set_fs(_touch_btn, pill_font)
-		_touch_btn.custom_minimum_size = Vector2(250.0 if is_port else (176.0 if is_mob else 114.0), pill_h)
 
 	# 3. Banner, Wrong Way, Pace-Note & Countdown
 	_set_fs(_banner_lbl, 40 if is_port else (28 if is_mob else 18))
 	_set_fs(_wrong_way_lbl, 40 if is_port else (28 if is_mob else 18))
 	if _wrong_way_center:
-		_wrong_way_center.offset_top = 385.0 if is_port else (112.0 if is_mob else 80.0)
+		_wrong_way_center.offset_top = 430.0 if is_port else (112.0 if is_mob else 80.0)
 	if _pacenote_center:
-		_pacenote_center.offset_top = 390.0 if is_port else (112.0 if is_mob else 84.0)
+		_pacenote_center.offset_top = 430.0 if is_port else (112.0 if is_mob else 84.0)
 	if _pacenote_icon:
 		_pacenote_icon.custom_minimum_size = Vector2(114.0, 100.0) if is_port else (Vector2(86.0, 75.0) if is_mob else Vector2(62.0, 54.0))
 	_set_fs(_pacenote_grade, 54 if is_port else (40 if is_mob else 28))
 	_set_fs(_pacenote_dist, 32 if is_port else (22 if is_mob else 13))
 	if _countdown_center:
-		_countdown_center.offset_top = 388.0 if is_port else (142.0 if is_mob else 128.0)
+		_countdown_center.offset_top = 430.0 if is_port else (142.0 if is_mob else 128.0)
 	_set_fs(_countdown_lbl, 40 if is_port else (30 if is_mob else 20))
 	if _countdown_lights:
 		_countdown_lights.custom_minimum_size = Vector2(600.0, 248.0) if is_port else (Vector2(380.0, 158.0) if is_mob else Vector2(288.0, 128.0))
@@ -2338,39 +2423,55 @@ func _apply_responsive_layout() -> void:
 		_set_fs(pb, 44 if is_port else (28 if is_mob else 17))
 		pb.custom_minimum_size = Vector2(640.0, 114.0) if is_port else (Vector2(380.0, 78.0) if is_mob else Vector2(240.0, 52.0))
 
+	# 5. Settings overlay
+	_set_fs(_settings_title_lbl, 60 if is_port else (44 if is_mob else 30))
+	_set_fs(_gfx_lbl, 28 if is_port else (18 if is_mob else 12))
+	_set_fs(_settings_open_btn, 28 if is_port else (19 if is_mob else 13))
+	_settings_open_btn.custom_minimum_size = Vector2(0.0, 74.0 if is_port else (52.0 if is_mob else 36.0))
+	for tb: Button in [_mute_btn, _touch_btn]:
+		_set_fs(tb, 42 if is_port else (26 if is_mob else 15))
+		tb.custom_minimum_size = Vector2(440.0, 112.0) if is_port else (Vector2(270.0, 74.0) if is_mob else Vector2(190.0, 48.0))
+	for gb: Button in _gfx_btns:
+		_set_fs(gb, 42 if is_port else (26 if is_mob else 15))
+		gb.custom_minimum_size = Vector2(300.0, 112.0) if is_port else (Vector2(190.0, 74.0) if is_mob else Vector2(124.0, 48.0))
+	_set_fs(_settings_back_btn, 44 if is_port else (28 if is_mob else 17))
+	_settings_back_btn.custom_minimum_size = Vector2(0.0, 114.0 if is_port else (78.0 if is_mob else 52.0))
+
+	if is_mob:
+		for root: Control in [_menu_root, _pause_root, _finish_root, _settings_root]:
+			_apply_touch_targets(root)
+	_update_drawer_space()
 	_relayout_bottom_hud()
 
+## Phones: the opened AI drawer takes the room of less important rows instead of pushing the menu off screen.
+func _update_drawer_space() -> void:
+	var tight: bool = _ai_expanded and _last_layout_profile != "desktop"
+	var port: bool = _last_layout_profile == "mobile_portrait"
+	_endurance_row.visible = not (tight and not port)
+	_env_row.visible = not (tight and not port)
+	_car_panel.visible = not (tight and port)
+
 func _relayout_bottom_hud() -> void:
+	if _br_box == null:
+		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	var is_port: bool = vp.y > vp.x * 1.02
 	var is_mob: bool = _is_mobile_mode() or is_port
 	var sm := _get_safe_margins(vp)
-	var sb: float = float(sm["bottom"])
-	var br_h: float = 160.0 if is_port else (126.0 if is_mob else 90.0)
-	var bl_h: float = 82.0 if is_port else (56.0 if is_mob else 36.0)
-	if _touch_ui_on:
-		if is_port:
-			# Single clean row of enlarged Portrait buttons — speedometer sits comfortably right above!
-			var pad_h: float = clampf(vp.y * 0.12, 220.0, 420.0)
-			if _br_box:
-				var br_bot: float = -(36.0 + sb + pad_h + 24.0)
-				_br_box.offset_top = br_bot - br_h
-				_br_box.offset_bottom = br_bot
-			if _bl_box:
-				var bl_bot: float = -(36.0 + sb + pad_h + 24.0)
-				_bl_box.offset_top = bl_bot - bl_h
-				_bl_box.offset_bottom = bl_bot
-		else:
-			if _br_box:
-				_br_box.offset_top = -(208.0 + sb) - br_h
-				_br_box.offset_bottom = -(208.0 + sb)
-			if _bl_box:
-				_bl_box.offset_top = -(196.0 + sb) - bl_h
-				_bl_box.offset_bottom = -(196.0 + sb)
+	var h: float = maxf(160.0 if is_port else (126.0 if is_mob else 90.0), _br_box.get_combined_minimum_size().y)
+	var bottom: float = -(24.0 + float(sm["bottom"]))
+	if _touch_ui_on and not is_port:
+		# Landscape touch: free gap between the steering and pedal buttons
+		_br_box.anchor_left = 0.5
+		_br_box.anchor_right = 0.5
+		_br_box.offset_left = -190.0
+		_br_box.offset_right = 190.0
 	else:
-		if _br_box:
-			_br_box.offset_top = -(24.0 + sb) - br_h
-			_br_box.offset_bottom = -(24.0 + sb)
-		if _bl_box:
-			_bl_box.offset_top = -(24.0 + sb) - bl_h
-			_bl_box.offset_bottom = -(24.0 + sb)
+		_br_box.anchor_left = 1.0
+		_br_box.anchor_right = 1.0
+		_br_box.offset_right = -(28.0 + float(sm["right"]))
+		_br_box.offset_left = -500.0 if is_port else (-380.0 if is_mob else -238.0)
+		if _touch_ui_on:
+			bottom -= 36.0 + clampf(vp.y * 0.12, 220.0, 420.0)
+	_br_box.offset_top = bottom - h
+	_br_box.offset_bottom = bottom

@@ -172,9 +172,13 @@ var _tribune_scene: PackedScene
 var _boost_shader: Shader
 var _water_shader: Shader
 
-# Spatial hash grid over spline segments -> ~20x faster terrain & placement lookups!
-const GRID_CELL_SIZE := 16.0
-var _spline_grid: Dictionary = {}
+# Spline segments grouped into bounded chunks -> whole chunks are skipped during closest-point lookups
+const CHUNK_SIZE := 13
+var _chunk_min := PackedVector2Array()
+var _chunk_max := PackedVector2Array()
+var _chunk_hint: int = 0 # chunk of the previous hit (neighbouring lookups usually land there again)
+# Nodes whose density depends on the graphics tier (terrain & vegetation), see rebuild_quality_detail()
+var _quality_nodes: Array[Node] = []
 static var _scene_cache: Dictionary = {}
 static var _mesh_parts_cache: Dictionary = {}
 
@@ -210,25 +214,44 @@ static func _collect_mesh_parts_recursive(node: Node, parent_xf: Transform3D, ou
 	for c in node.get_children():
 		_collect_mesh_parts_recursive(c, xf, out)
 
-func _build_spline_grid() -> void:
-	_spline_grid.clear()
-	var seg_n: int = (SAMPLE_COUNT - 1) if is_rally_stage else SAMPLE_COUNT
-	for i in range(seg_n):
-		var j: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
-		var a: Vector3 = points[i]
-		var b: Vector3 = points[j]
-		var min_cx: int = int(floorf(minf(a.x, b.x) / GRID_CELL_SIZE)) - 1
-		var max_cx: int = int(floorf(maxf(a.x, b.x) / GRID_CELL_SIZE)) + 1
-		var min_cz: int = int(floorf(minf(a.z, b.z) / GRID_CELL_SIZE)) - 1
-		var max_cz: int = int(floorf(maxf(a.z, b.z) / GRID_CELL_SIZE)) + 1
-		for cx in range(min_cx, max_cx + 1):
-			for cz in range(min_cz, max_cz + 1):
-				var key: Vector2i = Vector2i(cx, cz)
-				if not _spline_grid.has(key):
-					_spline_grid[key] = PackedInt32Array()
-				var arr: PackedInt32Array = _spline_grid[key]
-				arr.append(i)
-				_spline_grid[key] = arr
+func _build_spline_chunks() -> void:
+	_chunk_min.clear()
+	_chunk_max.clear()
+	_chunk_hint = 0
+	for first in range(0, SAMPLE_COUNT, CHUNK_SIZE):
+		var lo := Vector2(INF, INF)
+		var hi := Vector2(-INF, -INF)
+		# Includes the first point of the next chunk so every segment is fully covered
+		for i in range(first, mini(first + CHUNK_SIZE, SAMPLE_COUNT) + 1):
+			var p: Vector3 = points[mini(i, SAMPLE_COUNT - 1) if is_rally_stage else (i % SAMPLE_COUNT)]
+			lo = lo.min(Vector2(p.x, p.z))
+			hi = hi.max(Vector2(p.x, p.z))
+		_chunk_min.append(lo)
+		_chunk_max.append(hi)
+
+## Squared XZ distance to a chunk's bounds: no point inside the chunk can be closer than this.
+func _chunk_dist2(c: int, x: float, z: float) -> float:
+	var lo: Vector2 = _chunk_min[c]
+	var hi: Vector2 = _chunk_max[c]
+	var dx: float = maxf(maxf(lo.x - x, x - hi.x), 0.0)
+	var dz: float = maxf(maxf(lo.y - z, z - hi.y), 0.0)
+	return dx * dx + dz * dz
+
+## Rebuilds only terrain & vegetation for the current graphics tier. Road, checkpoints, obstacles
+## and every reference held by the cars stay untouched, so this is safe in the middle of a session.
+func rebuild_quality_detail() -> void:
+	for n: Node in _quality_nodes:
+		remove_child(n)
+		n.queue_free()
+	_quality_nodes.clear()
+	_build_quality_nodes(_build_rolling_terrain)
+	_build_quality_nodes(_place_scenic_props)
+
+func _build_quality_nodes(builder: Callable) -> void:
+	var before: int = get_child_count()
+	builder.call()
+	for i in range(before, get_child_count()):
+		_quality_nodes.append(get_child(i))
 
 func build_begin(p_rally_stage: bool = false, p_stage_index: int = 0, p_endurance_diff: int = 1, p_endurance_seed: int = 0, p_scenario: ScenarioTuning = null) -> void:
 	is_rally_stage = p_rally_stage
@@ -253,10 +276,10 @@ func build_step(step_idx: int) -> Dictionary:
 			_create_water_shader()
 			_sample_spline()
 			_prepare_stage_rivers()
-			_build_spline_grid()
+			_build_spline_chunks()
 			return { "label": "Streckengeometrie…", "progress": 0.14, "done": false }
 		1:
-			_build_rolling_terrain()
+			_build_quality_nodes(_build_rolling_terrain)
 			return { "label": "Landschaft…", "progress": 0.34, "done": false }
 		2:
 			_build_gravel_shoulder()
@@ -285,13 +308,26 @@ func build_step(step_idx: int) -> Dictionary:
 			ramps.clear()
 			return { "label": "Hindernisse & Co-Driver…", "progress": 0.91, "done": false }
 		_:
-			_place_scenic_props()
+			_build_quality_nodes(_place_scenic_props)
 			return { "label": "Vegetation (MultiMesh)…", "progress": 1.0, "done": true }
 
 func build(p_rally_stage: bool = false, p_stage_index: int = 0, p_endurance_diff: int = 1, p_endurance_seed: int = 0, p_scenario: ScenarioTuning = null) -> void:
 	build_begin(p_rally_stage, p_stage_index, p_endurance_diff, p_endurance_seed, p_scenario)
 	for s in range(8):
 		build_step(s)
+
+## Puts knocked-over barrels & tire stacks back in place when a built track is reused for a restart.
+func reset_knockables() -> void:
+	for k_d: Dictionary in knockables:
+		if not bool(k_d["hit"]):
+			continue
+		var node := k_d["node"] as Node3D
+		node.transform = k_d["home"]
+		node.reset_physics_interpolation()
+		k_d["hit"] = false
+		k_d["settled"] = false
+		k_d["vel"] = Vector3.ZERO
+		k_d["ang_vel"] = Vector3.ZERO
 
 func _physics_process(delta: float) -> void:
 	# Animate knocked barrels & tire stacks with crisp gravity, road bounce & tumble!
@@ -534,13 +570,21 @@ func query_closest(world_pos: Vector3) -> Dictionary:
 	var pz: float = world_pos.z
 	var best_i := 0
 	var best_d2 := INF
-	for i in range(SAMPLE_COUNT):
-		var dx: float = px - points[i].x
-		var dz: float = pz - points[i].z
-		var d2: float = dx * dx + dz * dz
-		if d2 < best_d2:
-			best_d2 = d2
-			best_i = i
+	var chunk_n: int = _chunk_min.size()
+	var hint: int = _chunk_hint
+	for k in range(chunk_n):
+		var c: int = (hint + k) % chunk_n
+		if _chunk_dist2(c, px, pz) >= best_d2:
+			continue
+		for i in range(c * CHUNK_SIZE, mini((c + 1) * CHUNK_SIZE, SAMPLE_COUNT)):
+			var pt: Vector3 = points[i]
+			var dx: float = px - pt.x
+			var dz: float = pz - pt.z
+			var d2: float = dx * dx + dz * dz
+			if d2 < best_d2:
+				best_d2 = d2
+				best_i = i
+				_chunk_hint = c
 	var prev_i: int = maxi(best_i - 1, 0) if is_rally_stage else ((best_i - 1 + SAMPLE_COUNT) % SAMPLE_COUNT)
 	var next_i: int = mini(best_i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((best_i + 1) % SAMPLE_COUNT)
 	var seg_a: Vector3 = points[best_i]
@@ -777,53 +821,32 @@ func _prepare_stage_rivers() -> void:
 func _river_center_z(rd: Dictionary, x: float) -> float:
 	return float(rd["river_z"]) + sin((x - float(rd["phase_x"])) * 0.022) * 5.5
 
-# Fast spatial-hash segment projection (falls back to full scan only far outside track corridor!)
+# Exact closest-segment projection; chunks that cannot beat the current best are skipped
 func _closest_track_dist_y(x: float, z: float) -> Dictionary:
 	var best_d2 := INF
 	var best_y := 0.0
 	var seg_n: int = (SAMPLE_COUNT - 1) if is_rally_stage else SAMPLE_COUNT
-	if not _spline_grid.is_empty():
-		var cx: int = int(floorf(x / GRID_CELL_SIZE))
-		var cz: int = int(floorf(z / GRID_CELL_SIZE))
-		var checked_any := false
-		for gx in range(cx - 1, cx + 2):
-			for gz in range(cz - 1, cz + 2):
-				var key := Vector2i(gx, gz)
-				if not _spline_grid.has(key):
-					continue
-				checked_any = true
-				var arr: PackedInt32Array = _spline_grid[key]
-				for idx in arr:
-					var j: int = mini(idx + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((idx + 1) % SAMPLE_COUNT)
-					var a: Vector3 = points[idx]
-					var b: Vector3 = points[j]
-					var vx: float = b.x - a.x
-					var vz: float = b.z - a.z
-					var denom: float = vx * vx + vz * vz
-					var t: float = clampf(((x - a.x) * vx + (z - a.z) * vz) / maxf(denom, 0.0001), 0.0, 1.0)
-					var dx: float = x - (a.x + vx * t)
-					var dz: float = z - (a.z + vz * t)
-					var d2: float = dx * dx + dz * dz
-					if d2 < best_d2:
-						best_d2 = d2
-						best_y = lerpf(a.y, b.y, t)
-		if checked_any and best_d2 < 38.0 * 38.0:
-			return { "d": sqrt(best_d2), "y": best_y }
-
-	for i in range(seg_n):
-		var j: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
-		var a: Vector3 = points[i]
-		var b: Vector3 = points[j]
-		var vx: float = b.x - a.x
-		var vz: float = b.z - a.z
-		var denom: float = vx * vx + vz * vz
-		var t: float = clampf(((x - a.x) * vx + (z - a.z) * vz) / maxf(denom, 0.0001), 0.0, 1.0)
-		var dx: float = x - (a.x + vx * t)
-		var dz: float = z - (a.z + vz * t)
-		var d2: float = dx * dx + dz * dz
-		if d2 < best_d2:
-			best_d2 = d2
-			best_y = lerpf(a.y, b.y, t)
+	var chunk_n: int = _chunk_min.size()
+	var hint: int = _chunk_hint
+	for k in range(chunk_n):
+		var c: int = (hint + k) % chunk_n
+		if _chunk_dist2(c, x, z) >= best_d2:
+			continue
+		var first: int = c * CHUNK_SIZE
+		var a: Vector3 = points[first]
+		for i in range(first, mini(first + CHUNK_SIZE, seg_n)):
+			var b: Vector3 = points[(i + 1) % SAMPLE_COUNT]
+			var vx: float = b.x - a.x
+			var vz: float = b.z - a.z
+			var t: float = clampf(((x - a.x) * vx + (z - a.z) * vz) / maxf(vx * vx + vz * vz, 0.0001), 0.0, 1.0)
+			var dx: float = x - (a.x + vx * t)
+			var dz: float = z - (a.z + vz * t)
+			var d2: float = dx * dx + dz * dz
+			if d2 < best_d2:
+				best_d2 = d2
+				best_y = lerpf(a.y, b.y, t)
+				_chunk_hint = c
+			a = b
 	return { "d": sqrt(best_d2), "y": best_y }
 
 func _min_dist_to_track(x: float, z: float) -> float:
@@ -2011,6 +2034,7 @@ func _build_rally_obstacles() -> void:
 
 		knockables.append({
 			"node": root,
+			"home": root.transform,
 			"pos": ppos,
 			"floor_y": base_y + (0.44 if is_barrel else 0.24),
 			"radius": 0.62 if is_barrel else 0.68,
