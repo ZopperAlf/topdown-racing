@@ -11,6 +11,7 @@ var best_time: float = INF
 var best_lap: float = INF
 var best_frames: Array = []
 var best_splits: Array = [] # rally checkpoint times of the best run
+var on_old_heights: bool = false # recorded before the hills changed: playback puts the car on the road
 var best_car: int = -1 # catalog index of the car that drove it, -1 = unknown (old files)
 var save_path: String = SAVE_PATH
 
@@ -41,6 +42,7 @@ func load_best() -> void:
 		if typeof(splits) == TYPE_ARRAY:
 			best_splits = splits
 		best_car = int(parsed.get("car", -1))
+		on_old_heights = int(parsed.get("heights", 1)) < 2
 
 func save_if_better(total_time: float, lap_time: float, car_index: int = -1, splits: Array = []) -> bool:
 	var improved := false
@@ -51,11 +53,13 @@ func save_if_better(total_time: float, lap_time: float, car_index: int = -1, spl
 		best_frames = _recording.duplicate()
 		best_splits = splits.duplicate()
 		best_car = car_index
+		on_old_heights = false
 		improved = true
 		var f := FileAccess.open(save_path, FileAccess.WRITE)
 		if f != null:
 			f.store_string(JSON.stringify({
 				"best_time": best_time,
+				"heights": 2,
 				"best_lap": -1.0 if is_inf(best_lap) else best_lap,
 				"frames": best_frames,
 				"splits": best_splits,

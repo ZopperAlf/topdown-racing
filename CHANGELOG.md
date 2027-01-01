@@ -2,6 +2,15 @@
 
 ## Unreleased (2026-12-31)
 
+### Berg und Tal, Auspuff & Hochformat (2027-01-01)
+- **Ausgeprägte Höhen je Strecke:** Nordic leicht wellig (bis 10 m), Pine zwei Pässe (bis 32 m), Amber Achterbahn mit Kuppen (41 m Höhenunterschied), Fjord ein 50-m-Pass. Auch der GP-Kurs hat bis zu 8 m Gefälle. Ausdauer-Strecken werden mit der Stufe bergiger.
+- **Gelände wirkt aufs Fahren** (`scripts/car_controller.gd`): bergauf weniger, bergab mehr Tempo; auf Kuppen wird das Auto leicht und kann abheben, in Senken hat es mehr Grip. Der Tacho zeigt die Steigung, der Co-Pilot sagt Kuppen und steile Gefälle an. Auf Hügeln zeigt die Kamera mehr Umgebung.
+- **Bäche liegen im Talgrund**, kreuzen die Straße an der tiefsten Stelle und fließen von dort bergab.
+- Medaillenzeiten und Checkpoint-Zeiten sind an die Steigungen angepasst. Gespeicherte Bestzeiten und Geister bleiben erhalten.
+- **Motoren drehen höher** (bis rund 7500–8600 U/min statt etwa 4500).
+- **Fehlzündungen** (`scripts/exhaust_fx.gd`) beim Hochschalten, Gaswegnehmen und am Drehzahlbegrenzer vor dem Start. Sapporo, Alpen und Monza spucken dabei kurze Flammen aus den Endrohren.
+- **Hochformat:** Die Kamera dreht sich bis 70° (vorher 34°) in Fahrtrichtung mit, das Auto sitzt tiefer im Bild.
+
 ### Musik, Motoren & Gegner (2027-01-01)
 - **Musik:** drei eigene, nahtlose Stücke für Menü, Rennen/Zeitfahren und Rallye/Ausdauer, mit Überblendung und leiser in Pause und Countdown. Erzeugt von `tools/make_music.mjs`. In den Einstellungen: an, leise oder aus (wird gespeichert).
 - **Jedes Auto hat seinen eigenen Motor** (`scripts/engine_sound.gd`): Zylinderzahl, Zündfolge, Auspuffklang und Turbo unterscheiden sich. Dazu hörbare Gangwechsel, bei Turbomotoren mit Abblasgeräusch.

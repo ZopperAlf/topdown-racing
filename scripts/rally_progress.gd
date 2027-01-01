@@ -11,10 +11,10 @@ const MEDAL_COLORS: Array[Color] = [Color(1, 1, 1, 0.16), Color("#C98245"), Colo
 
 ## Target times in seconds per stage: bronze, silver, gold.
 const STAGE_TARGETS: Array = [
-	[32.0, 25.5, 22.0],
-	[29.0, 23.5, 20.5],
-	[35.0, 28.5, 25.0],
-	[42.0, 35.0, 31.0],
+	[32.5, 26.0, 22.5],
+	[31.0, 25.0, 22.0],
+	[36.5, 29.5, 26.0],
+	[45.0, 37.5, 33.5],
 ]
 const CHAMP_TIME_MARGIN := 1.04 # four clean stages in a row are harder than four single best runs
 const RESTART_PENALTY := 10.0

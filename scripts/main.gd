@@ -20,7 +20,10 @@ const BASE_CAM_FOV := 33.5
 const DEFAULT_CAM_HEIGHT := 44.0
 const DEFAULT_CAM_DIST := 48.0
 const DEFAULT_CAM_ZOOM := 0.14
-const PORTRAIT_CAM_TURN := deg_to_rad(34.0) # largest sideways turn of the follow camera in portrait view
+# Follow camera in portrait view: largest sideways turn, how quickly it follows, how far it looks ahead (m)
+var portrait_cam_turn: float = deg_to_rad(70.0)
+var portrait_cam_speed: float = 2.5
+var portrait_cam_lead: float = 7.0
 
 var state: GameState = GameState.MENU
 var mode: GameMode = GameMode.RACE
@@ -101,6 +104,7 @@ var current_track_is_rally: bool = false
 var current_track_stage_index: int = -1
 var _rally_cam_target: Vector3 = Vector3.ZERO
 var _cam_zoom_smooth: float = 0.0
+var _cam_relief: float = 0.0
 var _is_loading: bool = false
 var _shadow_distance: float = 195.0 # limit of the active graphics tier
 var _built_endurance_key: String = "" # seed/difficulty/scenario of the endurance track currently built
@@ -992,6 +996,7 @@ func _spawn_cars(attract: bool) -> void:
 			c.boosted.connect(_on_player_boosted)
 			c.jumped.connect(_on_player_jumped)
 			c.landed.connect(_on_player_landed)
+			c.backfired.connect(func(_car: CarController, strength: float): sound.play_backfire(strength))
 			c.drift_tier_reached.connect(_on_player_drift_tier)
 			c.lap_completed.connect(_on_player_lap)
 			c.finished_race.connect(_on_player_finished)
@@ -1425,7 +1430,8 @@ func _process(delta: float) -> void:
 				mode == GameMode.RALLY or mode == GameMode.ENDURANCE,
 				player_car.next_checkpoint,
 				track.checkpoints.size(),
-				_medal_goal_text()
+				_medal_goal_text(),
+				player_car.grade
 			)
 			if mode == GameMode.ENDURANCE:
 				if _launch_evaluated:
@@ -1515,7 +1521,10 @@ func _update_ghost(g: GhostRecorder, delta: float) -> void:
 	var gs := g.sample_ghost(player_car.race_time)
 	if not gs["valid"]:
 		return
-	ghost_visual.global_position = gs["pos"]
+	var ghost_pos: Vector3 = gs["pos"]
+	if g.on_old_heights:
+		ghost_pos.y = (track.query_closest(ghost_pos)["pos"] as Vector3).y + CarController.ROAD_SURFACE_OFFSET
+	ghost_visual.global_position = ghost_pos
 	ghost_visual.rotation.y = float(gs["yaw"])
 	ghost_body_node.rotation.x = float(gs["pitch"])
 	ghost_body_node.rotation.z = float(gs["roll"])
@@ -1528,7 +1537,13 @@ func _update_ghost(g: GhostRecorder, delta: float) -> void:
 ## road ahead instead of the car (drifts would make it wobble); the sine keeps it calm when the road comes back.
 func _portrait_cam_yaw() -> float:
 	var t: Vector3 = track.sample_at_s(player_car.current_s + 8.0 + player_car.speed * 0.3)["tan"]
-	return -t.x / maxf(Vector2(t.x, t.z).length(), 0.001) * PORTRAIT_CAM_TURN
+	return -t.x / maxf(Vector2(t.x, t.z).length(), 0.001) * portrait_cam_turn
+
+func _relief_zoom() -> float:
+	var around := 0.0
+	for ds: float in [-90.0, -45.0, 45.0, 90.0]:
+		around += (track.sample_at_s(player_car.current_s + ds)["pos"] as Vector3).y * 0.25
+	return clampf((player_car.ground_y - around) * 0.018, -0.10, 0.18)
 
 ## Best medal that is still possible in the running attempt.
 func _medal_goal_text() -> String:
@@ -1559,14 +1574,18 @@ func _update_camera(delta: float) -> void:
 		if lead.length() > 4.5:
 			lead = lead.normalized() * 4.5
 		var raw_target: Vector3 = car_xyz + lead
+		if is_portrait_view:
+			raw_target += Vector3(0.0, 0.0, -portrait_cam_lead).rotated(Vector3.UP, _cam_yaw) # car sits lower, more road above it
 		_rally_cam_target = _rally_cam_target.lerp(raw_target, 1.0 - exp(-5.0 * delta))
 
 		# Minimal, ultra-smooth speed-based zoom out (no FOV warping!)
 		var target_zoom: float = clampf(player_car.speed / maxf(player_car.car_max_speed, 1.0), 0.0, 1.15)
 		_cam_zoom_smooth = lerpf(_cam_zoom_smooth, target_zoom, 1.0 - exp(-2.8 * delta))
-		var zoom_mult: float = 1.0 + _cam_zoom_smooth * cam_zoom_strength
+		# Hilltops open the view, valleys bring the camera closer: makes the heights readable from above
+		_cam_relief = lerpf(_cam_relief, _relief_zoom(), 1.0 - exp(-1.6 * delta))
+		var zoom_mult: float = 1.0 + _cam_zoom_smooth * cam_zoom_strength + _cam_relief
 
-		_cam_yaw = lerpf(_cam_yaw, _portrait_cam_yaw() if is_portrait_view else 0.0, 1.0 - exp(-1.7 * delta))
+		_cam_yaw = lerpf(_cam_yaw, _portrait_cam_yaw() if is_portrait_view else 0.0, 1.0 - exp(-portrait_cam_speed * delta))
 		var base_off := Vector3(0.0, cam_height_override + 18.0, cam_dist_override) if use_portrait_race_follow else Vector3(0.0, cam_height_override, cam_dist_override)
 		var desired_pos: Vector3 = _rally_cam_target + base_off.rotated(Vector3.UP, _cam_yaw) * zoom_mult + shake
 		camera.position = camera.position.lerp(desired_pos, 1.0 - exp(-5.8 * delta))

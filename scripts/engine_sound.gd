@@ -5,22 +5,22 @@ extends RefCounted
 ## so cylinder count and uneven firing are audible. Loops are built once and cached.
 
 const RATE := 22050
-const CYCLE := 1002 # samples of one full engine cycle at pitch 1.0
-const CYCLES := 6
+const CYCLE := 560 # samples of one full engine cycle at pitch 1.0 (= about 4700 rpm)
+const CYCLES := 10
 
 ## at: firing points within the cycle, amp: strength per cylinder, res/damp: exhaust tone,
 ## rasp: noise per pulse, turbo: whistle (0 = no turbo), pitch: general revs, gears: gearbox
 const PROFILES := {
 	# 1.8 litre four cylinder, no turbo: bright and raspy
-	"firth_mk2": { "at": [0.0, 0.25, 0.5, 0.75], "amp": [1.0, 0.86, 0.95, 0.82], "res": 330.0, "damp": 75.0, "rasp": 0.42, "turbo": 0.0, "pitch": 1.06, "gears": 4 },
+	"firth_mk2": { "at": [0.0, 0.25, 0.5, 0.75], "amp": [1.0, 0.86, 0.95, 0.82], "res": 330.0, "damp": 75.0, "rasp": 0.42, "turbo": 0.0, "pitch": 1.08, "gears": 4 },
 	# two litre turbo four: compact and hard
-	"valenza_hf": { "at": [0.0, 0.25, 0.5, 0.75], "amp": [1.0, 0.94, 0.98, 0.92], "res": 235.0, "damp": 60.0, "rasp": 0.24, "turbo": 0.045, "pitch": 1.0, "gears": 5 },
+	"valenza_hf": { "at": [0.0, 0.25, 0.5, 0.75], "amp": [1.0, 0.94, 0.98, 0.92], "res": 235.0, "damp": 60.0, "rasp": 0.24, "turbo": 0.045, "pitch": 1.02, "gears": 5 },
 	# flat six: smooth, high howl
-	"alpen_4s": { "at": [0.0, 0.1667, 0.3333, 0.5, 0.6667, 0.8333], "amp": [1.0, 0.9, 0.96, 0.9, 1.0, 0.88], "res": 420.0, "damp": 95.0, "rasp": 0.16, "turbo": 0.03, "pitch": 0.98, "gears": 6 },
+	"alpen_4s": { "at": [0.0, 0.1667, 0.3333, 0.5, 0.6667, 0.8333], "amp": [1.0, 0.9, 0.96, 0.9, 1.0, 0.88], "res": 420.0, "damp": 95.0, "rasp": 0.16, "turbo": 0.03, "pitch": 1.12, "gears": 6 },
 	# boxer four with unequal exhaust headers: deep, uneven burble
-	"sapporo_b22": { "at": [0.0, 0.19, 0.5, 0.69], "amp": [1.0, 0.5, 0.92, 0.46], "res": 165.0, "damp": 42.0, "rasp": 0.2, "turbo": 0.035, "pitch": 0.96, "gears": 5 },
+	"sapporo_b22": { "at": [0.0, 0.19, 0.5, 0.69], "amp": [1.0, 0.5, 0.92, 0.46], "res": 165.0, "damp": 42.0, "rasp": 0.2, "turbo": 0.035, "pitch": 0.97, "gears": 5 },
 	# five cylinder turbo: warbling, aggressive
-	"monza_b4": { "at": [0.0, 0.2, 0.4, 0.6, 0.8], "amp": [1.0, 0.62, 0.9, 0.55, 0.8], "res": 275.0, "damp": 62.0, "rasp": 0.34, "turbo": 0.06, "pitch": 0.94, "gears": 5 },
+	"monza_b4": { "at": [0.0, 0.2, 0.4, 0.6, 0.8], "amp": [1.0, 0.62, 0.9, 0.55, 0.8], "res": 275.0, "damp": 62.0, "rasp": 0.34, "turbo": 0.06, "pitch": 1.04, "gears": 5 },
 }
 
 static var _cache: Dictionary = {}
@@ -39,7 +39,7 @@ static func _build(p: Dictionary) -> AudioStreamWAV:
 	s.resize(n)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 11
-	var tail := int(CYCLE * 0.6)
+	var tail := 600
 	var pulse := PackedFloat32Array()
 	pulse.resize(tail)
 	for i in range(tail):
@@ -80,6 +80,14 @@ static func _build(p: Dictionary) -> AudioStreamWAV:
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_end = n
 	return wav
+
+## Gear for this speed share; some hysteresis, so it does not hunt between two gears.
+static func next_gear(gear: int, s: float, gears: int) -> int:
+	if gear < gears - 1 and s > gear_top(gear, gears):
+		return gear + 1
+	if gear > 0 and s < gear_top(gear - 1, gears) * 0.86:
+		return gear - 1
+	return gear
 
 ## Speed share (1.0 = top speed) at which a gear is fully revved out.
 static func gear_top(gear: int, gears: int) -> float:

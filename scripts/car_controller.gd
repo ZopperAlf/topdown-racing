@@ -18,6 +18,7 @@ signal water_splashed(car: CarController, intensity: float)
 signal water_entered(car: CarController, intensity: float)
 signal water_exited(car: CarController, intensity: float)
 signal ai_mistake(car: CarController)
+signal backfired(car: CarController, strength: float)
 
 const MAX_SPEED := 36.2
 const ACCEL := 24.0
@@ -27,6 +28,8 @@ const STEER_RATE := 2.82
 const DRIFT_STEER_MULT := 1.48
 const GRAVITY := 29.5
 const CAR_RADIUS := 1.55
+## Pull along the road per unit of slope (stronger than in reality, so hills are felt at arcade speeds)
+const SLOPE_PULL := 19.0
 const TIER1_TIME := 0.72
 const TIER2_TIME := 1.60
 
@@ -66,6 +69,8 @@ var ground_y: float = 0.06
 var height_y: float = 0.06
 var vert_vel: float = 0.0
 var airborne: bool = false
+var grade: float = 0.0 # slope in driving direction: + uphill, - downhill
+var wheel_load: float = 1.0 # 1 = level road, less on crests, more in dips
 var on_ramp_prev: bool = false
 var last_ramp_u: float = 0.0
 
@@ -135,6 +140,7 @@ var _spark_l: CPUParticles3D
 var _spark_r: CPUParticles3D
 var _crash_sparks: CPUParticles3D
 var _boost_flame: CPUParticles3D
+var _exhaust: ExhaustFx
 
 var _prev_rear_l := Vector3.ZERO
 var _prev_rear_r := Vector3.ZERO
@@ -390,6 +396,11 @@ func _build_visuals() -> void:
 	_boost_flame.spread = 18.0
 	_boost_flame.amount = 28
 
+	_exhaust = ExhaustFx.new()
+	_exhaust.setup(car_id)
+	_exhaust.popped.connect(func(strength: float): backfired.emit(self, strength))
+	_body_node.add_child(_exhaust)
+
 	# One-shot impact spark burst for wall/car crashes!
 	_crash_sparks = CPUParticles3D.new()
 	_crash_sparks.position = Vector3(0, 0.55, 0)
@@ -617,6 +628,8 @@ func reset_to_grid(slot_index: int) -> void:
 	reset_physics_interpolation()
 
 func reset_to_track(silent: bool = false) -> void:
+	if _exhaust != null:
+		_exhaust.clear()
 	var sp := track.sample_at_s(current_s)
 	var pos: Vector3 = sp["pos"]
 	global_position = Vector3(pos.x, pos.y + ROAD_SURFACE_OFFSET, pos.z)
@@ -767,6 +780,8 @@ func _physics_process(delta: float) -> void:
 			return
 
 	_simulate(delta, throttle, want_brake, steer)
+	if controls_enabled and not crashing:
+		_exhaust.update(delta, 0.0 if want_brake else throttle, maxf(speed, wheelspin * 12.0) / maxf(car_max_speed, 1.0))
 	_update_progress(delta)
 	_update_visuals(delta)
 
@@ -877,6 +892,10 @@ func _compute_ai_input(delta: float) -> Dictionary:
 
 	return { "throttle": throttle, "steer": steer, "brake": want_brake }
 
+## Top speed on a slope: strong engines lose less uphill, everybody gains downhill.
+static func grade_speed_factor(slope: float, accel: float) -> float:
+	return 1.0 - slope * (clampf(0.55 * 24.0 / accel, 0.4, 0.8) if slope > 0.0 else 0.5)
+
 func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) -> void:
 	braking_visual = want_brake
 	# Balanced steering inertia: responsive turn-in with natural rally weight
@@ -953,7 +972,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	var peak_drift_mult := lerpf(1.0, car_drift_steer_mult, 0.72)
 	var air_steer_mult := 0.22 if airborne else lerpf(base_steer_mult, peak_drift_mult, drift_blend)
 	if not crashing:
-		heading += turn_input * car_steer_rate * speed_factor * air_steer_mult * rev_sign * delta
+		heading += turn_input * car_steer_rate * speed_factor * air_steer_mult * rev_sign * lerpf(1.0, wheel_load, 0.4) * delta
 	heading += spin_vel * delta
 	spin_vel = lerpf(spin_vel, 0.0, clampf((2.2 if crashing else 6.2) * delta, 0.0, 1.0))
 
@@ -1007,7 +1026,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	smooth_accel_mult = lerpf(smooth_accel_mult, target_accel_mult, blend_r)
 
 	# Acceleration & top speed
-	var max_spd := car_max_speed * (ai_skill * ai_rubber_band if is_ai else 1.0)
+	var max_spd := car_max_speed * (ai_skill * ai_rubber_band if is_ai else 1.0) * grade_speed_factor(grade, car_accel)
 	if boost_timer > 0.0:
 		max_spd *= maxf(boost_power, 1.25)
 		smooth_speed_mult = maxf(smooth_speed_mult, 0.88)
@@ -1015,14 +1034,14 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		max_spd *= smooth_speed_mult
 
 	if not airborne:
-		var accel_val := car_accel * (1.55 if boost_timer > 0.0 else 1.0) * smooth_accel_mult
+		var accel_val := car_accel * (1.55 if boost_timer > 0.0 else 1.0) * smooth_accel_mult * clampf(wheel_load, 0.5, 1.0)
 		if throttle > 0.01:
 			velocity += fwd * (throttle * accel_val * delta)
 		if want_brake:
 			if fwd_speed > 2.5:
 				# Smoothly ease braking force only as drift builds up (so short taps slow cleanly!)
 				var brk_mult := lerpf(1.0, 0.56, drift_blend)
-				velocity -= fwd * (car_brake * brk_mult * delta)
+				velocity -= fwd * (car_brake * brk_mult * clampf(wheel_load, 0.35, 1.2) * delta)
 			else:
 				velocity -= fwd * (car_accel * 0.72 * delta)
 		if boost_timer > 0.0:
@@ -1040,7 +1059,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		# Smooth progressive grip curve (no abrupt snap from asphalt grip to deep slide!)
 		var lat_spd := velocity.dot(right)
 		var base_grip := lerpf(lerpf(5.0, 2.35, steer_load), 1.85, drift_blend)
-		var grip := base_grip * smooth_grip_mult
+		var grip := base_grip * smooth_grip_mult * wheel_load
 		lat_spd *= exp(-grip * delta)
 		var cur_fwd := velocity.dot(fwd)
 		var drag := (0.42 if throttle > 0.01 else 1.85) + smooth_drag_add + drift_blend * 0.14
@@ -1076,15 +1095,18 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	var max_lat := TrackBuilder.WALL_HALF_WIDTH - 1.15
 	var wall_top_y := q_pos.y + 1.15
 
-	# Subtle natural gravity pull uphill / acceleration boost downhill on 3D Rallye slopes!
+	# Slopes: gravity pulls along the road, crests take weight off the wheels, dips press the car down.
 	# Never roll away at the start or while parked off-throttle (only minimal creep on steep grades).
+	var q_tan := q["tan"] as Vector3
+	var road_speed: float = velocity.dot(q_tan)
+	grade = q_slope * get_forward_vec().dot(q_tan)
+	var load_now: float = 1.0 + road_speed * road_speed * float(q["vcurv"]) / GRAVITY
+	wheel_load = lerpf(wheel_load, clampf(load_now, 0.35, 1.35), clampf(delta * 14.0, 0.0, 1.0))
 	if controls_enabled and not finished and not airborne and not crashing and absf(q_slope) > 0.004:
-		var fwd_dir := get_forward_vec()
-		var aligned_slope: float = q_slope * fwd_dir.dot(q["tan"] as Vector3)
 		if throttle > 0.01 or speed > 2.2:
-			velocity -= fwd_dir * (aligned_slope * 11.5 * delta)
-		elif absf(aligned_slope) > 0.16:
-			velocity -= fwd_dir * (aligned_slope * 2.2 * delta)
+			velocity -= q_tan * (q_slope * SLOPE_PULL * delta)
+		elif absf(grade) > 0.16:
+			velocity -= q_tan * (q_slope * 2.2 * delta)
 		else:
 			velocity *= exp(-8.0 * delta)
 
@@ -1341,13 +1363,20 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		_on_3d_ramp = true
 		on_ramp_prev = true
 		prev_ramp_normal = deck_normal_now
+	elif not airborne and not over_wall and not crashing and load_now < -0.08 and road_speed > 20.0:
+		# Too fast over a crest: the road falls away quicker than the car
+		airborne = true
+		vert_vel = road_speed * q_slope
+		if load_now < -0.3:
+			jumped.emit(self)
 	elif airborne:
 		vert_vel -= GRAVITY * delta
 		height_y += vert_vel * delta
 		var floor_h: float = maxf(terrain_floor, deck_y_now) if (not over_wall and on_deck_now) else terrain_floor
 		if height_y <= floor_h:
 			height_y = floor_h
-			var impact := clampf(absf(vert_vel) / 14.0, 0.2, 1.0)
+			var hit_speed: float = absf(vert_vel - road_speed * q_slope) # landing on a descent is softer
+			var impact := clampf(hit_speed / 14.0, 0.1, 1.0)
 			if crashing and absf(vert_vel) > 5.0:
 				vert_vel = absf(vert_vel) * 0.36
 				velocity *= 0.72
@@ -1372,6 +1401,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		_on_3d_ramp = false
 		_active_ramp = {}
 		prev_ramp_normal = Vector3.UP
+		if not over_wall:
+			height_y += road_speed * q_slope * delta # keep up with steep roads instead of lagging behind
 		height_y = lerpf(height_y, target_ground, 1.0 - exp(-18.0 * delta))
 		if over_wall and not crashing:
 			apply_impact(Vector3.ZERO, 0.85, true, true)
@@ -1418,6 +1449,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 func set_revving_at_line(throttle_amt: float, delta: float) -> void:
 	# Subtle authentic launch-line engine rev tremble + exhaust/tire puffs during red lights!
 	var thr: float = clampf(throttle_amt, 0.0, 1.0)
+	_exhaust.update_at_line(thr)
 	var vib: float = sin(Time.get_ticks_msec() * 0.055) * 0.012 * thr
 	body_pitch = lerpf(body_pitch, thr * 0.032 + vib, clampf(delta * 14.0, 0.0, 1.0))
 	squash_y = lerpf(squash_y, 1.0 - thr * 0.025 + vib * 0.5, clampf(delta * 14.0, 0.0, 1.0))

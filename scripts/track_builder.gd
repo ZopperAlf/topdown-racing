@@ -22,7 +22,7 @@ const STAGES: Array[Dictionary] = [
 		"stars": 1,
 		"col": Color("#38A882"),
 		"desc": "Weites Tal · Sanfte Hügel · 2 Bäche",
-		"stream_fracs": [0.47, 0.74],
+		"stream_fracs": [0.47, 0.74], "max_slope": 0.19, "crests": [],
 		"puddle_count": 6,
 		"boulder_count": 2,
 		"prop_count": 10,
@@ -35,7 +35,7 @@ const STAGES: Array[Dictionary] = [
 		"stars": 2,
 		"col": Color("#4A85B5"),
 		"desc": "Waldgrat · Steigung & Gefälle · Schotter",
-		"stream_fracs": [0.56],
+		"stream_fracs": [0.55], "max_slope": 0.30, "crests": [[0.85, 1.1]],
 		"puddle_count": 5,
 		"boulder_count": 5,
 		"prop_count": 16,
@@ -48,7 +48,7 @@ const STAGES: Array[Dictionary] = [
 		"stars": 3,
 		"col": Color("#E09F26"),
 		"desc": "Sand-Canyon · Kuppen & Felsen-Schikanen",
-		"stream_fracs": [],
+		"stream_fracs": [], "max_slope": 0.36, "crests": [[0.24, 1.3], [0.58, 1.4], [0.90, 1.3]],
 		"puddle_count": 2,
 		"boulder_count": 9,
 		"prop_count": 20,
@@ -60,8 +60,8 @@ const STAGES: Array[Dictionary] = [
 		"difficulty": "EXPERTE",
 		"stars": 4,
 		"col": Color("#D9422C"),
-		"desc": "Steiler Pass · Kehren · Felsen & Tonnen",
-		"stream_fracs": [0.42],
+		"desc": "50-m-Pass · Kehren · Bach im Talgrund",
+		"stream_fracs": [0.77], "max_slope": 0.33, "crests": [[0.50, 1.2]],
 		"puddle_count": 4,
 		"boulder_count": 11,
 		"prop_count": 24,
@@ -79,7 +79,7 @@ const ENDURANCE_DIFFICULTIES: Array[Dictionary] = [
 		"segments": 20,
 		"z_min": 38.0, "z_max": 48.0,
 		"x_amp": 38.0,
-		"y_max": 16.0, "y_step": 6.0,
+		"y_max": 16.0, "max_slope": 0.17, "crests": 0,
 		"cp_spacing": 135.0,
 		"pace_start": 1.12, "pace_end": 1.00, "start_pad": 4.0,
 		"streams": 1, "puddles": 6, "boulders": 5, "props": 16,
@@ -91,7 +91,7 @@ const ENDURANCE_DIFFICULTIES: Array[Dictionary] = [
 		"segments": 24,
 		"z_min": 35.0, "z_max": 44.0,
 		"x_amp": 52.0,
-		"y_max": 25.0, "y_step": 8.5,
+		"y_max": 28.0, "max_slope": 0.26, "crests": 2,
 		"cp_spacing": 140.0,
 		"pace_start": 0.98, "pace_end": 0.86, "start_pad": 2.5,
 		"streams": 2, "puddles": 7, "boulders": 10, "props": 24,
@@ -103,7 +103,7 @@ const ENDURANCE_DIFFICULTIES: Array[Dictionary] = [
 		"segments": 28,
 		"z_min": 32.0, "z_max": 40.0,
 		"x_amp": 66.0,
-		"y_max": 34.0, "y_step": 11.5,
+		"y_max": 42.0, "max_slope": 0.34, "crests": 4,
 		"cp_spacing": 145.0,
 		"pace_start": 0.90, "pace_end": 0.76, "start_pad": 1.5,
 		"streams": 2, "puddles": 8, "boulders": 16, "props": 32,
@@ -123,6 +123,9 @@ var tangents: Array[Vector3] = []
 var normals: Array[Vector3] = []
 var curvatures: Array[float] = []
 var slopes: Array[float] = []
+var vcurvs: Array[float] = [] # change of slope per metre: negative on crests, positive in dips
+var crests: Array[float] = [] # position (s) of the short jump crests
+var _far_heights: Array[Vector3] = [] # a few road points for smooth hills between two road sections
 var cum_len: Array[float] = []
 var total_length: float = 1.0
 
@@ -364,94 +367,94 @@ func _control_points() -> Array[Vector3]:
 		return _generate_endurance_control_points()
 	if is_rally_stage:
 		match stage_index:
-			1: # PINE RIDGE (Mittel — unmistakable climbing forest ridge +26m & plunging descent!)
+			1: # PINE RIDGE (Mittel — unmistakable climbing forest ridge +32m & plunging descent!)
 				return [
 					Vector3( -4.0,  0.0,   78.0),
-					Vector3( -4.0,  3.0,   40.0),
-					Vector3( 24.0, 10.5,   12.0),
-					Vector3( 36.0, 18.5,  -22.0),
-					Vector3(  6.0, 24.5,  -42.0),
-					Vector3(-28.0, 26.5,  -68.0), # High ridge crest!
-					Vector3(-42.0, 18.0, -104.0),
-					Vector3(-12.0,  9.0, -128.0), # Steep downhill plunge!
-					Vector3( 28.0,  3.5, -148.0),
-					Vector3( 46.0,  4.0, -184.0), # Stream valley floor
-					Vector3( 14.0, 11.0, -214.0), # Second big climb
-					Vector3(-24.0, 19.5, -238.0),
-					Vector3(-30.0, 24.0, -278.0), # Second crest!
-					Vector3(  4.0, 15.0, -316.0),
-					Vector3( 22.0,  6.5, -346.0),
+					Vector3( -4.0,  4.0,   40.0),
+					Vector3( 24.0, 13.0,   12.0),
+					Vector3( 36.0, 23.0,  -22.0),
+					Vector3(  6.0, 30.0,  -42.0),
+					Vector3(-28.0, 32.0,  -68.0), # High ridge crest!
+					Vector3(-42.0, 21.0, -104.0),
+					Vector3(-12.0,  8.0, -128.0), # Steep downhill plunge to the stream!
+					Vector3( 28.0,  0.5, -148.0),
+					Vector3( 46.0,  6.0, -184.0), # Climbing out of the stream valley
+					Vector3( 14.0, 15.0, -214.0), # Second big climb
+					Vector3(-24.0, 25.0, -238.0),
+					Vector3(-30.0, 31.0, -278.0), # Second crest!
+					Vector3(  4.0, 19.0, -316.0),
+					Vector3( 22.0,  9.0, -346.0),
 				]
 			2: # AMBER CANYON (Schwer — epic roller-coaster sand crests & deep canyon dips!)
 				return [
 					Vector3(  0.0,  0.0,   84.0),
-					Vector3(  0.0,  4.5,   44.0),
-					Vector3( 34.0, 14.0,   16.0), # First steep ramp-up!
-					Vector3( 52.0, 20.5,  -20.0), # High crest!
-					Vector3( 22.0,  8.5,  -54.0), # Dramatic drop!
-					Vector3(-26.0, -4.0,  -72.0), # Deep canyon floor!
-					Vector3(-56.0,  3.0, -106.0),
-					Vector3(-36.0, 14.5, -146.0), # Climbing canyon wall!
-					Vector3( 18.0, 24.0, -162.0), # Mesa crest!
-					Vector3( 56.0, 28.0, -196.0), # High summit!
-					Vector3( 40.0, 16.0, -236.0), # Fast plunge!
+					Vector3(  0.0,  6.0,   44.0),
+					Vector3( 34.0, 18.0,   16.0), # First steep ramp-up!
+					Vector3( 52.0, 27.0,  -20.0), # High crest!
+					Vector3( 22.0, 11.0,  -54.0), # Dramatic drop!
+					Vector3(-26.0, -6.0,  -72.0), # Deep canyon floor!
+					Vector3(-56.0,  4.0, -106.0),
+					Vector3(-36.0, 19.0, -146.0), # Climbing canyon wall!
+					Vector3( 18.0, 31.0, -162.0), # Mesa crest!
+					Vector3( 56.0, 36.0, -196.0), # High summit!
+					Vector3( 40.0, 20.0, -236.0), # Fast plunge!
 					Vector3(-16.0,  4.0, -256.0),
-					Vector3(-48.0, -3.5, -288.0), # Lower dip!
-					Vector3(-24.0,  6.0, -326.0),
-					Vector3( 18.0, 15.0, -360.0),
-					Vector3(  8.0, 12.0, -396.0),
+					Vector3(-48.0, -6.0, -288.0), # Lower dip!
+					Vector3(-24.0,  7.0, -326.0),
+					Vector3( 18.0, 19.0, -360.0),
+					Vector3(  8.0, 15.0, -396.0),
 				]
-			3: # FJORD HAIRPINS (Experte — steep alpine switchback pass +38m!)
+			3: # FJORD HAIRPINS (Experte — steep alpine switchback pass +50m!)
 				return [
 					Vector3(  0.0,  0.0,   88.0),
-					Vector3(  0.0,  3.5,   50.0),
-					Vector3( 34.0,  9.5,   28.0),
-					Vector3( 48.0, 16.0,   -4.0), # Switchback 1
-					Vector3(  2.0, 21.5,  -18.0),
-					Vector3(-44.0, 27.0,  -38.0), # Switchback 2
-					Vector3(-38.0, 31.5,  -78.0),
-					Vector3( 12.0, 35.5,  -92.0), # Summit approach
-					Vector3( 50.0, 38.0, -124.0), # Mountain Pass Summit!
-					Vector3( 18.0, 29.0, -152.0), # Steep descent + ford!
-					Vector3(-34.0, 20.0, -168.0),
-					Vector3(-54.0, 13.0, -206.0), # Switchback 3
-					Vector3(-10.0,  8.5, -226.0),
-					Vector3( 42.0,  5.5, -248.0),
-					Vector3( 48.0, 13.5, -288.0), # Final climb
-					Vector3(  4.0, 20.5, -312.0),
-					Vector3(-30.0, 25.0, -346.0),
-					Vector3(  2.0, 22.0, -384.0),
+					Vector3(  0.0,  5.0,   50.0),
+					Vector3( 34.0, 14.0,   28.0),
+					Vector3( 48.0, 23.0,   -4.0), # Switchback 1
+					Vector3(  2.0, 31.0,  -18.0),
+					Vector3(-44.0, 38.0,  -38.0), # Switchback 2
+					Vector3(-38.0, 44.0,  -78.0),
+					Vector3( 12.0, 48.0,  -92.0), # Summit approach
+					Vector3( 50.0, 50.0, -124.0), # Mountain Pass Summit!
+					Vector3( 18.0, 39.0, -152.0), # Steep descent
+					Vector3(-34.0, 27.0, -168.0),
+					Vector3(-54.0, 16.0, -206.0), # Switchback 3
+					Vector3(-10.0,  8.0, -226.0),
+					Vector3( 42.0,  1.5, -248.0),
+					Vector3( 48.0,  9.0, -288.0), # Final climb
+					Vector3(  4.0, 20.0, -312.0),
+					Vector3(-30.0, 30.0, -346.0),
+					Vector3(  2.0, 27.0, -384.0),
 				]
 			_: # NORDIC VALLEY (Leicht — gentle rolling hills, 2 sparkling streams!)
 				return [
-					Vector3( -6.0, 0.0,   72.0), # A: Start Service Village
-					Vector3( -6.0, 0.6,   38.0),
-					Vector3( 22.0, 2.2,   14.0),
-					Vector3(  6.0, 3.6,  -16.0),
-					Vector3(-34.0, 2.4,  -26.0),
-					Vector3(-42.0, 1.0,  -56.0),
-					Vector3(  4.0, 0.4,  -66.0),
-					Vector3( 42.0, 0.0,  -84.0), # Stream ford 1 (flat bed!)
-					Vector3( 36.0, 1.8, -122.0),
-					Vector3(-14.0, 3.4, -138.0),
-					Vector3(-48.0, 2.0, -168.0),
-					Vector3(-22.0, 0.0, -206.0), # Stream ford 2 (flat bed!)
-					Vector3( 28.0, 1.6, -222.0),
-					Vector3( 38.0, 3.0, -258.0),
-					Vector3(  4.0, 2.0, -296.0), # B: Mountain Finish Arch!
+					Vector3( -6.0,  0.0,   72.0), # A: Start Service Village
+					Vector3( -6.0,  2.0,   38.0),
+					Vector3( 22.0,  7.0,   14.0),
+					Vector3(  6.0, 10.0,  -16.0),
+					Vector3(-34.0,  8.5,  -26.0),
+					Vector3(-42.0,  5.0,  -56.0),
+					Vector3(  4.0,  2.5,  -66.0),
+					Vector3( 42.0, -0.5,  -84.0), # Stream ford 1 (flat bed!)
+					Vector3( 36.0,  0.5, -122.0),
+					Vector3(-14.0,  7.0, -138.0),
+					Vector3(-48.0,  6.0, -168.0),
+					Vector3(-22.0, -2.0, -206.0), # Stream ford 2 (flat bed!)
+					Vector3( 28.0,  4.0, -222.0),
+					Vector3( 38.0,  9.5, -258.0),
+					Vector3(  4.0,  7.0, -296.0), # B: Mountain Finish Arch!
 				]
 	return [
-		Vector3(  0.0, 0.0,  29.0),
-		Vector3( 30.0, 0.0,  29.0),
-		Vector3( 54.0, 0.0,  16.0),
-		Vector3( 55.0, 0.0, -10.0),
-		Vector3( 35.0, 0.0, -28.0),
-		Vector3( 10.0, 0.0, -16.0),
-		Vector3(-18.0, 0.0, -29.0),
-		Vector3(-46.0, 0.0, -24.0),
-		Vector3(-56.0, 0.0,  -2.0),
-		Vector3(-46.0, 0.0,  22.0),
-		Vector3(-24.0, 0.0,  29.0),
+		Vector3(  0.0,  0.0,  29.0),
+		Vector3( 30.0,  0.0,  29.0),
+		Vector3( 54.0,  1.5,  16.0),
+		Vector3( 55.0,  4.5, -10.0),
+		Vector3( 35.0,  7.0, -28.0),
+		Vector3( 10.0,  4.0, -16.0),
+		Vector3(-18.0,  6.5, -29.0),
+		Vector3(-46.0,  8.0, -24.0),
+		Vector3(-56.0,  4.5,  -2.0),
+		Vector3(-46.0,  1.0,  22.0),
+		Vector3(-24.0,  0.0,  29.0),
 	]
 
 func _catmull_rom(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
@@ -479,8 +482,6 @@ func _sample_spline() -> void:
 		for k in range(steps_per_seg):
 			var t: float = float(k) / float(steps_per_seg)
 			var pt: Vector3 = _catmull_rom(p0, p1, p2, p3, t)
-			if not is_rally_stage:
-				pt.y = 0.0
 			if not dense.is_empty():
 				dense_len.append(dense_len[-1] + dense[-1].distance_to(pt))
 			dense.append(pt)
@@ -525,7 +526,6 @@ func _sample_spline() -> void:
 	tangents.clear()
 	normals.clear()
 	curvatures.clear()
-	slopes.clear()
 	for i in range(SAMPLE_COUNT):
 		var prev_idx: int = maxi(i - 1, 0) if is_rally_stage else ((i - 1 + SAMPLE_COUNT) % SAMPLE_COUNT)
 		var next_idx: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
@@ -534,7 +534,6 @@ func _sample_spline() -> void:
 		var next: Vector3 = points[next_idx]
 		var d_raw: Vector3 = next - prev
 		var horz_len: float = maxf(Vector2(d_raw.x, d_raw.z).length(), 0.001)
-		slopes.append(d_raw.y / horz_len)
 		var tang := Vector3(d_raw.x, 0.0, d_raw.z).normalized()
 		tangents.append(tang)
 		normals.append(Vector3(-tang.z, 0.0, tang.x))
@@ -560,7 +559,7 @@ func sample_at_s(s: float) -> Dictionary:
 	var n: Vector3 = Vector3(-t.z, 0.0, t.x)
 	var c: float = lerpf(curvatures[i0], curvatures[i1], u)
 	var slp: float = lerpf(slopes[i0], slopes[i1], u)
-	return { "pos": p, "tan": t, "normal": n, "curvature": c, "slope": slp, "index": i0 }
+	return { "pos": p, "tan": t, "normal": n, "curvature": c, "slope": slp, "vcurv": lerpf(vcurvs[i0], vcurvs[i1], u), "index": i0 }
 
 func query_closest(world_pos: Vector3) -> Dictionary:
 	var px: float = world_pos.x
@@ -604,16 +603,19 @@ func query_closest(world_pos: Vector3) -> Dictionary:
 	var c_pos: Vector3
 	var tang: Vector3
 	var slp: float
+	var vcv: float
 	if d_prev < d_next and prev_i != best_i:
 		s_val = (float(prev_i) + t_prev) * seg_len
 		c_pos = c_prev
 		tang = tangents[prev_i].lerp(tangents[best_i], t_prev).normalized()
 		slp = lerpf(slopes[prev_i], slopes[best_i], t_prev)
+		vcv = lerpf(vcurvs[prev_i], vcurvs[best_i], t_prev)
 	else:
 		s_val = (float(best_i) + t_next) * seg_len
 		c_pos = c_next
 		tang = tangents[best_i].lerp(tangents[next_i], t_next).normalized()
 		slp = lerpf(slopes[best_i], slopes[next_i], t_next)
+		vcv = lerpf(vcurvs[best_i], vcurvs[next_i], t_next)
 	if not is_rally_stage:
 		s_val = fposmod(s_val, total_length)
 	else:
@@ -622,7 +624,7 @@ func query_closest(world_pos: Vector3) -> Dictionary:
 	var signed_lat: float = (px - c_pos.x) * n.x + (pz - c_pos.z) * n.z
 	return {
 		"s": s_val, "pos": c_pos, "tan": tang, "normal": n,
-		"lateral": signed_lat, "dist": absf(signed_lat), "slope": slp,
+		"lateral": signed_lat, "dist": absf(signed_lat), "slope": slp, "vcurv": vcv,
 	}
 
 ## Returns road-surface type ID at world position:
@@ -700,18 +702,16 @@ func _generate_endurance_control_points() -> Array[Vector3]:
 	var z_max: float = float(cfg["z_max"])
 	var x_amp: float = float(cfg["x_amp"])
 	var y_max: float = float(cfg["y_max"])
-	var y_step: float = float(cfg["y_step"])
 
 	var pts: Array[Vector3] = []
 	var cur_x: float = rng.randf_range(-6.0, 6.0)
-	var cur_y: float = 0.0
 	var cur_z: float = 84.0
 	var side_sign: float = 1.0 if rng.randf() < 0.5 else -1.0
 
 	# Clean straight launch grid & approach
 	pts.append(Vector3(cur_x, 0.0, cur_z))
 	cur_z -= 42.0
-	pts.append(Vector3(cur_x, 1.0, cur_z))
+	pts.append(Vector3(cur_x, 0.0, cur_z))
 
 	for i in range(2, seg_count):
 		var dz: float = rng.randf_range(z_min, z_max)
@@ -719,7 +719,6 @@ func _generate_endurance_control_points() -> Array[Vector3]:
 		var is_finish: bool = (i >= seg_count - 1)
 		if is_finish:
 			cur_x = lerpf(cur_x, 0.0, 0.45)
-			cur_y = lerpf(cur_y, 2.0, 0.4)
 		else:
 			# Alternate gently left/right for sweeping flowing rally rhythm (zero self-intersections!)
 			if i % 2 == 0 or rng.randf() < 0.35:
@@ -728,88 +727,192 @@ func _generate_endurance_control_points() -> Array[Vector3]:
 			# Clamp max lateral swing relative to dz so walls/curbs never fold sharply
 			var max_dx: float = dz * (1.05 if endurance_difficulty == 0 else (1.22 if endurance_difficulty == 1 else 1.38))
 			cur_x = clampf(cur_x + clampf(target_x - cur_x, -max_dx, max_dx), -x_amp, x_amp)
-			cur_y = clampf(cur_y + rng.randf_range(-y_step, y_step), 0.0, y_max)
-		pts.append(Vector3(cur_x, cur_y, cur_z))
+			rng.randf() # keeps the course of older seeds
+		pts.append(Vector3(cur_x, 0.0, cur_z))
 
-	# Smooth middle heights slightly for organic rolling hills
-	for k in range(1, pts.size() - 1):
-		var sm_y: float = (pts[k - 1].y + pts[k].y * 2.0 + pts[k + 1].y) * 0.25
-		pts[k] = Vector3(pts[k].x, sm_y, pts[k].z)
-
-	# Choose river crossing fractions from mostly North-South segments (clean ford angles!)
+	# River crossings first: evenly spread, where the road runs mostly North-South (clean ford angles)
+	var along: Array[float] = [0.0]
+	for i in range(1, pts.size()):
+		along.append(along[-1] + pts[i].distance_to(pts[i - 1]))
 	var target_streams: int = int(cfg["streams"])
+	var fords: Array[int] = []
 	_endurance_stream_fracs.clear()
-	var cands: Array[float] = []
-	for i in range(3, pts.size() - 3):
-		var d_v: Vector3 = pts[i + 1] - pts[i - 1]
-		var ratio: float = absf(d_v.x) / maxf(absf(d_v.z), 0.001)
-		if ratio < 0.90:
-			cands.append(float(i) / float(pts.size() - 1))
-	for cand_f in cands:
-		if _endurance_stream_fracs.size() >= target_streams:
-			break
-		var too_close := false
-		for chosen_f in _endurance_stream_fracs:
-			if absf(cand_f - chosen_f) < 0.26:
-				too_close = true
-				break
-		if not too_close and cand_f >= 0.22 and cand_f <= 0.78:
-			_endurance_stream_fracs.append(cand_f)
-	if _endurance_stream_fracs.is_empty() and target_streams > 0:
-		_endurance_stream_fracs.append(0.45)
+	for k in range(target_streams):
+		var want: float = (float(k) + 1.0) / (float(target_streams) + 1.0)
+		var best := -1
+		var best_cost := INF
+		for i in range(4, pts.size() - 3):
+			var d_v: Vector3 = pts[i + 1] - pts[i - 1]
+			var cost: float = absf(along[i] / along[-1] - want) + maxf(absf(d_v.x) / maxf(absf(d_v.z), 0.001) - 0.5, 0.0) * 0.4
+			if cost < best_cost:
+				best_cost = cost
+				best = i
+		fords.append(best)
+		_endurance_stream_fracs.append(along[best] / along[-1])
+
+	# Heights: the fords are the valley floors, hills of varying height rise between them
+	var rise := true
+	var i_y := 1
+	while i_y < pts.size():
+		var target: float = y_max * (rng.randf_range(0.55, 1.0) if rise else rng.randf_range(0.10, 0.35))
+		var steps: int = rng.randi_range(2, 3)
+		var from_y: float = pts[i_y - 1].y
+		for st in range(steps):
+			if i_y < pts.size():
+				pts[i_y].y = lerpf(from_y, target, float(st + 1) / float(steps))
+				i_y += 1
+		rise = not rise
+	for fi: int in fords:
+		pts[fi].y = rng.randf_range(0.0, 0.08) * y_max
+		for side: int in [-1, 1]:
+			pts[fi + side].y = maxf(pts[fi + side].y, pts[fi].y + 2.0)
 
 	return pts
 
+## Final height profile: fords at the lowest point of their valley, flat start & finish, limited steepness, crests.
 func _prepare_stage_rivers() -> void:
 	_river_defs.clear()
-	if not is_rally_stage:
-		return
-	var stage_cfg: Dictionary = STAGES[stage_index]
-	var raw_fracs: Array = _endurance_stream_fracs if is_endurance_stage else stage_cfg.get("stream_fracs", [0.47, 0.74])
-	var river_targets: Array[Dictionary] = []
-	for sf in raw_fracs:
-		var s: float = float(sf) * total_length
-		var sp := sample_at_s(s)
-		var base_y: float = (sp["pos"] as Vector3).y
-		river_targets.append({ "s": s, "base_y": base_y })
+	crests.clear()
+	if is_rally_stage:
+		var cfg: Dictionary = ENDURANCE_DIFFICULTIES[endurance_difficulty] if is_endurance_stage else STAGES[stage_index]
+		var fords: Array[int] = []
+		var level: Array[bool] = []
+		level.resize(SAMPLE_COUNT)
+		level.fill(false)
+		for sf in (_endurance_stream_fracs if is_endurance_stage else cfg["stream_fracs"]):
+			var fi: int = _find_ford(float(sf))
+			fords.append(fi)
+			# The water is level, so the road is too, as far as the river touches it (longer on diagonal fords)
+			var sin_a: float = maxf(absf(tangents[fi].z), 0.5)
+			_flatten(fi, 7.0 / sin_a + WALL_HALF_WIDTH * sqrt(1.0 - sin_a * sin_a) / sin_a, level)
+		_flatten(0, 11.0, level)
+		_flatten(SAMPLE_COUNT - 1, 9.0, level)
+		_limit_slopes(float(cfg["max_slope"]), level)
+		_add_crests(cfg, fords)
+		for fi: int in fords:
+			var pos: Vector3 = points[fi]
+			_river_defs.append({
+				"s": cum_len[fi],
+				"pos": pos,
+				"tan": tangents[fi],
+				"normal": normals[fi],
+				"river_z": pos.z,
+				"phase_x": pos.x,
+				"river_y": pos.y + ROAD_Y + 0.046,
+				"half_w": 4.4,
+				"flow": 1.0 if (fi + stage_index) % 2 == 0 else -1.0, # +1 flows East, -1 West
+			})
+	_update_slopes()
+	_far_heights.clear()
+	for i in range(0, SAMPLE_COUNT, 9):
+		_far_heights.append(points[i])
 
-	# Smoothly flatten the roadbed across EVERY river crossing (wall-to-wall, even on diagonal fords!)
-	# -> ZERO diagonal water triangles cutting across climbing/descending roads!
-	var flat_half_s := 19.0
-	var fade_half_s := 44.0
-	for rt: Dictionary in river_targets:
-		var rs: float = float(rt["s"])
-		var r_base_y: float = float(rt["base_y"])
+## Lowest nearby spot that the river can cross at a clean angle without touching another part of the road.
+func _find_ford(frac: float) -> int:
+	var mid: int = int(roundf(frac * (SAMPLE_COUNT - 1)))
+	var ds: float = total_length / float(SAMPLE_COUNT - 1)
+	var reach: int = int(45.0 / ds)
+	var best: int = mid
+	var best_cost := INF
+	for i in range(maxi(mid - reach, 8), mini(mid + reach, SAMPLE_COUNT - 9) + 1):
+		var cost: float = points[i].y + maxf(0.78 - absf(tangents[i].z), 0.0) * 45.0
+		var rd := { "river_z": points[i].z, "phase_x": points[i].x }
+		for j in range(SAMPLE_COUNT):
+			if absf(j - i) * ds > 36.0:
+				var gap: float = absf(points[j].z - _river_center_z(rd, points[j].x))
+				if gap < 18.0:
+					cost += (18.0 - gap) * 1.5
+		if cost < best_cost:
+			best_cost = cost
+			best = i
+	return best
+
+func _flatten(center: int, half_s: float, level: Array[bool]) -> void:
+	var y: float = points[center].y
+	for i in range(SAMPLE_COUNT):
+		if absf(cum_len[i] - cum_len[center]) <= half_s:
+			y = minf(y, points[i].y)
+	for i in range(SAMPLE_COUNT):
+		if absf(cum_len[i] - cum_len[center]) <= half_s:
+			points[i].y = y
+			level[i] = true
+
+## Lowers hills until no climb is steeper than allowed, then rounds the edges.
+func _limit_slopes(max_slope: float, level: Array[bool]) -> void:
+	# First down to the level parts, then up again where a level part is higher than its surroundings
+	for raise: bool in [false, true]:
+		for dir: int in [1, -1]:
+			var i: int = 1 if dir == 1 else SAMPLE_COUNT - 2
+			while i >= 0 and i < SAMPLE_COUNT:
+				var run: float = Vector2(points[i].x - points[i - dir].x, points[i].z - points[i - dir].z).length() * max_slope
+				if not level[i]:
+					points[i].y = maxf(points[i].y, points[i - dir].y - run) if raise else minf(points[i].y, points[i - dir].y + run)
+				i += dir
+	for _pass in range(14):
+		var ys: PackedFloat32Array = []
+		ys.resize(SAMPLE_COUNT)
 		for i in range(SAMPLE_COUNT):
-			var ds: float = absf(cum_len[i] - rs)
-			if ds < fade_half_s:
-				var w: float = 1.0 if ds <= flat_half_s else (1.0 - smoothstep(flat_half_s, fade_half_s, ds))
-				points[i].y = lerpf(points[i].y, r_base_y, w)
-
-	# Recompute slopes[] so road physics, car pitch, checkpoints & puddles match the flattened fords!
-	if not river_targets.is_empty():
-		slopes.clear()
+			ys[i] = points[i].y if level[i] else points[i].y * 0.5 + (points[i - 1].y + points[i + 1].y) * 0.25
 		for i in range(SAMPLE_COUNT):
-			var prev_idx: int = maxi(i - 1, 0)
-			var next_idx: int = mini(i + 1, SAMPLE_COUNT - 1)
-			var d_raw: Vector3 = points[next_idx] - points[prev_idx]
-			var horz_len: float = maxf(Vector2(d_raw.x, d_raw.z).length(), 0.001)
-			slopes.append(d_raw.y / horz_len)
+			points[i].y = ys[i]
 
-	for rt: Dictionary in river_targets:
-		var s: float = float(rt["s"])
-		var sp := sample_at_s(s)
-		var pos: Vector3 = sp["pos"]
-		_river_defs.append({
-			"s": s,
-			"pos": pos,
-			"tan": sp["tan"],
-			"normal": sp["normal"],
-			"river_z": pos.z,
-			"phase_x": pos.x,
-			"river_y": float(rt["base_y"]) + ROAD_Y + 0.046,
-			"half_w": 4.4,
-		})
+## Short crests on straight sections: cars get light there, fast ones take off.
+func _add_crests(cfg: Dictionary, fords: Array[int]) -> void:
+	var ds: float = total_length / float(SAMPLE_COUNT - 1)
+	var wanted: Array = []
+	if is_endurance_stage:
+		for k in range(int(cfg["crests"])):
+			wanted.append([(float(k) + 0.9) / (float(cfg["crests"]) + 0.8), 1.6])
+	else:
+		wanted = cfg["crests"]
+	for w: Array in wanted:
+		var mid: int = int(float(w[0]) * (SAMPLE_COUNT - 1))
+		var best := -1
+		var best_cost := INF
+		for i in range(maxi(mid - int(40.0 / ds), 12), mini(mid + int(40.0 / ds), SAMPLE_COUNT - 13)):
+			var free := true
+			for fi: int in fords:
+				if absf(i - fi) * ds < 60.0:
+					free = false
+			if not free:
+				continue
+			# Straight from a bit before to well after the crest, so the landing is not inside a corner
+			var cost := 0.0
+			for j in range(-int(12.0 / ds), int(26.0 / ds) + 1):
+				cost = maxf(cost, absf(curvatures[clampi(i + j, 0, SAMPLE_COUNT - 1)]))
+			if cost > 0.05:
+				continue
+			cost += absf(points[i + 2].y - points[i - 2].y) / (ds * 4.0) * 0.12 # rather on top of a hill than on its side
+			if cost < best_cost:
+				best_cost = cost
+				best = i
+		if best < 0:
+			continue
+		var half: float = maxf(13.0, ds * 3.0)
+		var h: float = float(w[1]) * pow(half / 13.0, 2.0)
+		for i in range(SAMPLE_COUNT):
+			var d: float = absf(cum_len[i] - cum_len[best])
+			if d < half:
+				points[i].y += h * (0.5 + 0.5 * cos(PI * d / half))
+		crests.append(cum_len[best])
+
+func _update_slopes() -> void:
+	slopes.clear()
+	vcurvs.clear()
+	var last: int = SAMPLE_COUNT - 1
+	for i in range(SAMPLE_COUNT):
+		var d: Vector3 = points[mini(i + 1, last) if is_rally_stage else (i + 1) % SAMPLE_COUNT] - points[maxi(i - 1, 0) if is_rally_stage else (i - 1 + SAMPLE_COUNT) % SAMPLE_COUNT]
+		slopes.append(d.y / maxf(Vector2(d.x, d.z).length(), 0.001))
+	var step: float = total_length / float(last if is_rally_stage else SAMPLE_COUNT)
+	for i in range(SAMPLE_COUNT):
+		var a: float = slopes[maxi(i - 1, 0) if is_rally_stage else (i - 1 + SAMPLE_COUNT) % SAMPLE_COUNT]
+		var b: float = slopes[mini(i + 1, last) if is_rally_stage else (i + 1) % SAMPLE_COUNT]
+		vcurvs.append((b - a) / (2.0 * step))
+
+## Water surface height: level at the ford, falling in flow direction away from the road.
+func _river_level(rd: Dictionary, x: float) -> float:
+	var dx: float = x - float(rd["phase_x"])
+	return float(rd["river_y"]) - float(rd["flow"]) * signf(dx) * maxf(absf(dx) - 26.0, 0.0) * 0.045
 
 func _river_center_z(rd: Dictionary, x: float) -> float:
 	return float(rd["river_z"]) + sin((x - float(rd["phase_x"])) * 0.022) * 5.5
@@ -840,7 +943,21 @@ func _closest_track_dist_y(x: float, z: float) -> Dictionary:
 				best_y = lerpf(a.y, b.y, t)
 				_chunk_hint = c
 			a = b
-	return { "d": sqrt(best_d2), "y": best_y }
+	var d: float = sqrt(best_d2)
+	# Away from the road the hill follows all nearby road sections, otherwise cliffs appear halfway between two of them
+	var far_w: float = smoothstep(13.5, 44.0, d)
+	if far_w > 0.0 and not _far_heights.is_empty():
+		var sum_y := 0.0
+		var sum_w := 0.0
+		for fp: Vector3 in _far_heights:
+			var fx: float = x - fp.x
+			var fz: float = z - fp.z
+			var w: float = 1.0 / (fx * fx + fz * fz + 60.0)
+			w *= w
+			sum_y += fp.y * w
+			sum_w += w
+		best_y = lerpf(best_y, sum_y / sum_w, far_w)
+	return { "d": d, "y": best_y }
 
 func _min_dist_to_track(x: float, z: float) -> float:
 	return float(_closest_track_dist_y(x, z)["d"])
@@ -852,7 +969,7 @@ func terrain_height(x: float, z: float) -> float:
 func _terrain_height_from_info(x: float, z: float, d: float, base_y: float) -> float:
 	if d <= 13.5:
 		# Safely buried well underneath road, curbs & retaining walls!
-		return base_y - 2.2 if is_rally_stage else 0.0
+		return base_y - (2.2 if is_rally_stage else 0.45)
 	var blend: float = smoothstep(13.5, 36.0, d)
 	# Gentle harmonic rolling Scandinavian hills
 	var n1: float = sin(x * 0.032 + 0.6) * cos(z * 0.038 - 0.3)
@@ -869,16 +986,16 @@ func _terrain_height_from_info(x: float, z: float, d: float, base_y: float) -> f
 		for rd: Dictionary in _river_defs:
 			var rcz: float = _river_center_z(rd, x)
 			var dz_r: float = absf(z - rcz)
-			if dz_r < 28.0:
-				var carve_t: float = 1.0 - smoothstep(8.0, 28.0, dz_r)
-				var bed_y: float = float(rd["river_y"]) - 1.65
+			if dz_r < 42.0:
+				var carve_t: float = 1.0 - smoothstep(8.0, 42.0, dz_r)
+				var bed_y: float = _river_level(rd, x) - 1.65
 				h_out = lerpf(h_out, bed_y, carve_t)
 		return h_out
 	# Dramatic scenic alpine ridge rising behind the north side of the GP track
 	var back_ridge: float = (1.0 - smoothstep(-108.0, -34.0, z)) * (16.5 + 7.5 * sin(x * 0.048 + 0.5))
 	var side_ridge: float = smoothstep(64.0, 128.0, absf(x)) * (9.5 + 4.0 * cos(z * 0.055))
 	var fg_clear: float = 1.0 - smoothstep(32.0, 74.0, z) * 0.92
-	return (maxf(hills, 0.0) + back_ridge + side_ridge) * blend * fg_clear
+	return base_y - 0.45 * (1.0 - blend) + (maxf(hills, 0.0) + back_ridge + side_ridge) * blend * fg_clear
 
 func _build_rolling_terrain() -> void:
 	var min_x := -130.0
@@ -924,7 +1041,8 @@ func _build_rolling_terrain() -> void:
 			var idx01: int = (j + 1) * (nx + 1) + i
 			var idx11: int = idx01 + 1
 			# Skip terrain quads completely inside the solid road+shoulder corridor (zero sand spikes!)
-			if is_rally_stage and grid_d[idx00] < 10.6 and grid_d[idx10] < 10.6 and grid_d[idx01] < 10.6 and grid_d[idx11] < 10.6:
+			var behind_end: bool = is_rally_stage and ((grid_p[idx01] - points[0]).dot(tangents[0]) < 3.0 or (grid_p[idx00] - points[-1]).dot(tangents[-1]) > -3.0)
+			if not behind_end and grid_d[idx00] < 10.6 and grid_d[idx10] < 10.6 and grid_d[idx01] < 10.6 and grid_d[idx11] < 10.6:
 				continue
 			var p00: Vector3 = grid_p[idx00]
 			var p10: Vector3 = grid_p[idx10]
@@ -1743,13 +1861,13 @@ func compute_endurance_times(car: CarTuning) -> Array[float]:
 	var v: PackedFloat32Array = []
 	v.resize(n)
 	for i in range(n):
-		v[i] = minf(car.max_speed * 0.75, sqrt(16.0 / maxf(absf(curvatures[i]), 0.0001)))
+		v[i] = minf(car.max_speed * 0.75 * CarController.grade_speed_factor(slopes[i], car.accel), sqrt(16.0 / maxf(absf(curvatures[i]), 0.0001)))
 	v[0] = 0.0
 	for i in range(1, n):
 		var push: float = maxf(1.0 - v[i - 1] / (car.max_speed * 1.02), 0.03)
-		v[i] = minf(v[i], sqrt(v[i - 1] * v[i - 1] + 2.0 * car.accel * ds * push))
+		v[i] = minf(v[i], sqrt(v[i - 1] * v[i - 1] + 2.0 * maxf(car.accel * push - slopes[i] * CarController.SLOPE_PULL, 1.0) * ds))
 	for i in range(n - 2, 0, -1):
-		v[i] = minf(v[i], sqrt(v[i + 1] * v[i + 1] + 1.2 * car.brake * ds))
+		v[i] = minf(v[i], sqrt(v[i + 1] * v[i + 1] + 1.2 * maxf(car.brake + slopes[i] * CarController.SLOPE_PULL, 8.0) * ds))
 
 	var out: Array[float] = []
 	var sections: int = checkpoints.size() + 1
@@ -1932,7 +2050,7 @@ func _build_rally_water_features() -> void:
 		var pos: Vector3 = rd["pos"]
 		var tang: Vector3 = rd["tan"]
 		var nor: Vector3 = rd["normal"]
-		var r_y: float = float(rd["river_y"])
+		var flow: float = rd["flow"]
 		var r_hw: float = float(rd["half_w"])
 
 		# Build continuous 560m-wide horizontal river sheet spanning horizon to horizon!
@@ -1948,16 +2066,18 @@ func _build_rally_water_features() -> void:
 			var x1: float = lerpf(x_start, x_end, u1)
 			var z0: float = _river_center_z(rd, x0)
 			var z1: float = _river_center_z(rd, x1)
-			var p00 := Vector3(x0, r_y, z0 - r_hw)
-			var p01 := Vector3(x0, r_y, z0 + r_hw)
-			var p10 := Vector3(x1, r_y, z1 - r_hw)
-			var p11 := Vector3(x1, r_y, z1 + r_hw)
-			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(0.0, u0 * 24.0)); rst.add_vertex(p00)
-			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(1.0, u0 * 24.0)); rst.add_vertex(p01)
-			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(1.0, u1 * 24.0)); rst.add_vertex(p11)
-			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(0.0, u0 * 24.0)); rst.add_vertex(p00)
-			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(1.0, u1 * 24.0)); rst.add_vertex(p11)
-			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(0.0, u1 * 24.0)); rst.add_vertex(p10)
+			var y0: float = _river_level(rd, x0)
+			var p00 := Vector3(x0, y0, z0 - r_hw)
+			var p01 := Vector3(x0, y0, z0 + r_hw)
+			var y1: float = _river_level(rd, x1)
+			var p10 := Vector3(x1, y1, z1 - r_hw)
+			var p11 := Vector3(x1, y1, z1 + r_hw)
+			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(0.0, u0 * 24.0 * flow)); rst.add_vertex(p00)
+			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(1.0, u0 * 24.0 * flow)); rst.add_vertex(p01)
+			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(1.0, u1 * 24.0 * flow)); rst.add_vertex(p11)
+			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(0.0, u0 * 24.0 * flow)); rst.add_vertex(p00)
+			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(1.0, u1 * 24.0 * flow)); rst.add_vertex(p11)
+			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(0.0, u1 * 24.0 * flow)); rst.add_vertex(p10)
 		var rmi := MeshInstance3D.new()
 		rmi.mesh = rst.commit()
 		rmi.material_override = stream_mat
@@ -2227,6 +2347,18 @@ func _build_fixed_pacenotes() -> void:
 				"kind": "ROCK", "dir": obs_side, "grade": 0, "label": obs_txt,
 				"s": sb, "s_end": sb + 5.0,
 			})
+
+	# 4. Crests & steep descents
+	for cs: float in crests:
+		pacenotes.append({ "kind": "CREST", "dir": 0, "grade": 0, "label": "KUPPE", "s": cs - 8.0, "s_end": cs + 4.0 })
+	var k := 4
+	while k < SAMPLE_COUNT - 4:
+		var k0: int = k
+		while k < SAMPLE_COUNT - 4 and slopes[k] < -0.17:
+			k += 1
+		if k > k0 and cum_len[k] - cum_len[k0] > 28.0:
+			pacenotes.append({ "kind": "DOWN", "dir": 0, "grade": 0, "label": "STEIL BERGAB", "s": cum_len[k0], "s_end": cum_len[k0] + 6.0 })
+		k += 1
 
 	pacenotes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a["s"]) < float(b["s"])

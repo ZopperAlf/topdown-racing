@@ -25,6 +25,7 @@ var _engine_profile: Dictionary = EngineSound.profile("")
 var _gear: int = 0
 var _shift_t: float = 0.0
 var _clip_blowoff: AudioStreamWAV
+var _clips_bang: Array[AudioStreamWAV] = []
 
 var _engine_player: AudioStreamPlayer
 var _drift_player: AudioStreamPlayer
@@ -113,6 +114,8 @@ func _ready() -> void:
 	_clip_thunder     = _make_thunder_rumble()
 	_clip_checkpoint  = _make_arpeggio([587.33, 880.0], 0.065, 0.28)
 	_clip_blowoff    = _make_blowoff()
+	for i in range(3):
+		_clips_bang.append(_make_bang(21 + i))
 	_clip_click      = _make_tone(880.0, 0.045, "square", 0.15, -180.0)
 
 	print("[AUDIO INIT] driver=%s mix_rate=%d output_latency=%.3f bus_count=%d master_mute=%s master_db=%.1f players=3+8" % [
@@ -195,13 +198,12 @@ func set_engine(car_id: String) -> void:
 ## Engine speed 0..1 in the current gear; shifts up and down with some hysteresis.
 func _engine_revs(s: float) -> float:
 	var gears: int = _engine_profile["gears"]
-	if _gear < gears - 1 and s > EngineSound.gear_top(_gear, gears):
-		_gear += 1
+	var before := _gear
+	_gear = EngineSound.next_gear(_gear, s, gears)
+	if _gear > before:
 		_shift_t = 0.10
 		if float(_engine_profile["turbo"]) > 0.0:
 			_play(_clip_blowoff, -19.0 + float(_engine_profile["turbo"]) * 90.0, randf_range(0.94, 1.08))
-	elif _gear > 0 and s < EngineSound.gear_top(_gear - 1, gears) * 0.86:
-		_gear -= 1
 	return minf(s / EngineSound.gear_top(_gear, gears), 1.12)
 
 func _process(delta: float) -> void:
@@ -343,7 +345,7 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 		_gear = 0
 	else:
 		revs = _engine_revs(s)
-	var target_pitch := (0.72 + s * 1.28) if revving_at_line else (0.66 + revs * 1.0 + (0.18 if boost_active else 0.0) + (0.11 if airborne else 0.0))
+	var target_pitch := (0.58 + s * 1.08) if revving_at_line else (0.60 + revs * 1.0 + (0.10 if boost_active else 0.0) + (0.12 if airborne else 0.0))
 	target_pitch *= float(_engine_profile["pitch"])
 	var target_eng_db := (-12.5 + minf(s, 1.0) * 7.5) if revving_at_line else (-18.5 + minf(s * 0.5 + revs * 0.5, 1.0) * 6.5 + (2.5 if boost_active else 0.0))
 	if _shift_t > 0.0:
@@ -392,6 +394,7 @@ func play_thunder(intensity: float = 1.0) -> void:
 	var iv: float = clampf(intensity, 0.25, 1.0)
 	_play(_clip_thunder, -11.5 + iv * 5.5 + randf_range(-1.5, 1.0), 0.84 + randf() * 0.28)
 func play_checkpoint() -> void: _play(_clip_checkpoint, -4.5)
+func play_backfire(strength: float) -> void: _play(_clips_bang[randi() % 3], -15.0 + strength * 6.0, randf_range(0.9, 1.15))
 func play_click() -> void: _play(_clip_click, -10.0)
 
 func _play(clip: AudioStreamWAV, vol_db: float = 0.0, pitch: float = 1.0) -> void:
@@ -443,6 +446,26 @@ func _pack_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWA
 		wav.loop_begin = 0
 		wav.loop_end = n
 	return wav
+
+func _make_bang(rng_seed: int) -> AudioStreamWAV:
+	# Backfire: hard crack, short low thump and a little crackle behind it
+	var n := int(SAMPLE_RATE * 0.16)
+	var s := PackedFloat32Array()
+	s.resize(n)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = rng_seed
+	var f := rng.randf_range(105.0, 150.0)
+	var lp := 0.0
+	var crackle := 0.0
+	for i in range(n):
+		var t := float(i) / SAMPLE_RATE
+		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.8, 0.2, minf(t * 18.0, 1.0))
+		if rng.randf() < 0.004:
+			crackle = rng.randf_range(0.3, 0.7)
+		crackle *= 0.985
+		var v := lp * exp(-55.0 * t) * 1.5 + sin(TAU * f * t * (1.0 - t * 2.0)) * exp(-32.0 * t) * 0.8 + lp * crackle * exp(-14.0 * t) * 0.6
+		s[i] = tanh(v * 1.4) * 0.8 * minf(i / 6.0, 1.0) * minf((n - i) / 200.0, 1.0)
+	return _pack_wav(s)
 
 func _make_blowoff() -> AudioStreamWAV:
 	# Short turbo "pssh" on upshifts

@@ -155,6 +155,16 @@ class PaceNoteIcon extends Control:
 					wpts.append(Vector2(8.0 + u * 46.0, y + sin(u * TAU * 1.5) * 4.0))
 				draw_polyline(wpts, stroke_col, 4.0, true)
 			return
+		if kind == "CREST" or kind == "DOWN":
+			var road := PackedVector2Array()
+			for k in range(17):
+				var u: float = float(k) / 16.0
+				road.append(Vector2(6.0 + u * 50.0, 42.0 - sin(u * PI) * 20.0 if kind == "CREST" else 14.0 + u * 30.0))
+			draw_polyline(road, stroke_col, 4.0, true)
+			var tip := Vector2(31.0, 6.0) if kind == "CREST" else Vector2(52.0, 27.0)
+			var back := Vector2(0.0, 1.0) if kind == "CREST" else Vector2(-0.86, -0.51)
+			draw_colored_polygon(PackedVector2Array([tip, tip + back * 11.0 + back.orthogonal() * 7.0, tip + back * 11.0 - back.orthogonal() * 7.0]), stroke_col)
+			return
 		if kind == "ROCK":
 			# Clean lane diagram: hazard block on RIGHT (dir_sign > 0) or LEFT (dir_sign < 0) + dodge line!
 			var cx_r: float = 31.0
@@ -1080,6 +1090,7 @@ func _build_hud() -> void:
 	br.add_theme_constant_override("separation", 7)
 	_hud_root.add_child(br)
 	_br_box = br
+	br.grow_horizontal = Control.GROW_DIRECTION_BEGIN # the slope reading makes it wider
 
 	var spd_card := PanelContainer.new()
 	spd_card.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(GLASS_DARK, HAIRLINE, 1, Vector2(0, 6), 6))
@@ -1911,7 +1922,7 @@ func update_pacenote(note: Dictionary) -> void:
 		bg = Color(0.46, 0.24, 0.12, 0.92)
 		accent = Color("#FFCF82")
 		label_txt = str(note.get("label", "HINDERNIS"))
-	elif kind == "JUMP":
+	elif kind == "JUMP" or kind == "CREST" or kind == "DOWN":
 		bg = Color(0.46, 0.30, 0.06, 0.90)
 		accent = BauhausPalette.YELLOW
 		label_txt = str(note.get("label", "SPRUNG"))
@@ -2067,7 +2078,7 @@ func show_banner(text: String, bg: Color = BauhausPalette.BLUE, duration: float 
 	_banner_panel.visible = true
 	_banner_timer = duration
 
-func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_time: float, best_lap: float, speed_kmh: int, drift_charge: float, drift_tier: int, boost_active: bool, wrong_way: bool, is_tt: bool, tt_record: float, surface_level: int = 0, is_rally: bool = false, cp_done: int = 0, cp_total: int = 6, goal_text: String = "") -> void:
+func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_time: float, best_lap: float, speed_kmh: int, drift_charge: float, drift_tier: int, boost_active: bool, wrong_way: bool, is_tt: bool, tt_record: float, surface_level: int = 0, is_rally: bool = false, cp_done: int = 0, cp_total: int = 6, goal_text: String = "", grade: float = 0.0) -> void:
 	_pos_big.text = str(rank)
 	_pos_sub.text = "/" + str(total_racers)
 	if is_rally:
@@ -2097,6 +2108,8 @@ func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_ti
 	else:
 		_surface_lbl.text = "ASPHALT"
 		_surface_lbl.add_theme_color_override("font_color", Color(0.76, 0.80, 0.86, 0.88))
+	if absf(grade) >= 0.06:
+		_surface_lbl.text += "  %+d%%" % int(roundf(grade * 100.0))
 	_wrong_way_panel.visible = wrong_way
 
 	var fill_sb := _boost_bar.get_theme_stylebox("fill") as StyleBoxFlat
