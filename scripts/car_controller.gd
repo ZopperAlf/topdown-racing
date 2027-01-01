@@ -147,6 +147,7 @@ var _body_node: Node3D
 var _wheels: Array[Node3D] = []
 var _front_pivots: Array[Node3D] = []
 var _shadow_disc: MeshInstance3D
+var show_marker: bool = false # set before setup(): only useful among rivals
 var _label_marker: MeshInstance3D
 var _smoke_l: CPUParticles3D
 var _smoke_r: CPUParticles3D
@@ -358,7 +359,7 @@ func _build_visuals() -> void:
 			_wheels.append(wheel)
 
 	# Subtle crisp player overhead diamond/ring marker for instant readability from the wide camera
-	if is_player:
+	if is_player and show_marker:
 		var mk := CylinderMesh.new()
 		mk.top_radius = 0.0
 		mk.bottom_radius = 0.65

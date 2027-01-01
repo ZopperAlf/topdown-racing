@@ -101,6 +101,15 @@ static func key(car: String, slot: String, id: String) -> String:
 static func is_owned(car: String, slot: String, id: String, save: SaveGame) -> bool:
 	return price(car, slot, id) == 0 or save.parts.has(key(car, slot, id))
 
+## (bought, all) parts that cost something: of this car without rims, or the rims if no car is given.
+static func owned_count(car: String, save: SaveGame) -> Vector2i:
+	var n := Vector2i.ZERO
+	for slot: String in (["rims"] if car == "" else SLOTS.filter(func(s: String) -> bool: return s != "rims")):
+		for o: Array in (OPTIONS["rims"] if car == "" else options(car, slot)):
+			if int(o[2]) > 0:
+				n += Vector2i(1 if save.parts.has(key(car, slot, str(o[0]))) else 0, 1)
+	return n
+
 static func buy(car: String, slot: String, id: String, save: SaveGame) -> bool:
 	var cost := price(car, slot, id)
 	if is_owned(car, slot, id, save) or save.points < cost:

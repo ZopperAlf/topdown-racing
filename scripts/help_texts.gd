@@ -44,6 +44,7 @@ static func pages() -> Array:
 			["Medaillen", "Auf Etappen und Pässen gibt es Bronze, Silber und Gold für Zielzeiten, im Rallye-Cross für die Plätze, im Zufallsmodus für die Entfernung. Während der Fahrt siehst du, welche Medaille noch drin ist. Jede Autoklasse (C, B, B+, A, S) hat eigene Zielzeiten: Auch im FIRTH ist Gold möglich. Die Reihen im Menü zeigen die beste Medaille jeder Etappe und die Medaille jedes Autos auf der gewählten Strecke."],
 			["Münzen", "Jede neue Medaille bringt ihre Münze: Bronze zählt %d, Silber %d und Gold %d Punkte. Gold auf Anhieb bringt alle drei. Meisterschaften zahlen doppelt. Danach gibt es für jede Zielankunft eine Bronzemünze." % [v[1], v[2], v[3]]],
 			["Freischaltungen", "Am Anfang sind der Sonnenwald, FIRTH und VALENZA frei. Weitere Modi, Landschaften und Autos kaufst du im Hauptmenü unter FREISCHALTUNGEN."],
+			["Musik", "Jeder neue Modus und jede neue Landschaft bringt ein Musikstück mit. Im Rennen laufen alle gemischt, in den Einstellungen kannst du dein Lieblingsstück festlegen."],
 			["Werkstatt", "Unter WERKSTATT im Hauptmenü kaufst du Lackierungen, Felgen, Spoiler, Anbauteile und Hupen für deine Autos. Anprobieren und Probehupen ist gratis, Felgen gelten für alle Autos. Nichts davon macht das Auto schneller."],
 			["Speichern", "Zeiten, Punkte, Freischaltungen und Umbauten werden auf diesem Gerät gespeichert. Löschst du die Browserdaten, sind sie weg."],
 		]],

@@ -19,6 +19,9 @@ signal workshop_closed(car_idx: int, changed: bool)
 signal ai_car_cycle_requested(slot: int)
 signal ai_cars_randomize_requested
 signal music_toggled
+signal tune_stepped
+signal tune_tried(id: String)
+signal tune_preview_ended
 signal restart_pressed
 signal menu_pressed
 signal resume_pressed
@@ -82,6 +85,7 @@ var _car_medal_lbl: Label
 var _finish_note: Label
 var _vib_btn: Button
 var _music_btn: Button
+var _tune_btn: Button
 var _save: SaveGame = SaveGame.new() # points and unlocks, see set_career()
 var _unlocks_open_btn: Button
 var _shop_open_btn: Button
@@ -91,7 +95,12 @@ var _unlock_root: ColorRect
 var _unlock_title: Label
 var _unlock_info: Label
 var _unlock_grid: GridContainer
-var _unlock_btns: Array[Button] = [] # one per Career.ITEMS
+var _unlock_tab: int = 0
+var _unlock_tabs: GridContainer
+var _unlock_tab_btns: Array[Button] = []
+var _unlock_bars: Array[ColorRect] = [] # how much of the category is open
+var _unlock_entries: Array[Dictionary] = [] # what the buttons show, see Career.entries()
+var _unlock_btns: Array[Button] = []
 var _unlock_lbls: Array[Array] = [] # per item: title, description, price
 var _unlock_back_btn: Button
 var _unlock_armed: int = -1 # pressed once, the second press buys
@@ -1543,6 +1552,8 @@ func _build_settings() -> void:
 	vb.add_child(toggles2)
 	_music_btn = _make_button("MUSIK: AN", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
 	_music_btn.pressed.connect(func(): music_toggled.emit())
+	_tune_btn = _make_button("", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
+	_tune_btn.pressed.connect(func(): tune_stepped.emit())
 	_mute_btn = _make_button("TON: AN", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
 	_mute_btn.pressed.connect(func(): mute_toggled.emit())
 	_touch_btn = _make_button("TOUCH: AUS", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
@@ -1572,10 +1583,10 @@ func _build_settings() -> void:
 		_refresh_ghost_btn()
 	)
 	_refresh_ghost_btn()
-	for tb: Button in [_mute_btn, _music_btn, _copilot_btn, _touch_btn, _assist_btn, _ghost_btn, _vib_btn]:
+	for tb: Button in [_mute_btn, _music_btn, _tune_btn, _copilot_btn, _touch_btn, _assist_btn, _ghost_btn, _vib_btn]:
 		tb.custom_minimum_size = Vector2(124, 48)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		(toggles if tb in [_mute_btn, _music_btn, _copilot_btn] else toggles2).add_child(tb)
+		(toggles if tb in [_mute_btn, _music_btn, _tune_btn, _copilot_btn] else toggles2).add_child(tb)
 
 	_gfx_lbl = _make_label("GRAFIKSTUFE", 12, Color(0.92, 0.88, 0.80, 0.78), HORIZONTAL_ALIGNMENT_CENTER)
 	vb.add_child(_gfx_lbl)
@@ -1767,6 +1778,25 @@ func _build_unlocks() -> void:
 	cc.add_child(vb)
 	_unlock_title = _make_label("", 30)
 	vb.add_child(_unlock_title)
+	_unlock_tabs = GridContainer.new()
+	vb.add_child(_unlock_tabs)
+	for i in range(Career.CATEGORIES.size()):
+		var tb := _make_button("", LOCKED_COL)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.pressed.connect(_show_unlock_tab.bind(i))
+		_unlock_tabs.add_child(tb)
+		_unlock_tab_btns.append(tb)
+		var groove := ColorRect.new()
+		groove.color = Color(1, 1, 1, 0.16)
+		groove.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		groove.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+		tb.add_child(groove)
+		var bar := ColorRect.new()
+		bar.color = BauhausPalette.YELLOW
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.anchor_bottom = 1.0
+		groove.add_child(bar)
+		_unlock_bars.append(bar)
 	_unlock_info = _make_label("", 15, BauhausPalette.YELLOW)
 	_unlock_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vb.add_child(_unlock_info)
@@ -1774,10 +1804,8 @@ func _build_unlocks() -> void:
 	_unlock_grid.add_theme_constant_override("h_separation", 12)
 	_unlock_grid.add_theme_constant_override("v_separation", 12)
 	vb.add_child(_unlock_grid)
-	for i in range(Career.ITEMS.size()):
-		var it: Dictionary = Career.ITEMS[i]
+	for i in range(Career.MAX_ENTRIES):
 		var b := _make_button("", LOCKED_COL)
-		b.accessibility_name = str(it["title"])
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_on_unlock_pressed.bind(i))
 		_unlock_grid.add_child(b)
@@ -1792,8 +1820,8 @@ func _build_unlocks() -> void:
 		txt.add_theme_constant_override("separation", 0)
 		txt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(txt)
-		var t := _make_label(str(it["title"]), 18)
-		var d := _make_label(str(it["desc"]), 13, Color(0.94, 0.90, 0.82, 0.80))
+		var t := _make_label("", 18)
+		var d := _make_label("", 13, Color(0.94, 0.90, 0.82, 0.80))
 		var p := _make_label("", 18, BauhausPalette.YELLOW, HORIZONTAL_ALIGNMENT_RIGHT)
 		p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		txt.add_child(t)
@@ -1811,61 +1839,113 @@ func open_workshop() -> void:
 func _on_workshop_closed(car_idx: int, changed: bool) -> void:
 	_menu_input_guard = 0.25
 	workshop_closed.emit(car_idx, changed)
-	if _shop_open_btn.is_visible_in_tree():
+	if _unlock_root.visible: # came from there
+		_refresh_unlocks()
+		_unlock_tab_btns[_unlock_tab].call_deferred("grab_focus")
+	elif _shop_open_btn.is_visible_in_tree():
 		_shop_open_btn.call_deferred("grab_focus")
 
-## Two presses buy, so that nobody spends points by accident.
+func _show_unlock_tab(i: int) -> void:
+	_unlock_tab = i
+	_unlock_armed = -1
+	_unlock_info.text = str(Career.CATEGORIES[i]["info"]).format(Career.COIN_VALUES)
+	_refresh_unlocks()
+
 func _on_unlock_pressed(i: int) -> void:
-	var id: String = Career.ITEMS[i]["id"]
+	var e: Dictionary = _unlock_entries[i]
+	match str(e["kind"]):
+		"item":
+			_press_item(i, e["id"], e["title"])
+		"parts":
+			if e["open"]:
+				_menu_input_guard = 0.25
+				_shop.open(_save, _sel_car_idx if int(e["car"]) < 0 else int(e["car"]))
+				if int(e["car"]) < 0:
+					_shop.show_tab(Workshop.TABS.size() - 1) # rims
+			else:
+				_unlock_info.text = "%s musst du erst unter FAHRZEUGE freischalten." % e["title"]
+		"tune":
+			if e["open"]:
+				tune_tried.emit(e["id"])
+				_unlock_info.text = "Du hörst: %s" % e["title"]
+			else:
+				_unlock_info.text = "%s: %s" % [e["title"], e["desc"]]
+
+## Two presses buy, so that nobody spends points by accident.
+func _press_item(i: int, id: String, title: String) -> void:
 	if _unlock_armed == i:
 		_unlock_armed = -1
 		unlock_requested.emit(id)
-		_unlock_info.text = "%s ist jetzt frei!" % str(Career.ITEMS[i]["title"])
+		var tune: String = Career.TUNES.get(Career.tune_of(id), "")
+		_unlock_info.text = "%s ist jetzt frei!" % title + (" Neues Musikstück: %s" % tune if tune != "" else "")
 		return
 	_unlock_armed = i if Career.can_buy(id, _save) else -1
 	if Career.is_open(id, _save):
-		_unlock_info.text = "%s ist schon frei." % str(Career.ITEMS[i]["title"])
+		_unlock_info.text = "%s ist schon frei." % title
 	elif _unlock_armed == i:
-		_unlock_info.text = "Noch einmal drücken: %s für %d Punkte freischalten." % [Career.ITEMS[i]["title"], Career.price(id)]
+		_unlock_info.text = "Noch einmal drücken: %s für %d Punkte freischalten." % [title, Career.price(id)]
 	else:
-		_unlock_info.text = "Für %s fehlen dir noch %d Punkte." % [Career.ITEMS[i]["title"], Career.price(id) - _save.points]
+		_unlock_info.text = "Für %s fehlen dir noch %d Punkte." % [title, Career.price(id) - _save.points]
 	_refresh_unlocks()
+
+func _paint_unlock(b: Button, col: Color, marked: bool = false) -> void:
+	b.add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(col, BauhausPalette.YELLOW if marked else Color(1, 1, 1, 0.18), 2 if marked else 1, Vector2.ZERO, 6))
+	b.add_theme_stylebox_override("hover", BauhausPalette.make_stylebox(col.lightened(0.10), Color(1, 1, 1, 0.42), 2, Vector2.ZERO, 6))
+	b.add_theme_stylebox_override("focus", BauhausPalette.make_stylebox(col.lightened(0.10), BauhausPalette.CREAM, 3, Vector2.ZERO, 6))
 
 func _refresh_unlocks() -> void:
 	_unlock_title.text = "FREISCHALTUNGEN  ·  %d PUNKTE" % _save.points
+	for i in range(_unlock_tab_btns.size()):
+		var pct := Career.percent(Career.progress(Career.CATEGORIES[i]["id"], _save))
+		_unlock_tab_btns[i].text = "%s\n%d %%" % [Career.CATEGORIES[i]["title"], pct]
+		_unlock_bars[i].anchor_right = pct / 100.0
+		_paint_unlock(_unlock_tab_btns[i], Color("#2F4A66") if i == _unlock_tab else LOCKED_COL, i == _unlock_tab)
+	_unlock_entries = Career.entries(Career.CATEGORIES[_unlock_tab]["id"], _save)
 	for i in range(_unlock_btns.size()):
-		var id: String = Career.ITEMS[i]["id"]
-		var is_free: bool = Career.is_open(id, _save)
-		var can: bool = Career.can_buy(id, _save)
+		_unlock_btns[i].visible = i < _unlock_entries.size()
+		if i >= _unlock_entries.size():
+			continue
+		var e: Dictionary = _unlock_entries[i]
+		var is_free: bool = e["open"]
 		var armed: bool = _unlock_armed == i
+		var can: bool = e["kind"] == "item" and Career.can_buy(e["id"], _save)
+		var side: String = str(e["side"])
 		var col: Color = Color("#24594A") if is_free else (Color("#9A6A14") if armed else (Color("#2F4A66") if can else LOCKED_COL))
-		_unlock_btns[i].add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(col, Color(1, 1, 1, 0.18), 1, Vector2.ZERO, 6))
-		_unlock_btns[i].add_theme_stylebox_override("hover", BauhausPalette.make_stylebox(col.lightened(0.10), Color(1, 1, 1, 0.42), 2, Vector2.ZERO, 6))
-		_unlock_btns[i].add_theme_stylebox_override("focus", BauhausPalette.make_stylebox(col.lightened(0.10), BauhausPalette.CREAM, 3, Vector2.ZERO, 6))
+		if e["kind"] == "parts" and is_free and side != "100 %":
+			col = Color("#2F4A66") # something left to buy
+		_paint_unlock(_unlock_btns[i], col)
+		_unlock_btns[i].accessibility_name = "%s, %s, %s" % [e["title"], e["desc"], side]
+		(_unlock_lbls[i][0] as Label).text = e["title"]
+		(_unlock_lbls[i][1] as Label).text = e["desc"]
 		var price_lbl: Label = _unlock_lbls[i][2]
-		price_lbl.text = "FREI" if is_free else ("KAUFEN?" if armed else "%d P" % Career.price(id))
+		price_lbl.text = "KAUFEN?" if armed else side
 		price_lbl.add_theme_color_override("font_color", BauhausPalette.CREAM if armed or is_free else BauhausPalette.YELLOW)
 		for l: Label in _unlock_lbls[i]:
 			l.modulate.a = 1.0 if is_free or can else 0.62
 
 func open_unlocks(focus_id: String = "") -> void:
 	_unlock_return_focus = get_viewport().gui_get_focus_owner()
-	_unlock_armed = -1
-	_unlock_info.text = "Münzen gibt es in jedem Modus: Bronze zählt %d, Silber %d, Gold %d Punkte." % [Career.COIN_VALUES[1], Career.COIN_VALUES[2], Career.COIN_VALUES[3]]
-	_refresh_unlocks()
+	if focus_id != "":
+		_unlock_tab = Career.category_of(focus_id)
+	_show_unlock_tab(_unlock_tab)
 	_unlock_root.visible = true
 	_menu_input_guard = 0.25
-	var target := 0
-	for i in range(_unlock_btns.size()):
-		if Career.ITEMS[i]["id"] == focus_id:
-			target = i
-	_unlock_btns[target].call_deferred("grab_focus")
+	var target: Button = _unlock_tab_btns[_unlock_tab]
+	for i in range(_unlock_entries.size()):
+		if _unlock_entries[i]["id"] == focus_id:
+			target = _unlock_btns[i]
+	target.call_deferred("grab_focus")
 
 func close_unlocks() -> void:
+	tune_preview_ended.emit()
 	_unlock_root.visible = false
 	_menu_input_guard = 0.25
 	if _unlock_return_focus != null and is_instance_valid(_unlock_return_focus) and _unlock_return_focus.is_visible_in_tree():
 		_unlock_return_focus.call_deferred("grab_focus")
+
+func set_tune_label(text: String, shown: bool) -> void:
+	_tune_btn.text = text
+	_tune_btn.visible = shown
 
 func set_music_label(text: String) -> void:
 	_music_btn.text = text
@@ -1892,6 +1972,7 @@ func open_settings() -> void:
 	_mute_btn.call_deferred("grab_focus")
 
 func close_settings() -> void:
+	tune_preview_ended.emit()
 	_settings_root.visible = false
 	_menu_input_guard = 0.25
 	if _settings_return_focus != null and is_instance_valid(_settings_return_focus) and _settings_return_focus.is_visible_in_tree():
@@ -2068,10 +2149,14 @@ func _get_active_nav_buttons() -> Array[Button]:
 	elif _shop and _shop.visible:
 		out.append_array(_shop.nav_buttons())
 	elif _unlock_root and _unlock_root.visible:
-		out.append_array(_unlock_btns)
+		out.append_array(_unlock_tab_btns)
+		out.append_array(_unlock_btns.filter(func(ub: Button) -> bool: return ub.visible))
 		out.append(_unlock_back_btn)
 	elif _settings_root and _settings_root.visible:
-		out.append_array([_mute_btn, _music_btn, _copilot_btn, _touch_btn, _assist_btn, _ghost_btn])
+		out.append_array([_mute_btn, _music_btn])
+		if _tune_btn.visible:
+			out.append(_tune_btn)
+		out.append_array([_copilot_btn, _touch_btn, _assist_btn, _ghost_btn])
 		if _vib_btn.visible:
 			out.append(_vib_btn)
 		out.append_array(_gfx_btns)
@@ -3074,8 +3159,22 @@ func _apply_responsive_layout() -> void:
 	_set_css(_unlock_info, 15, 13.0, unit)
 	var unlock_w: float = vp.x * 0.9 if is_port else minf(vp.x * 0.88, 1500.0 if is_mob else 1080.0)
 	_unlock_info.custom_minimum_size.x = unlock_w
+	_unlock_tabs.columns = 3 if is_port else 5
+	for tb: Button in _unlock_tab_btns:
+		_set_css(tb, 15, 12.0, unit)
+		tb.custom_minimum_size = Vector2(0.0, 54.0 * unit if is_mob else 72.0)
+	for bar: ColorRect in _unlock_bars:
+		var groove := bar.get_parent() as ColorRect
+		var u: float = unit if is_mob else 1.0
+		groove.offset_left = 10.0 * u
+		groove.offset_right = -10.0 * u
+		groove.offset_top = -8.0 * u
+		groove.offset_bottom = -5.0 * u
+	var unlock_h: float = 58.0 * unit if is_port else (minf(68.0 * unit, vp.y * 0.18) if is_mob else 84.0)
+	var unlock_rows: int = ceili(float(_unlock_btns.size()) / _unlock_grid.columns)
+	_unlock_grid.custom_minimum_size = Vector2(unlock_w, unlock_h * unlock_rows + 12.0 * (unlock_rows - 1)) # every category takes the same room
 	for i in range(_unlock_btns.size()):
-		_unlock_btns[i].custom_minimum_size = Vector2(0.0, 58.0 * unit if is_port else (minf(68.0 * unit, vp.y * 0.18) if is_mob else 84.0))
+		_unlock_btns[i].custom_minimum_size = Vector2(0.0, unlock_h)
 		var pad_u: float = 10.0 * unit if is_mob else 14.0
 		var row_u := _unlock_btns[i].get_child(0) as Control
 		row_u.offset_left = pad_u
@@ -3232,7 +3331,7 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_gfx_lbl, 28 if is_port else (18 if is_mob else 12))
 	_set_fs(_settings_open_btn, 28 if is_port else (19 if is_mob else 13))
 	_settings_open_btn.custom_minimum_size = Vector2(0.0, 74.0 if is_port else (52.0 if is_mob else 36.0))
-	for tb: Button in [_mute_btn, _music_btn, _copilot_btn, _touch_btn, _assist_btn, _ghost_btn, _vib_btn]:
+	for tb: Button in [_mute_btn, _music_btn, _tune_btn, _copilot_btn, _touch_btn, _assist_btn, _ghost_btn, _vib_btn]:
 		_set_fs(tb, 38 if is_port else (26 if is_mob else 15))
 		tb.custom_minimum_size = Vector2(300.0, 112.0) if is_port else (Vector2(190.0, 74.0) if is_mob else Vector2(124.0, 48.0))
 	for gb: Button in _gfx_btns:

@@ -1,4 +1,4 @@
-// Renders the three seamless music loops in the manner of an Amiga 500 tracker module: four voices, 8-bit samples,
+// Renders the seamless music loops in the manner of an Amiga 500 tracker module: four voices, 8-bit samples,
 // effects that step fifty times a second, hard-edged resampling and the soft output filter of the machine.
 // Own compositions, all samples synthesised. Usage from the project folder: node tools/make_music.mjs [output folder]
 import fs from 'node:fs';
@@ -57,7 +57,7 @@ class Mod {
 				}
 			}
 		});
-		const out = [left, right].map(b => filter(b)), m = out[0].length;
+		const out = [left, right].map(b => filter(b, this.cut)), m = out[0].length;
 		let sum = 0; for (let i = 0; i < m; i++) sum += (out[0][i] ** 2 + out[1][i] ** 2) / 2;
 		const k = 0.155 / Math.sqrt(sum / m), pcm = Buffer.alloc(44 + m * 4); let peak = 0;
 		for (let i = 0; i < m; i++) for (let c = 0; c < 2; c++) { const v = Math.tanh(out[c][i] * k) * 0.95; peak = Math.max(peak, Math.abs(v)); pcm.writeInt16LE(Math.round(v * 32767), 44 + i * 4 + c * 2); }
@@ -69,8 +69,8 @@ class Mod {
 }
 // Output filter of the Amiga 500 (gentle, from about 5 kHz), then down to the file rate; circular, so the seam stays clean
 const FIR = (() => { const h = Array.from({ length: 63 }, (_, i) => { const x = i - 31, c = 0.45 / OVER * 2; return (x ? Math.sin(Math.PI * c * x) / (Math.PI * x) : c) * (0.54 + 0.46 * Math.cos(Math.PI * x / 32)); }), s = h.reduce((a, b) => a + b); return h.map(v => v / s); })();
-function filter(b) {
-	const n = b.length, a = 1 - Math.exp(-TAU * 5000 / SR), out = new Float32Array(n / OVER); let y = 0;
+function filter(b, cut = 5000) {
+	const n = b.length, a = 1 - Math.exp(-TAU * cut / SR), out = new Float32Array(n / OVER); let y = 0;
 	for (let i = n - 2000; i < n; i++) y += (b[i] - y) * a;
 	for (let i = 0; i < n; i++) b[i] = y += (b[i] - y) * a;
 	for (let i = 0; i < out.length; i++) { let v = 0; for (let j = 0; j < 63; j++) v += FIR[j] * b[(i * OVER + j - 31 + n) % n]; out[i] = v; }
@@ -146,6 +146,90 @@ function rally() {
 	lead(m, 4, tA, synth, 54); lead(m, 12, tB, guitar, 40); lead(m, 20, tA, guitar, 42);
 	return m;
 }
-const dir = process.argv[2] ?? 'assets/music';
-for (const song of [menu(), race(), rally()]) song.render(dir);
+
+// ========== unlockable tunes: harder and faster, 32 bars each ==========
+const power = inst(48, R0, 2 * L, t => { const f = fit(hz(48), L), g = fit(hz(55), L), v = saw(f, t, 3200) + saw(g, t, 3200) * 0.9 + saw(f + 1 / L, t, 3200) * 0.6; return Math.tanh(3.4 * v) * at0(t, 0.002) + Math.exp(-t * 70) * rnd() * 0.3; }, L);
+const mute = inst(48, R0, 0.17, (t, u) => Math.tanh(4.2 * (saw(hz(48), t, 300 + 3200 * Math.exp(-t * 34)) + saw(hz(55), t, 300 + 2600 * Math.exp(-t * 34)) * 0.8)) * at0(t, 0.001) * (1 - u) ** 1.2 + Math.exp(-t * 130) * rnd() * 0.3);
+const growl = inst(36, R0, 0.5, (t, u) => Math.tanh(2.8 * (saw(hz(36), t, 300 + 2900 * Math.exp(-t * 9)) + 0.5 * Math.sin(TAU * hz(36) * t))) * at0(t, 0.001) * (1 - u) ** 0.8);
+const scream = inst(72, R0, 2 * L, t => { const f = fit(hz(72), L); return Math.tanh(3.5 * (saw(f, t, 7500) + 0.7 * saw(f + 1 / L, t, 7500) + 0.5 * Math.sin(TAU * 2 * f * t))) * at0(t, 0.003) + Math.exp(-t * 80) * rnd() * 0.4; }, L);
+const hard = inst(60, R0, 0.2, (t, u) => Math.tanh(2.4 * (Math.sin(TAU * (52 * t + 4.4 * (1 - Math.exp(-t * 38)))) + rnd() * 0.9 * Math.exp(-t * 220))) * (1 - u) ** 1.1);
+const crack = inst(60, R0, 0.22, (t, u) => { const w = rnd(), h = w - z * 0.5; z = w; return Math.tanh(2.2 * (h * 0.7 * Math.exp(-t * 11) + Math.sin(TAU * (205 * t + 0.6 * (1 - Math.exp(-t * 60)))) * Math.exp(-t * 24))) * (1 - u) ** 0.5; });
+const crash = inst(60, R0, 0.9, (t, u) => { const w = rnd(), h = w - z; z = w; return h * Math.exp(-t * 3.2) * (1 - u) + Math.sin(TAU * (50 * t + 4 * (1 - Math.exp(-t * 34)))) * 1.5 * Math.exp(-t * 13); });
+Object.assign(KIT, { K: [hard, 64], S: [crack, 64], G: [crack, 22], C: [crash, 62], H: [hat, 40], O: [open, 46] });
+// X = ringing power chord, x = palm muted, ^ = muted an octave up, - = stop
+function riff(m, bar, c, line, vol = 46) {
+	const n = 48 + c.root - (c.root > 7 ? 12 : 0);
+	[...line].forEach((d, i) => { if (d !== '.') m.set(2, bar * 16 + i, d === '-' ? { n, v: 0 } : d === 'X' ? { i: power, n, v: vol, fade: 0.25 } : { i: mute, n: n + (d === '^' ? 12 : 0), v: vol * 1.05 }); });
+}
+const pick = (list, b) => list[b % list.length];
+// intro 4 bars, verse 8, bridge 8, verse 8 with the lead an octave of fury, last 4 bars drive back to the start
+function banger(name, bpm, o) {
+	const m = new Mod(name, bpm), prog = chords(`${o.intro} ${o.A} ${o.B} ${o.A} ${o.out}`); m.rows = 32 * 16; m.cut = 8000; // more bite than the first three
+	prog.forEach((c, b) => {
+		const part = b < 4 ? 'intro' : b < 12 ? 'A' : b < 20 ? 'B' : b < 28 ? 'A2' : 'out', k = b % 4, up = o.up && part === 'A2' ? o.up : 0;
+		if (up) c = { ...c, root: (c.root + up) % 12 };
+		let d = b === 0 ? o.drums.start : k === 3 ? pick(o.drums.fill, b >> 2) : pick(part === 'B' ? o.drums.B : o.drums.A, b);
+		if ([4, 12, 20, 28].includes(b)) d = 'C' + d.slice(1);
+		drums(m, b, d);
+		bass(m, b, c, pick(part === 'B' ? o.bassB : o.bassA, b), o.bass ?? growl, o.bassVol ?? 36);
+		const style = o.back[part], line = pick(o.lines[style], b);
+		if (style === 'riff' || style === 'riff2') riff(m, b, c, line); else if (style === 'arp') arps(m, b, c, line, 40); else if (style === 'stab') stabs(m, b, c, line, 56); else pads(m, b, c, 46);
+	});
+	lead(m, 4, o.tA, o.leadA ?? scream, 36); lead(m, 12, o.tB, o.leadB ?? synth, 52); lead(m, 20, o.tA, o.leadA2 ?? scream, 40, o.up ?? 0);
+	if (o.hook) { lead(m, 0, o.hook, o.leadHook ?? synth, 44); lead(m, 28, o.hook, scream, 36); }
+	return m;
+}
+const EXTRA = {
+	// rain forest: breakbeat and toms, A minor
+	monsun: () => banger('monsun', 150, { intro: 'Am Am F G', A: 'Am Am F G Am Am Dm E', B: 'F G Em Am F G E E', out: 'Am Am F G',
+		drums: { start: 'K...t...K..uK.tu', A: ['K.HGS.HKGKH.S.OG', 'K.HKS.HG.KHKS.tu'], B: ['K.H.S.HKK.H.S.O.', 'KKH.S.HK.KH.S.OG'], fill: ['K.HGS.KGSGtttuuS', 'K.KGS.KKS.SSttuu'] },
+		bassA: ['0.010.0100101.57', '0.010.01001.1.75'], bassB: ['0010001000100015'],
+		back: { intro: 'riff', A: 'arp', B: 'riff2', A2: 'riff', out: 'riff' }, lines: { arp: ['x.xx^.xxx.xx^.x^'], riff: ['X..xxx.xX..xxx^.', 'X..xxx.xX.X.xx^^'], riff2: ['X.xxX.xxX.xxX.xx'] },
+		tA: '69:2 72:2 76:3 74:1 72:2 74:2 76:4 | 81:3 79:1 76:4~ 74:2 72:2 74:4 | 72:2 r:1 72:1 77:2 76:2 72:4 69:4 | 74:2 r:1 74:1 79:2 77:2 74:6~ r:2 | 69:2 72:2 76:3 74:1 76:2 79:2 81:4 | 84:3 83:1 81:4~ 79:2 76:2 79:4 | 77:2 74:2 81:2 77:2 84:3 81:1 77:4 | 76:2 80:2 83:4 /88:6~ r:2',
+		tB: '81:6~ 79:2 77:4 72:4 | 83:6~ 81:2 79:4 74:4 | 79:3 83:3 76:2 79:4 r:4 | 76:2 81:2 84:6~ 83:2 81:2 r:2 | 84:3 81:3 77:2 81:4 84:4 | 86:3 83:3 79:2 83:4 86:4 | 88:4~ 83:2 80:2 76:4 80:4 | 83:1 80:1 76:1 80:1 83:1 80:1 76:1 80:1 88:6~ r:2',
+		hook: '69:1 r:1 69:1 r:1 72:2 74:2 76:4 r:4 | 69:1 r:1 69:1 r:1 72:2 74:2 79:4 76:4 | 77:3 76:3 72:2 69:4 72:4 | 74:3 71:3 74:2 79:4 83:4' }),
+	// desert: galloping guitars, E phrygian dominant
+	sandsturm: () => banger('sandsturm', 148, { intro: 'E F E Dm', A: 'E E F E E F Dm E', B: 'Am G F E Am Dm F E', out: 'E F E Dm',
+		drums: { start: 'K.......K...K.KK', A: ['K.KKS.KKK.KKS.KO', 'K.KKS.KKK.KKS.OG'], B: ['K.H.S.H.K.HKS.H.', 'K.H.S.HKK.HKS.O.'], fill: ['K.KKS.KKS.SStutu', 'K.KKS.KKSSSSttuu'] },
+		bassA: ['0.000.000.000.00', '0.000.000.001.57'], bassB: ['0.010.010.010.01'],
+		back: { intro: 'riff', A: 'riff', B: 'arp', A2: 'riff2', out: 'riff' }, lines: { riff: ['X.xxx.xxx.xxX.X.', 'x.xxx.xxX...X.^^'], riff2: ['X.xxX.xxX.xxX.X.'], arp: ['x.xx^.xxx.xx^.xx'] },
+		tA: '76:3 77:1 80:2 77:2 76:4 r:4 | 80:2 81:2 83:3 81:1 80:2 77:2 76:4 | 77:3 76:1 77:2 81:2 84:4 83:2 81:2 | 80:6~ r:2 76:2 77:2 80:4 | 83:3 84:1 83:2 81:2 80:4 r:4 | 84:2 83:1 81:1 84:2 83:1 81:1 80:2 77:2 81:4 | 86:3 84:1 81:2 77:2 74:4 77:4 | 76:1 77:1 80:1 81:1 83:2 80:2 /88:6~ r:2',
+		tB: '81:4 84:4 88:6~ r:2 | 86:4 83:4 79:6 r:2 | 84:4 81:4 77:4 81:4 | 80:6~ 83:2 76:6 r:2 | 81:2 83:2 84:4 /88:6~ r:2 | 89:4 86:4 81:4 86:4 | 84:2 81:2 84:2 81:2 89:4 84:4 | 83:2 80:2 83:2 80:2 /92:6~ r:2',
+		hook: '76:1 77:1 76:2 r:4 76:1 77:1 80:2 r:4 | 77:1 81:1 84:2 r:4 84:1 83:1 81:2 r:4 | 76:1 77:1 76:2 r:4 80:1 81:1 83:2 r:4 | 86:2 84:2 81:2 77:2 /81:6~ r:2' }),
+	// snow: icy arpeggios over double kicks, B minor
+	blitzeis: () => banger('blitzeis', 156, { intro: 'Bm Bm G F#', A: 'Bm Bm G A Bm D G F#', B: 'Em A D G Em F# Bm Bm', out: 'Bm Bm G F#',
+		drums: { start: 'H.H.H.H.H.H.K.KK', A: ['K.H.S.HKK.H.S.O.', 'K.HKS.H.K.HKS.OG'], B: ['K.KHS.KHK.KHS.KO'], fill: ['K.HKS.H.KKS.SSSS', 'K.HKS.KKS.KSSStu'] },
+		bassA: ['0.010.010.010.01', '0010001000100157'], bassB: ['0.000.100.000.15'],
+		back: { intro: 'arp', A: 'arp', B: 'riff', A2: 'riff2', out: 'riff2' }, lines: { arp: ['xx^xx^xxxx^xx^x^'], riff: ['X...xxxxX...xx^^'], riff2: ['X..X..X.xxX..X..', 'X..X..X.xxxxX.X.'] }, leadA: synth, leadB: scream,
+		tA: '83:1 78:1 83:1 78:1 86:2 85:2 83:4 r:4 | 83:1 78:1 83:1 78:1 88:2 86:2 85:4 83:4 | 86:3 83:3 79:2 83:4 86:4 | 85:3 81:3 76:2 81:4 85:4 | 83:1 78:1 83:1 78:1 90:2 88:2 86:4 r:4 | 86:2 81:2 86:2 88:2 90:6~ r:2 | 91:3 90:1 86:4 83:4 86:4 | 85:4 82:4 /90:6~ r:2',
+		tB: '79:6~ 76:2 83:6 r:2 | 81:6~ 76:2 85:6 r:2 | 81:4 86:4 90:6~ r:2 | 83:4 86:4 91:6~ r:2 | 88:3 86:3 83:2 79:4 83:4 | 82:3 85:3 90:2 /94:6~ r:2 | 90:2 86:2 83:2 86:2 90:2 86:2 83:4 | 85:2 83:2 78:2 83:2 85:4 86:4',
+		hook: '71:2 r:2 74:2 r:2 78:6~ r:2 | 71:2 r:2 74:2 r:2 79:4 78:4 | 74:3 71:3 67:2 71:4 74:4 | 73:3 70:3 73:2 78:4 82:4' }),
+	// rallycross: thrash, D phrygian, the fastest riffs
+	vollkontakt: () => banger('vollkontakt', 164, { intro: 'Dm Dm Eb Dm', A: 'Dm Dm Eb Dm Dm F Eb C', B: 'Bb C Dm Dm Bb C A A', out: 'Dm Eb Dm A',
+		drums: { start: 'K.......K.K.S.SS', A: ['K.S.K.S.KKS.K.SK', 'K.S.KKS.K.S.KKSG'], B: ['K.H.S.H.KKH.S.O.', 'K.HKS.H.K.HKS.O.'], fill: ['KKS.KKS.SSSSttuu', 'K.SSK.SSK.SStutu'] },
+		bassA: ['0000000000000000', '0000000000001057'], bassB: ['0.000.000.000.15'], bassVol: 34,
+		back: { intro: 'riff', A: 'riff', B: 'riff2', A2: 'riff', out: 'riff' }, lines: { riff: ['xxxXxxxXxxxXxx^^', 'xxxXxxxXxxX.X.X.'], riff2: ['X.......X...xxxx', 'X.......X..X..X.'] }, leadB: scream,
+		tA: '74:2 r:2 77:1 74:1 r:2 79:2 77:2 74:4 | 74:2 r:2 77:1 74:1 r:2 80:2 79:2 77:4 | 79:3 75:3 82:6~ 79:2 r:2 | 81:2 79:2 77:2 75:2 74:6 r:2 | 86:2 r:2 84:1 86:1 r:2 89:2 86:2 84:4 | 84:3 81:3 77:2 81:4 84:4 | 82:3 79:3 75:2 79:4 82:4 | 84:1 79:1 76:1 79:1 84:1 79:1 76:1 79:1 /88:6~ r:2',
+		tB: '77:4 82:4 86:6~ r:2 | 79:4 84:4 88:6~ r:2 | 89:3 88:1 86:4 81:4 86:4 | 89:2 r:1 89:1 88:2 86:2 84:4 81:4 | 82:2 86:2 89:4~ 86:2 82:2 86:4 | 84:2 88:2 91:4~ 88:2 84:2 88:4 | 85:4 88:4 81:4 85:4 | 88:1 85:1 81:1 85:1 88:1 85:1 81:1 85:1 93:6~ r:2' }),
+	// hill climb: C minor that climbs a whole tone for the last verse
+	gipfelsturm: () => banger('gipfelsturm', 152, { intro: 'Cm Cm Ab Bb', A: 'Cm Ab Bb Cm Cm Eb Ab G', B: 'Fm Bb Eb Cm Fm Bb G G', out: 'Dm Bb A G', up: 2,
+		drums: { start: 'K...K...K.K.KKKK', A: ['K.HKS.H.KKH.S.O.', 'K.HKS.HKK.H.S.OG'], B: ['K.H.S.H.K.H.S.H.', 'K.H.S.HKK.HKS.O.'], fill: ['K.HKS.HKSSK.SStu', 'K.K.S.S.SSSSttuu'] },
+		bassA: ['0.010.010.010.51', '0.01001.0.010157'], bassB: ['0..0..1.0..0..51'],
+		back: { intro: 'riff', A: 'stab', B: 'arp', A2: 'riff2', out: 'riff' }, lines: { riff: ['X..X..X.X..X..X.', 'X..X..X.xxxxxxxx'], riff2: ['X.xxX.xxX.xxX.X.', 'X.xxX.xxX..X..X.'], stab: ['X..x..X...x.X.x.'], arp: ['x.xx^.x.x.xx^.x^'] },
+		tA: '72:3 75:3 79:2 84:6~ r:2 | 80:3 84:1 82:2 80:2 79:4 75:4 | 77:3 82:3 77:2 86:6~ r:2 | 84:2 82:2 79:2 75:2 72:4 r:4 | 79:3 84:3 79:2 87:6~ r:2 | 87:3 86:1 84:2 82:2 79:4 82:4 | 84:3 80:3 75:2 80:4 84:4 | 83:4 86:4 /91:6~ r:2',
+		tB: '80:6~ 77:2 72:4 77:4 | 82:6~ 77:2 74:4 77:4 | 79:4 82:4 87:6~ r:2 | 84:4 79:4 75:4 r:4 | 80:2 84:2 89:4~ 84:2 80:2 84:4 | 82:2 86:2 89:4~ 86:2 82:2 86:4 | 83:3 86:3 91:6~ 86:2 83:2 | 79:1 83:1 86:1 83:1 79:1 83:1 86:1 83:1 91:6~ r:2' }),
+	// random mode: drum and bass, F sharp minor
+	blindflug: () => banger('blindflug', 170, { intro: 'F#m F#m D E', A: 'F#m F#m D E F#m A D C#', B: 'Bm C# F#m D Bm E C# C#', out: 'F#m D E C#',
+		drums: { start: 'K...H.H.K.H.S.SS', A: ['K.H.S.HG.GK.S.HG', 'K.HKS.HG.GKGS.HK'], B: ['K.H.S.H.KKH.S.O.'], fill: ['K.H.S.SGK.SSK.SS', 'K.HKS.KGSGSSttuu'] },
+		bassA: ['0.....0.1..0..5.', '0..0..1...0.7.5.'], bassB: ['0.000.100.000.15'], bassVol: 44,
+		back: { intro: 'arp', A: 'pad', B: 'riff', A2: 'arp', out: 'riff' }, lines: { arp: ['x.x^.xx^x.x^.x^^'], pad: [''], riff: ['X..xX..xX..xX.xx', 'X..xX..xX.X.X.^^'] }, leadA: synth, leadB: guitar,
+		tA: '78:4 85:6~ 83:2 81:4 | 80:4 78:2 76:2 78:6~ r:2 | 81:4 86:6~ 85:2 81:4 | 83:4 80:4 88:6~ r:2 | 90:4 85:6~ 83:2 81:4 | 88:3 85:3 81:2 85:4 88:4 | 86:2 85:2 81:2 78:2 81:4 86:4 | 85:4 80:4 77:4 80:4',
+		tB: '83:3 78:3 86:6~ 83:2 r:2 | 85:3 80:3 89:6~ 85:2 r:2 | 90:2 r:2 85:2 r:2 81:4 78:4 | 86:2 r:2 81:2 r:2 78:4 74:4 | 83:1 86:1 90:2 83:1 86:1 90:2 86:4 83:4 | 83:1 88:1 92:2 83:1 88:1 92:2 88:4 83:4 | 85:4 89:4 92:6~ r:2 | 89:1 85:1 80:1 85:1 89:1 85:1 80:1 85:1 /92:6~ r:2' }),
+};
+if (process.argv[2] === 'extra') { // node tools/make_music.mjs extra <folder> [name], then tools/pack_music.gd
+	for (const [name, song] of Object.entries(EXTRA)) if (!process.argv[4] || process.argv[4] === name) song().render(process.argv[3]);
+} else {
+	const dir = process.argv[2] ?? 'assets/music';
+	for (const song of [menu(), race(), rally()]) song.render(dir);
+}
 export { guitar, synth, pulse, slap, round, padMin };

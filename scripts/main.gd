@@ -188,6 +188,18 @@ func _ready() -> void:
 		sound.play_click()
 	)
 	hud.set_music_label(SoundManager.MUSIC_LABELS[sound.music_level])
+	hud.tune_stepped.connect(func():
+		sound.step_tune(state == GameState.MENU)
+		sound.play_click()
+	)
+	hud.tune_tried.connect(func(id: String):
+		sound.jukebox.preview = id
+		sound.jukebox.fetch(id)
+		sound.play_click()
+	)
+	hud.tune_preview_ended.connect(func(): sound.jukebox.preview = "")
+	sound.jukebox.chosen_changed.connect(func(): hud.set_tune_label(sound.jukebox.label(), not sound.jukebox.open.is_empty()))
+	sound.jukebox.set_open(Career.open_tunes(save))
 	hud.touch_toggled.connect(_toggle_touch_controls)
 	hud.graphics_quality_selected.connect(_on_graphics_quality_selected)
 
@@ -290,6 +302,8 @@ func _active_ghost() -> GhostRecorder:
 func _on_unlock_requested(id: String) -> void:
 	if Career.buy(id, save):
 		sound.play_result("podium")
+		sound.jukebox.set_open(Career.open_tunes(save))
+		sound.jukebox.unlocked(Career.tune_of(id))
 		_sync_menu_track()
 	else:
 		sound.play_back()
@@ -1165,6 +1179,7 @@ func _spawn_cars(attract: bool) -> void:
 			spec["body"] = BauhausPalette.RACER_CONFIGS[i]["body"]
 			spec["accent"] = BauhausPalette.RACER_CONFIGS[i]["accent"]
 		add_child(c)
+		c.show_marker = _is_circuit()
 		c.setup(i, track, skidmarks, is_p, is_ai, int(track.spec.get("laps", 1)), spec)
 		c.ai_joker_lap = [1 if c.pony == "" else 2, 2, 1, 3][i] if not attract else 999
 		c.controls_enabled = attract
@@ -1226,6 +1241,8 @@ func _start_mode() -> void:
 	if _is_loading:
 		return
 	sound.play_start()
+	sound.jukebox.preview = ""
+	sound.jukebox.pick()
 	champ_active = _is_champ_selected()
 	champ_times.clear()
 	champ_penalty = 0.0
@@ -1248,6 +1265,7 @@ func _restart_current() -> void:
 				champ_times.clear()
 			champ_penalty = 0.0
 			track_id = _menu_tracks()[champ_times.size()]["id"]
+			sound.jukebox.pick()
 			_apply_track_conditions(true) # same conditions for everyone
 		elif player_car != null and player_car.race_time > 0.0:
 			champ_penalty += RallyProgress.RESTART_PENALTY

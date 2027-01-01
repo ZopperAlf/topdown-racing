@@ -8,18 +8,43 @@ const COIN_VALUES: Array[int] = [0, 1, 2, 5] # by medal
 const CHAMP_COINS := 2 # a championship pays every coin twice
 const RANDOM_STEPS: Array[float] = [1.0 / 3.0, 2.0 / 3.0, 1.0] # part of a random track for bronze, silver, gold
 
-## Three per row in the unlock page: modes, landscapes, cars.
+## The unlock page shows one category at a time. Looks are sold in the workshop, tunes come with modes and landscapes.
+const CATEGORIES: Array[Dictionary] = [
+	{ "id": "mode", "title": "MODI", "info": "Münzen gibt es in jedem Modus: Bronze zählt {1}, Silber {2}, Gold {3} Punkte." },
+	{ "id": "biome", "title": "STRECKEN", "info": "Jede Landschaft bringt fünf Etappen und eine Meisterschaft mit." },
+	{ "id": "car", "title": "FAHRZEUGE", "info": "Medaillen kannst du mit jedem Auto sammeln." },
+	{ "id": "look", "title": "AUSSEHEN", "info": "Umbauten und Hupen aus der Werkstatt. Wähle ein Auto, um es umzubauen." },
+	{ "id": "tune", "title": "MUSIK", "info": "Jeder Modus und jede Landschaft bringt ein Stück mit. Freie Stücke kannst du hier anhören." },
+]
+const MAX_ENTRIES := 6 # per category
+
 const ITEMS: Array[Dictionary] = [
-	{ "id": "mode_random", "title": "ZUFALLSMODUS", "desc": "Auf Zeit, mit Tagesstrecke", "price": 6 },
-	{ "id": "mode_cross", "title": "RALLYE-CROSS", "desc": "4 Rundkurse, 3 Gegner", "price": 10 },
-	{ "id": "mode_hill", "title": "BERGRENNEN", "desc": "4 Pässe, nur bergauf", "price": 15 },
-	{ "id": "biome_regenwald", "title": "REGENWALD", "desc": "5 Etappen, Meisterschaft", "price": 10 },
-	{ "id": "biome_wueste", "title": "WÜSTE", "desc": "5 Etappen, Meisterschaft", "price": 15 },
-	{ "id": "biome_schneenacht", "title": "SCHNEEBERGE", "desc": "5 Etappen, Meisterschaft", "price": 20 },
+	{ "id": "mode_random", "title": "ZUFALLSMODUS", "desc": "Tagesstrecke + Musik „Blindflug“", "price": 6, "tune": "blindflug" },
+	{ "id": "mode_cross", "title": "RALLYE-CROSS", "desc": "4 Rundkurse + Musik „Vollkontakt“", "price": 10, "tune": "vollkontakt" },
+	{ "id": "mode_hill", "title": "BERGRENNEN", "desc": "4 Pässe + Musik „Gipfelsturm“", "price": 15, "tune": "gipfelsturm" },
+	{ "id": "biome_regenwald", "title": "REGENWALD", "desc": "5 Etappen + Musik „Monsun“", "price": 10, "tune": "monsun" },
+	{ "id": "biome_wueste", "title": "WÜSTE", "desc": "5 Etappen + Musik „Sandsturm“", "price": 15, "tune": "sandsturm" },
+	{ "id": "biome_schneenacht", "title": "SCHNEEBERGE", "desc": "5 Etappen + Musik „Blitzeis“", "price": 20, "tune": "blitzeis" },
 	{ "id": "car_sapporo_b22", "title": "SAPPORO B22", "desc": "Auto, Klasse B+", "price": 12 },
 	{ "id": "car_alpen_4s", "title": "ALPEN 4S", "desc": "Auto, Klasse A", "price": 30 },
 	{ "id": "car_monza_b4", "title": "MONZA B4", "desc": "Auto, Klasse S", "price": 50 },
 ]
+
+## Every mode and landscape brings a tune along (see Jukebox).
+const TUNES := {
+	"blindflug": "BLINDFLUG", "vollkontakt": "VOLLKONTAKT", "gipfelsturm": "GIPFELSTURM",
+	"monsun": "MONSUN", "sandsturm": "SANDSTURM", "blitzeis": "BLITZEIS",
+}
+
+static func tune_of(id: String) -> String:
+	return str(item(id).get("tune", ""))
+
+static func open_tunes(save: SaveGame) -> Array[String]:
+	var out: Array[String] = []
+	for it: Dictionary in ITEMS:
+		if it.has("tune") and is_open(it["id"], save):
+			out.append(it["tune"])
+	return out
 
 ## Not for sale and not listed anywhere, only a code opens them. The codes themselves are not written down here.
 const SECRETS: Array[Dictionary] = [
@@ -62,6 +87,52 @@ static func buy(id: String, save: SaveGame) -> bool:
 	save.unlocked.append(id)
 	save.store()
 	return true
+
+static func category_of(id: String) -> int:
+	for i in range(CATEGORIES.size()):
+		if id.begins_with(str(CATEGORIES[i]["id"]) + "_"):
+			return i
+	return 0
+
+## Rows of a category: kind "item" (for sale here), "parts" (workshop, car -1 = rims for all cars) or "tune".
+static func entries(category: String, save: SaveGame) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	match category:
+		"look":
+			for i in range(CarCatalog.SECRET):
+				var car := CarCatalog.get_car(i)
+				var owned: bool = is_open("car_" + str(car["id"]), save)
+				var n := CarParts.owned_count(str(car["id"]), save)
+				out.append({ "kind": "parts", "id": car["id"], "car": i, "title": str(car["name"]).to_upper(), "open": owned,
+					"desc": "%d von %d Teilen" % [n.x, n.y] if owned else "Auto noch gesperrt, %d Teile" % n.y, "side": "%d %%" % percent(n) if owned else "–" })
+			var r := CarParts.owned_count("", save)
+			out.append({ "kind": "parts", "id": "rims", "car": -1, "title": "FELGEN", "open": true, "desc": "%d von %d, für alle Autos" % [r.x, r.y], "side": "%d %%" % percent(r) })
+		"tune":
+			for it: Dictionary in ITEMS:
+				if it.has("tune"):
+					var free: bool = is_open(it["id"], save)
+					out.append({ "kind": "tune", "id": it["tune"], "title": TUNES[it["tune"]], "open": free, "desc": "Kommt mit %s" % it["title"], "side": "ANHÖREN" if free else "–" })
+		_:
+			for it: Dictionary in ITEMS:
+				if str(it["id"]).begins_with(category + "_"):
+					var free: bool = is_open(it["id"], save)
+					out.append({ "kind": "item", "id": it["id"], "title": it["title"], "desc": it["desc"], "open": free, "side": "FREI" if free else "%d P" % int(it["price"]) })
+	return out
+
+## (open, all) of what can be unlocked; what is free from the start and hidden things do not count.
+static func progress(category: String, save: SaveGame) -> Vector2i:
+	var sum := Vector2i.ZERO
+	if category == "look":
+		for i in range(CarCatalog.SECRET):
+			sum += CarParts.owned_count(CarCatalog.get_car_resource(i).id, save)
+		return sum + CarParts.owned_count("", save)
+	for e: Dictionary in entries(category, save):
+		sum += Vector2i(1 if e["open"] else 0, 1)
+	return sum
+
+## Rounded down, so 100 means everything; the first step already shows.
+static func percent(n: Vector2i) -> int:
+	return 0 if n.x == 0 or n.y == 0 else maxi(1, n.x * 100 / n.y)
 
 static func affordable(save: SaveGame) -> PackedStringArray:
 	var out: PackedStringArray = []

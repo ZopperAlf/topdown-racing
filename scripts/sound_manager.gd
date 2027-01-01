@@ -43,6 +43,7 @@ var _amb_last: String = ""
 var _amb_t: float = 0.0
 var _music_track: String = ""
 var _music_want: String = ""
+var jukebox := Jukebox.new()
 var _music_duck: float = 0.0
 var _music_db: float = -40.0
 var _engine_profile: Dictionary = EngineSound.profile("")
@@ -136,6 +137,7 @@ func _ready() -> void:
 	_drift_player.bus = "Master"
 	add_child(_drift_player)
 
+	add_child(jukebox)
 	_music_player = AudioStreamPlayer.new()
 	_music_player.volume_db = _music_db
 	add_child(_music_player)
@@ -156,6 +158,7 @@ func _ready() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS_PATH) == OK:
 		music_level = clampi(int(cf.get_value("audio", "music", 2)), 0, 2)
+		jukebox.choice = str(cf.get_value("audio", "tune", Jukebox.MIX))
 
 	for i in range(8):
 		var p := AudioStreamPlayer.new()
@@ -306,13 +309,28 @@ func _update_ambience(delta: float) -> void:
 
 ## Called every frame with the track that fits the current screen; changes are faded.
 func set_music(track: String, duck_db: float = 0.0) -> void:
-	_music_want = track
 	_music_duck = duck_db
+	var extra: String = jukebox.preview if track == "menu" else jukebox.current
+	if extra == "" or (jukebox.stream(extra) == null and jukebox.gave_up(extra)):
+		_music_want = track
+	elif jukebox.stream(extra) != null:
+		_music_want = extra
+	elif _music_want == "":
+		_music_want = track # still loading: whatever plays goes on until the tune is there
 
 func cycle_music_level() -> void:
 	music_level = (music_level + 2) % 3
+	_store_settings()
+
+func step_tune(in_menu: bool) -> void:
+	jukebox.step(in_menu)
+	_store_settings()
+
+func _store_settings() -> void:
 	var cf := ConfigFile.new()
+	cf.load(SETTINGS_PATH)
 	cf.set_value("audio", "music", music_level)
+	cf.set_value("audio", "tune", jukebox.choice)
 	cf.save(SETTINGS_PATH)
 
 func _update_music(delta: float) -> void:
@@ -333,8 +351,9 @@ func _update_music(delta: float) -> void:
 		_music_track = _music_want
 		_music_player.stop()
 		_music_player.stream_paused = false
-		if MUSIC.has(_music_track):
-			_music_player.stream = MUSIC[_music_track]
+		var next: AudioStream = MUSIC.get(_music_track, jukebox.stream(_music_track))
+		if next != null:
+			_music_player.stream = next
 			_music_player.play()
 
 ## Gives the player's car its own engine and gearbox.

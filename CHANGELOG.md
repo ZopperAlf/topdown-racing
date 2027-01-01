@@ -1,5 +1,22 @@
 # Changelog
 
+## Freischaltungen nach Kategorien (2027-01-01)
+
+- Die Seite FREISCHALTUNGEN hat jetzt fünf Bereiche: **MODI, STRECKEN, FAHRZEUGE, AUSSEHEN und MUSIK**, jeder mit Prozentanzeige und Balken.
+- **AUSSEHEN** zeigt je Auto, wie viele Teile aus der Werkstatt du hast, und führt direkt dorthin. Unter **MUSIK** lassen sich freie Stücke anhören.
+- Gezählt wird nur, was sich freischalten lässt. Was von Anfang an frei ist, zählt nicht mit.
+
+## Marker nur im Rallye-Cross (2027-01-01)
+
+- Der gelbe Marker über dem eigenen Auto erscheint nur noch im Rallye-Cross. In den anderen Modi fährst du allein und brauchst ihn nicht.
+
+## Sechs neue Musikstücke (2027-01-01)
+
+- **Härter und schneller:** BLINDFLUG, VOLLKONTAKT, GIPFELSTURM, MONSUN, SANDSTURM und BLITZEIS, eigene Kompositionen im Amiga-Stil mit verzerrten Gitarren und 148 bis 170 Schlägen pro Minute (`tools/make_music.mjs extra`).
+- **Zum Freischalten:** Jeder Modus und jede Landschaft unter FREISCHALTUNGEN bringt ein Stück mit. Wer sie schon hat, bekommt die Musik sofort.
+- **Auswahl:** Im Rennen laufen alle freien Stücke gemischt, das neueste zuerst. In den Einstellungen gibt es dafür den Knopf STÜCK.
+- Die Stücke liegen neben dem Spiel (`export/web/music`) und werden erst beim ersten Abspielen geladen. Der Start dauert dadurch nicht länger (`scripts/jukebox.gd`, `tools/pack_music.gd`).
+
 ## Zwei neue Geheimnisse (2027-01-01)
 
 - **Zweiter Code:** schaltet zwei kleine, dicke Shetlandponys frei, ein liebes und ein böses mit Feuerspur.
