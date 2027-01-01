@@ -162,7 +162,7 @@ func _ready() -> void:
 		_sfx_players.append(p)
 
 	_voice = AudioStreamPlayer.new()
-	_voice.volume_db = -5.0
+	_voice.volume_db = -9.0
 	add_child(_voice)
 	for clip: String in CoPilot.clips():
 		_voice_clips[clip] = load("res://assets/sfx/voice_%s.wav" % clip)
@@ -555,6 +555,8 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 	var target_eng_db := (-12.0 + share * 6.0) if revving_at_line else (-14.5 + minf(s * 0.5 + revs * 0.5, 1.0) * 5.0 + (2.0 if boost_active else 0.0) + maxf(_strain, 0.0) * 1.5)
 	if _shift_t > 0.0:
 		target_eng_db -= 4.0
+	if _voice.playing and not CoPilot.is_enabled():
+		_voice.stop() # switched off in the middle of a call
 	if _voice.playing:
 		target_eng_db -= 4.0
 	_eng_pitch = lerpf(_eng_pitch, target_pitch, 0.28 if revving_at_line else 0.18)
@@ -649,11 +651,26 @@ func _play_clip(kind: String, db: float, pitch: float = 1.0) -> void:
 	_play(clips[i], db, pitch)
 
 ## Co-driver over the radio; the engine steps back a little meanwhile.
-func say(clip: String) -> void:
-	if clip == "" or muted or _app_suspended or not CoPilot.is_enabled():
+func say(clips: PackedStringArray) -> void:
+	if clips.is_empty() or muted or _app_suspended or not CoPilot.is_enabled():
 		return
-	_voice.stream = _voice_clips[clip]
+	_voice.stream = voice_stream(clips)
 	_voice.play()
+
+## Several calls become one transmission: without the radio clicks where they meet.
+func voice_stream(clips: PackedStringArray) -> AudioStreamWAV:
+	var key := ",".join(clips)
+	if not _voice_clips.has(key):
+		var joined: AudioStreamWAV = (_voice_clips[clips[0]] as AudioStreamWAV).duplicate()
+		var pcm: PackedByteArray = []
+		for i in range(clips.size()):
+			var part: PackedByteArray = (_voice_clips[clips[i]] as AudioStreamWAV).data
+			var from: int = int(CoPilot.PRE * joined.mix_rate) * 2 if i > 0 else 0
+			var to: int = part.size() - (int(CoPilot.POST * joined.mix_rate) * 2 if i < clips.size() - 1 else 0)
+			pcm.append_array(part.slice(from, to))
+		joined.data = pcm
+		_voice_clips[key] = joined
+	return _voice_clips[key]
 
 func is_talking() -> bool:
 	return _voice.playing

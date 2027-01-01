@@ -6,8 +6,12 @@ extends RefCounted
 
 const SAVE_PATH := "user://bauhaus_gp_copilot.cfg"
 const LEAD_TIME := 3.0 # seconds before the spot
+const CHAIN_TIME := 2.0 # spots closer together than this are one call: "Scharf links, dann Sprung"
+const CHAIN_MAX := 3
+const PRE := 0.07 # s of radio noise before and after the words, see tools/make_copilot.py
+const POST := 0.16
 const TURNS := { 1: "haarnadel", 2: "scharf", 3: "mittel", 5: "leicht" }
-const PLAIN := { "WATER": "bach", "CREST": "kuppe", "DOWN": "steil_bergab", "UP": "steilrampe" }
+const PLAIN := { "WATER": "bach", "CREST": "sprung", "DOWN": "steil_bergab", "UP": "steilrampe" }
 const SIDED: Array[String] = ["haarnadel", "scharf", "mittel", "leicht", "hindernis", "schlammloch", "eisplatte", "sandwehe", "schneewehe", "joker", "joker_letzte"]
 
 static var _on := -1 # -1 not loaded
@@ -36,6 +40,9 @@ static func clips() -> PackedStringArray:
 	for id: String in SIDED:
 		out.append(id + "_links")
 		out.append(id + "_rechts")
+	for clip: String in out.duplicate():
+		if not clip.begins_with("letzte") and not clip.begins_with("joker"):
+			out.append("dann_" + clip)
 	return out
 
 static func clip_for(note: Dictionary) -> String:
@@ -45,13 +52,14 @@ static func clip_for(note: Dictionary) -> String:
 	var id: String = TURNS[int(note["grade"])] if kind == "TURN" else str(note["label"]).get_slice(" ", 0).to_lower()
 	return id + ("_rechts" if int(note["dir"]) > 0 else "_links")
 
-## Clip to play now or "". notes: sorted by "s", busy: he is still talking.
-func next_call(notes: Array[Dictionary], s: float, speed: float, busy: bool) -> String:
+## Clips to play now as one call, or none. notes: sorted by "s", busy: he is still talking.
+func next_call(notes: Array[Dictionary], s: float, speed: float, busy: bool) -> PackedStringArray:
+	var out: PackedStringArray = []
 	while _next < notes.size():
 		var note: Dictionary = notes[_next]
 		var gap: float = float(note["s"]) - s
 		if gap > clampf(speed * LEAD_TIME, 35.0, 130.0):
-			return ""
+			break
 		var key: String = clip_for(note)
 		var too_late: bool = gap < speed * 0.35
 		var doubled: bool = key == _last_key and float(note["s"]) - _last_s < 25.0
@@ -59,12 +67,26 @@ func next_call(notes: Array[Dictionary], s: float, speed: float, busy: bool) -> 
 			_next += 1
 			continue
 		if busy:
-			return ""
-		_next += 1
-		_last_key = key
-		_last_s = float(note["s"])
-		return key
-	return ""
+			break
+		_take(note, key)
+		out.append(key)
+		while _next < notes.size() and out.size() < CHAIN_MAX:
+			note = notes[_next]
+			if float(note["s"]) - _last_s > maxf(speed, 12.0) * CHAIN_TIME:
+				break
+			key = clip_for(note)
+			if (key == _last_key and float(note["s"]) - _last_s < 25.0) or _is_minor(notes, _next, speed):
+				_next += 1
+				continue
+			_take(note, key)
+			out.append("dann_" + key)
+		break
+	return out
+
+func _take(note: Dictionary, key: String) -> void:
+	_next += 1
+	_last_key = key
+	_last_s = float(note["s"])
 
 ## A light bend right before something else would only delay the more important call.
 func _is_minor(notes: Array[Dictionary], i: int, speed: float) -> bool:
@@ -73,8 +95,8 @@ func _is_minor(notes: Array[Dictionary], i: int, speed: float) -> bool:
 	return float(notes[i + 1]["s"]) - float(notes[i]["s"]) < maxf(speed * 1.1, 14.0)
 
 ## Junction of the joker lap, once per lap.
-func joker_call(note: Dictionary, lap: int) -> String:
+func joker_call(note: Dictionary, lap: int) -> PackedStringArray:
 	if not bool(note["active"]) or _joker_lap == lap:
-		return ""
+		return []
 	_joker_lap = lap
-	return ("joker_letzte" if int(note["grade"]) <= 1 else "joker") + ("_rechts" if int(note["dir"]) > 0 else "_links")
+	return [("joker_letzte" if int(note["grade"]) <= 1 else "joker") + ("_rechts" if int(note["dir"]) > 0 else "_links")]

@@ -2955,7 +2955,7 @@ func _build_fixed_pacenotes() -> void:
 
 	# 4. Crests & steep descents
 	for cs: float in crests:
-		pacenotes.append({ "kind": "CREST", "dir": 0, "grade": 0, "label": "KUPPE", "s": cs - 8.0, "s_end": cs + 4.0 })
+		pacenotes.append({ "kind": "CREST", "dir": 0, "grade": 0, "label": "SPRUNG", "s": cs - 8.0, "s_end": cs + 4.0 })
 	var k := 4
 	while k < sample_n - 4:
 		var k0: int = k

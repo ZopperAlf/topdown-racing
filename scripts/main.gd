@@ -1812,7 +1812,7 @@ func _on_player_lap(_car: CarController, new_lap: int, lap_time: float) -> void:
 		return
 	sound.play_lap()
 	if new_lap == player_car.total_laps:
-		sound.say("letzte_runde")
+		sound.say(["letzte_runde"])
 		hud.show_banner(("LETZTE RUNDE  ·  " if player_car.joker_count > 0 else "LETZTE RUNDE  ·  JOKER FEHLT  ·  ") + hud.format_time(lap_time), BauhausPalette.RED, 2.0)
 	else:
 		hud.show_banner("RUNDE %d  ·  %s" % [new_lap, hud.format_time(lap_time)], BauhausPalette.BLUE, 1.8)

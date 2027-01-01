@@ -2,7 +2,7 @@
 
 Needs Python with piper-tts (only as a tool, nothing of it ships with the game) and the voice
 "thorsten medium" from https://huggingface.co/rhasspy/piper-voices (trained on CC0 recordings).
-    python tools/make_copilot.py path/to/de_DE-thorsten-medium.onnx
+    python tools/make_copilot.py path/to/de_DE-thorsten-medium.onnx [only these clips ...]
 """
 import sys, wave
 import numpy as np
@@ -11,7 +11,7 @@ from piper_tts import PiperVoice, SynthesisConfig
 OUT = "assets/sfx/"
 SIDES = {"links": "links", "rechts": "rechts"}
 LINES = {
-    "kuppe": "Kuppe!", "bach": "Achtung, Bach!", "steil_bergab": "Steil bergab!", "steilrampe": "Steilrampe!",
+    "sprung": "Achtung, Sprung!", "bach": "Achtung, Bach!", "steil_bergab": "Steil bergab!", "steilrampe": "Steilrampe!",
     "letzte_runde": "Letzte Runde!",
 }
 for key, side in SIDES.items():
@@ -22,6 +22,9 @@ for key, side in SIDES.items():
         f"eisplatte_{key}": f"Eis {side}!", f"sandwehe_{key}": f"Sand {side}!", f"schneewehe_{key}": f"Schnee {side}!",
         f"joker_{key}": f"Joker {side}!", f"joker_letzte_{key}": f"Letzte Chance, Joker {side}!",
     })
+# The same calls as the second part of a chain ("Scharf links, dann Sprung"); CoPilot.PRE/POST cut the radio clicks between them
+LINES.update({f"dann_{k}": "dann " + (v if v[0] in "HKBSEJ" and k.split("_")[0] not in ("scharf", "steil") else v[0].lower() + v[1:])
+              for k, v in {**LINES, "bach": "Bach!", "sprung": "Sprung!"}.items() if not k.startswith(("letzte", "joker"))})
 
 
 def band(x, sr, lo, hi, soft=1.0):
@@ -72,6 +75,8 @@ def main():
     voice = PiperVoice.load(sys.argv[1])
     cfg = SynthesisConfig(length_scale=0.80, noise_scale=0.5, noise_w_scale=0.333)
     for i, (name, text) in enumerate(LINES.items()):
+        if sys.argv[2:] and name not in sys.argv[2:]:
+            continue
         parts = list(voice.synthesize(text, cfg))
         sr = parts[0].sample_rate
         y = radio(np.concatenate([p.audio_float_array for p in parts]).astype(float), sr, np.random.default_rng(100 + i))
