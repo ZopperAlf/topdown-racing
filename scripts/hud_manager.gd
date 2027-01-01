@@ -14,6 +14,7 @@ signal scenario_cycle_requested
 signal weather_cycle_requested
 signal night_toggled
 signal stage_selected(index: int)
+signal menu_mode_opened(mode: int)
 signal car_selected(index: int)
 signal ai_car_cycle_requested(slot: int)
 signal ai_cars_randomize_requested
@@ -27,7 +28,6 @@ signal graphics_quality_selected(quality: int)
 const CarCatalogScript := preload("res://scripts/car_catalog.gd")
 
 var _menu_root: Control
-var _menu_best_lbl: Label
 var _fullscreen_btn: Button
 var _fullscreen_hint_lbl: Label
 var _web_fs_supported: bool = false
@@ -55,8 +55,6 @@ var _preview_car_id: String = ""
 var _ai_panel: PanelContainer
 var _ai_hdr_lbl: Label
 var _ai_rand_btn: Button
-var _ai_toggle_btn: Button
-var _ai_expanded: bool = false
 var _ai_row: BoxContainer
 var _ai_car_btns: Array[Button] = []
 var _ai_car_indices: Array[int] = [0, 2, 3]
@@ -71,11 +69,25 @@ var _stage_desc_lbl: Label
 var _stage_best_lbl: Label
 var _stage_hdr_lbl: Label
 var _stage_row: BoxContainer
-var _rally_cta_btn: Button
-var _race_btn: Button
-var _tt_btn: Button
-var _endurance_btn: Button
-var _endurance_diff_btn: Button
+var _start_btn: Button
+var _menu_back_btn: Button
+
+## Menu step 1 picks the mode, step 2 shows only the options of that mode. "mode" = Main.GameMode value.
+const MENU_MODES: Array[Dictionary] = [
+	{ "mode": 2, "title": "RALLYE", "desc": "4 Etappen gegen die Uhr", "options": "ETAPPE & BEDINGUNGEN", "col": BauhausPalette.YELLOW, "fg": BauhausPalette.INK },
+	{ "mode": 0, "title": "RENNEN", "desc": "3 Runden, 3 KI-Gegner", "options": "GEGNER & BEDINGUNGEN", "col": BauhausPalette.RED, "fg": BauhausPalette.CREAM },
+	{ "mode": 1, "title": "ZEITFAHREN", "desc": "Gegen deinen Geist", "options": "BEDINGUNGEN", "col": Color("#2F5878"), "fg": BauhausPalette.CREAM },
+	{ "mode": 3, "title": "AUSDAUER", "desc": "Zufallsstrecke auf Zeit", "options": "SCHWIERIGKEIT & BEDINGUNGEN", "col": Color("#2E755C"), "fg": BauhausPalette.CREAM },
+]
+var _mode_page: GridContainer
+var _mode_tiles: Array[Button] = []
+var _mode_titles: Array[Label] = []
+var _mode_descs: Array[Label] = []
+var _menu_sel: int = 0 # index into MENU_MODES
+var _menu_setup_open: bool = false
+var _tt_best: float = INF
+var _stage_best: float = INF
+var _endurance_best_m: float = 0.0
 var _endurance_diff_btns: Array[Button] = []
 var _endurance_diff_idx: int = 1
 var _scenario_btn: Button
@@ -87,8 +99,6 @@ var _menu_cols: BoxContainer
 var _menu_left_col: VBoxContainer
 var _menu_hdr_row: HBoxContainer
 var _menu_rule: ColorRect
-var _menu_secondary_row: HBoxContainer
-var _menu_ai_row_wrap: HBoxContainer
 var _car_name_row: HBoxContainer
 var _car_top_row: HBoxContainer
 var _hud_root: Control
@@ -423,7 +433,6 @@ var _touch_ui_on: bool = false
 var _menu_box: PanelContainer
 var _menu_kicker: Label
 var _menu_title: Label
-var _menu_btn_row: BoxContainer
 var _menu_ctrl_lbl: Label
 var _speed_unit_lbl: Label
 var _banner_center: CenterContainer
@@ -437,7 +446,6 @@ var _tl_box: HBoxContainer
 var _br_box: VBoxContainer
 var _min_font: int = 0 # smallest readable font on phones (viewport units)
 var _min_tap: float = 0.0 # smallest comfortable touch target (viewport units)
-var _menu_buttons: Array[Button] = []
 var _finish_buttons: Array[Button] = []
 var _pause_buttons: Array[Button] = []
 var _pacenote_panel: PanelContainer
@@ -467,7 +475,7 @@ func _ready() -> void:
 	_build_loading()
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
-	show_menu(INF)
+	show_menu()
 
 func _make_label(text: String, font_size: int, color: Color = BauhausPalette.CREAM, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
@@ -533,7 +541,7 @@ func _build_menu() -> void:
 	title_vb.add_theme_constant_override("separation", 2)
 	hdr_row.add_child(title_vb)
 
-	var kicker := _make_label("NORDIC GOLDEN HOUR  ·  RALLYE", 12, BauhausPalette.YELLOW)
+	var kicker := _make_label("MODUS WÄHLEN", 12, BauhausPalette.YELLOW)
 	_menu_kicker = kicker
 	title_vb.add_child(kicker)
 
@@ -548,8 +556,6 @@ func _build_menu() -> void:
 	rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	title_vb.add_child(rule)
 
-	_menu_best_lbl = _make_label("REKORD  --:--.--", 12, Color(0.92, 0.88, 0.80, 0.72), HORIZONTAL_ALIGNMENT_RIGHT)
-	_menu_best_lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	var hdr_right_vb := VBoxContainer.new()
 	hdr_right_vb.alignment = BoxContainer.ALIGNMENT_END
 	hdr_right_vb.add_theme_constant_override("separation", 6)
@@ -575,16 +581,24 @@ func _build_menu() -> void:
 	_settings_open_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	_settings_open_btn.pressed.connect(open_settings)
 	hdr_btns.add_child(_settings_open_btn)
-	hdr_right_vb.add_child(_menu_best_lbl)
 	_init_web_fullscreen()
 
+	# --- STEP 1: MODE TILES ---
+	_mode_page = GridContainer.new()
+	_mode_page.add_theme_constant_override("h_separation", 14)
+	_mode_page.add_theme_constant_override("v_separation", 14)
+	outer_vb.add_child(_mode_page)
+	for i in range(MENU_MODES.size()):
+		_add_mode_tile(i)
+
+	# --- STEP 2: OPTIONS OF THE CHOSEN MODE + CAR ---
 	# Responsive 2-column content area (stacks cleanly vertically in Mobile Portrait!)
 	var cols := BoxContainer.new()
 	_menu_cols = cols
 	cols.add_theme_constant_override("separation", 18)
 	outer_vb.add_child(cols)
 
-	# --- LEFT COLUMN: RALLYE HERO + SECONDARY MODES + COLLAPSIBLE AI ---
+	# --- LEFT COLUMN: OPTIONS + START ---
 	var left_col := VBoxContainer.new()
 	_menu_left_col = left_col
 	left_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -592,18 +606,14 @@ func _build_menu() -> void:
 	left_col.add_theme_constant_override("separation", 10)
 	cols.add_child(left_col)
 
-	# HERO RALLYE CARD (Golden-ochre border, stage selector + bold primary CTA!)
 	_stage_panel = PanelContainer.new()
-	var st_sb := BauhausPalette.make_stylebox(
-		Color(0.22, 0.16, 0.08, 0.76),
-		Color(BauhausPalette.YELLOW.r, BauhausPalette.YELLOW.g, BauhausPalette.YELLOW.b, 0.65),
-		2, Vector2(0, 6), 10
-	)
+	var st_sb := BauhausPalette.make_stylebox(Color(0.10, 0.11, 0.14, 0.76), HAIRLINE, 1, Vector2.ZERO, 10)
 	st_sb.content_margin_left = 14
 	st_sb.content_margin_right = 14
 	st_sb.content_margin_top = 12
 	st_sb.content_margin_bottom = 12
 	_stage_panel.add_theme_stylebox_override("panel", st_sb)
+	_stage_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_col.add_child(_stage_panel)
 
 	var st_card_vb := VBoxContainer.new()
@@ -613,7 +623,7 @@ func _build_menu() -> void:
 	var st_top_hdr := HBoxContainer.new()
 	st_top_hdr.add_theme_constant_override("separation", 8)
 	st_card_vb.add_child(st_top_hdr)
-	_stage_hdr_lbl = _make_label("HAUPTMODUS  ·  ETAPPEN-RALLYE", 11, BauhausPalette.YELLOW)
+	_stage_hdr_lbl = _make_label("", 11, BauhausPalette.YELLOW)
 	_stage_hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	st_top_hdr.add_child(_stage_hdr_lbl)
 	_stage_best_lbl = _make_label("BEST --:--.--", 11, Color(0.95, 0.88, 0.68, 0.90), HORIZONTAL_ALIGNMENT_RIGHT)
@@ -663,7 +673,51 @@ func _build_menu() -> void:
 	_stage_next_btn.pressed.connect(func(): stage_selected.emit(_sel_stage_idx + 1))
 	st_row.add_child(_stage_next_btn)
 
-	# Compact Biome/Scenario, Allowed-Weather & Night toggle pills right inside the Rallye hero card
+	_endurance_row = HBoxContainer.new()
+	_endurance_row.add_theme_constant_override("separation", 6)
+	st_card_vb.add_child(_endurance_row)
+	_endurance_diff_btns.clear()
+	for di in range(TrackBuilder.ENDURANCE_DIFFICULTIES.size()):
+		var d_cap: int = di
+		var db := _make_button(str(TrackBuilder.ENDURANCE_DIFFICULTIES[di]["label"]), Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 14)
+		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		db.pressed.connect(func():
+			set_endurance_difficulty(d_cap)
+			endurance_diff_selected.emit(d_cap)
+		)
+		_endurance_row.add_child(db)
+		_endurance_diff_btns.append(db)
+	set_endurance_difficulty(_endurance_diff_idx)
+
+	_ai_panel = PanelContainer.new()
+	_ai_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	st_card_vb.add_child(_ai_panel)
+	var ap_vb := VBoxContainer.new()
+	ap_vb.add_theme_constant_override("separation", 6)
+	_ai_panel.add_child(ap_vb)
+	var ai_hdr := HBoxContainer.new()
+	ai_hdr.add_theme_constant_override("separation", 8)
+	ap_vb.add_child(ai_hdr)
+	_ai_hdr_lbl = _make_label("KI-AUTOS  ·  ANTIPPEN ZUM WECHSELN", 11, Color(0.92, 0.88, 0.80, 0.78))
+	_ai_hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ai_hdr.add_child(_ai_hdr_lbl)
+	_ai_rand_btn = _make_button("ZUFALL", Color(0.22, 0.27, 0.34, 0.90), BauhausPalette.YELLOW, 12)
+	_ai_rand_btn.pressed.connect(func(): ai_cars_randomize_requested.emit())
+	ai_hdr.add_child(_ai_rand_btn)
+	_ai_row = BoxContainer.new()
+	_ai_row.add_theme_constant_override("separation", 8)
+	ap_vb.add_child(_ai_row)
+	_ai_car_btns.clear()
+	for slot_i in range(3):
+		var slot_cap: int = slot_i
+		var ab := _make_button("KI %d" % (slot_i + 1), Color(0.14, 0.16, 0.20, 0.92), BauhausPalette.CREAM, 12)
+		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ab.pressed.connect(func(): ai_car_cycle_requested.emit(slot_cap))
+		_ai_row.add_child(ab)
+		_ai_car_btns.append(ab)
+	set_ai_cars(_ai_car_indices)
+
+	# Biome, allowed weather & night apply to every mode
 	_env_row = HBoxContainer.new()
 	_env_row.add_theme_constant_override("separation", 6)
 	st_card_vb.add_child(_env_row)
@@ -689,116 +743,25 @@ func _build_menu() -> void:
 	_night_btn.pressed.connect(func(): night_toggled.emit())
 	_env_row.add_child(_night_btn)
 
-	# Bold primary hero CTA!
-	var b_rally := _make_button("RALLYE STARTEN", BauhausPalette.YELLOW, BauhausPalette.INK, 22)
-	_rally_cta_btn = b_rally
-	b_rally.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_rally.custom_minimum_size = Vector2(0, 58)
-	b_rally.pressed.connect(func(): start_rally_pressed.emit())
-	st_card_vb.add_child(b_rally)
+	# Empty space instead of stretched rows when the car card is taller
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	st_card_vb.add_child(gap)
+
+	var cta_row := HBoxContainer.new()
+	cta_row.add_theme_constant_override("separation", 10)
+	st_card_vb.add_child(cta_row)
+
+	_menu_back_btn = _make_button("‹ ZURÜCK", Color(0.20, 0.23, 0.28, 0.92), BauhausPalette.CREAM, 14)
+	_menu_back_btn.pressed.connect(close_menu_setup)
+	cta_row.add_child(_menu_back_btn)
+
+	_start_btn = _make_button("STARTEN", BauhausPalette.YELLOW, BauhausPalette.INK, 22)
+	_start_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_start_btn.pressed.connect(_emit_start)
+	cta_row.add_child(_start_btn)
 
 	set_selected_stage(0, INF)
-
-	# Secondary Modes Row: RENNEN · 3 KI (+ compact KI toggle) & ZEITFAHREN
-	var sec_row := HBoxContainer.new()
-	_menu_secondary_row = sec_row
-	_menu_btn_row = sec_row
-	sec_row.add_theme_constant_override("separation", 10)
-	left_col.add_child(sec_row)
-
-	var b_race := _make_button("RENNEN · 3 KI", BauhausPalette.RED, BauhausPalette.CREAM, 15)
-	_race_btn = b_race
-	b_race.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_race.custom_minimum_size = Vector2(0, 46)
-	b_race.pressed.connect(func(): start_race_pressed.emit())
-	sec_row.add_child(b_race)
-
-	_ai_toggle_btn = _make_button("KI +", Color(0.20, 0.23, 0.28, 0.92), BauhausPalette.CREAM, 14)
-	_ai_toggle_btn.custom_minimum_size = Vector2(78, 46)
-	_ai_toggle_btn.pressed.connect(_toggle_ai_drawer)
-	sec_row.add_child(_ai_toggle_btn)
-
-	var b_tt := _make_button("ZEITFAHREN", Color(0.20, 0.34, 0.46, 0.92), BauhausPalette.CREAM, 15)
-	_tt_btn = b_tt
-	b_tt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_tt.custom_minimum_size = Vector2(0, 46)
-	b_tt.pressed.connect(func(): start_time_trial_pressed.emit())
-	sec_row.add_child(b_tt)
-
-	# Dedicated Randomized Endurance Mode Row with 3 direct difficulty buttons!
-	_endurance_row = HBoxContainer.new()
-	_endurance_row.add_theme_constant_override("separation", 6)
-	left_col.add_child(_endurance_row)
-
-	var b_end := _make_button("AUSDAUER · ZUFALL", Color(0.18, 0.46, 0.36, 0.94), BauhausPalette.CREAM, 14)
-	_endurance_btn = b_end
-	b_end.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_end.size_flags_stretch_ratio = 1.25
-	b_end.custom_minimum_size = Vector2(0, 44)
-	b_end.pressed.connect(func(): start_endurance_pressed.emit())
-	_endurance_row.add_child(b_end)
-
-	_endurance_diff_btns.clear()
-	for di in range(TrackBuilder.ENDURANCE_DIFFICULTIES.size()):
-		var d_cap: int = di
-		var d_cfg: Dictionary = TrackBuilder.ENDURANCE_DIFFICULTIES[di]
-		var db := _make_button(str(d_cfg["label"]), Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 11)
-		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		db.size_flags_stretch_ratio = 0.62
-		db.custom_minimum_size = Vector2(0, 44)
-		db.pressed.connect(func():
-			set_endurance_difficulty(d_cap)
-			endurance_diff_selected.emit(d_cap)
-		)
-		_endurance_row.add_child(db)
-		_endurance_diff_btns.append(db)
-	_endurance_diff_btn = _endurance_diff_btns[1] if _endurance_diff_btns.size() > 1 else null
-	set_endurance_difficulty(_endurance_diff_idx)
-
-	# Collapsible AI opponent selector strip (hidden by default so Rallye stays clean!)
-	_ai_panel = PanelContainer.new()
-	var ap_sb := BauhausPalette.make_stylebox(Color(1.0, 1.0, 1.0, 0.05), HAIRLINE, 1, Vector2.ZERO, 8)
-	ap_sb.content_margin_left = 12
-	ap_sb.content_margin_right = 12
-	ap_sb.content_margin_top = 8
-	ap_sb.content_margin_bottom = 8
-	_ai_panel.add_theme_stylebox_override("panel", ap_sb)
-	_ai_panel.visible = false
-	left_col.add_child(_ai_panel)
-
-	var ap_vb := VBoxContainer.new()
-	ap_vb.add_theme_constant_override("separation", 6)
-	_ai_panel.add_child(ap_vb)
-
-	var ai_hdr := HBoxContainer.new()
-	_menu_ai_row_wrap = ai_hdr
-	ai_hdr.add_theme_constant_override("separation", 8)
-	ap_vb.add_child(ai_hdr)
-
-	_ai_hdr_lbl = _make_label("KI-GEGNER  ·  ANTIPPEN ZUM ÄNDERN", 11, Color(0.92, 0.88, 0.80, 0.78))
-	_ai_hdr_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ai_hdr.add_child(_ai_hdr_lbl)
-
-	_ai_rand_btn = _make_button("ZUFALL", Color(0.22, 0.27, 0.34, 0.90), BauhausPalette.YELLOW, 12)
-	_ai_rand_btn.custom_minimum_size = Vector2(96, 30)
-	_ai_rand_btn.pressed.connect(func(): ai_cars_randomize_requested.emit())
-	ai_hdr.add_child(_ai_rand_btn)
-
-	_ai_row = BoxContainer.new()
-	_ai_row.add_theme_constant_override("separation", 8)
-	ap_vb.add_child(_ai_row)
-
-	_ai_car_btns.clear()
-	for slot_i in range(3):
-		var slot_cap: int = slot_i
-		var ab := _make_button("KI %d" % (slot_i + 1), Color(0.14, 0.16, 0.20, 0.92), BauhausPalette.CREAM, 12)
-		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ab.custom_minimum_size = Vector2(0, 34)
-		ab.pressed.connect(func(): ai_car_cycle_requested.emit(slot_cap))
-		_ai_row.add_child(ab)
-		_ai_car_btns.append(ab)
-
-	set_ai_cars(_ai_car_indices)
 
 	# --- RIGHT COLUMN: COMPACT 3D VEHICLE SHOWCASE CARD ---
 	_car_panel = PanelContainer.new()
@@ -899,20 +862,85 @@ func _build_menu() -> void:
 
 	set_selected_car(_sel_car_idx)
 
-	# Clear focus chain (spatial D-Pad / Stick / Arrow / WASD navigation handles ALL layouts automatically!)
-	_menu_buttons = [b_rally, b_race, b_tt]
-
 	var ctrl_lbl := _make_label("WASD / Pfeile / Stick / D-Pad  ·  Enter / A / R2  OK  ·  Q/E / L1/R1  Auto  ·  R  Reset", 11, Color(0.92, 0.88, 0.80, 0.56))
 	_menu_ctrl_lbl = ctrl_lbl
 	outer_vb.add_child(ctrl_lbl)
 
-func _toggle_ai_drawer() -> void:
-	_ai_expanded = not _ai_expanded
-	if _ai_panel:
-		_ai_panel.visible = _ai_expanded
-	if _ai_toggle_btn:
-		_ai_toggle_btn.text = "KI –" if _ai_expanded else "KI +"
-	_update_drawer_space()
+func _add_mode_tile(i: int) -> void:
+	var cfg: Dictionary = MENU_MODES[i]
+	var tile := _make_button("", cfg["col"])
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tile.accessibility_name = str(cfg["title"])
+	tile.pressed.connect(open_menu_setup.bind(i))
+	_mode_page.add_child(tile)
+	_mode_tiles.append(tile)
+	var vb := VBoxContainer.new()
+	vb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 16)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_child(vb)
+	var fg: Color = cfg["fg"]
+	var t := _make_label(str(cfg["title"]), 24, fg)
+	var d := _make_label(str(cfg["desc"]), 14, Color(fg, 0.88))
+	d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for l: Label in [t, d]:
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		vb.add_child(l)
+	_mode_titles.append(t)
+	_mode_descs.append(d)
+
+func open_menu_setup(i: int) -> void:
+	_menu_sel = i
+	_menu_setup_open = true
+	var cfg: Dictionary = MENU_MODES[i]
+	_start_btn.text = str(cfg["title"]) + " STARTEN"
+	for st: Array in [["normal", 0.0], ["hover", 0.12], ["focus", 0.14], ["pressed", -0.10]]:
+		var sb := (_start_btn.get_theme_stylebox(st[0]) as StyleBoxFlat).duplicate() as StyleBoxFlat
+		var c: Color = cfg["col"]
+		sb.bg_color = c.lightened(st[1]) if st[1] >= 0.0 else c.darkened(-st[1])
+		_start_btn.add_theme_stylebox_override(st[0], sb)
+	for fc: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		_start_btn.add_theme_color_override(fc, cfg["fg"])
+	_refresh_menu_step()
+	menu_mode_opened.emit(int(cfg["mode"]))
+	_start_btn.grab_focus()
+
+func close_menu_setup() -> void:
+	_menu_setup_open = false
+	_refresh_menu_step()
+	_mode_tiles[_menu_sel].grab_focus()
+
+func _refresh_menu_step() -> void:
+	var cfg: Dictionary = MENU_MODES[_menu_sel]
+	var mode: int = int(cfg["mode"])
+	_mode_page.visible = not _menu_setup_open
+	_menu_cols.visible = _menu_setup_open
+	_menu_kicker.text = "BAUHAUS GP" if _menu_setup_open else "MODUS WÄHLEN"
+	_menu_title.text = str(cfg["title"]) if _menu_setup_open else "BAUHAUS GP"
+	_stage_hdr_lbl.text = str(cfg["options"])
+	_stage_row.visible = mode == 2
+	_ai_panel.visible = mode == 0
+	_endurance_row.visible = mode == 3
+	_refresh_menu_record()
+
+func _refresh_menu_record() -> void:
+	match int(MENU_MODES[_menu_sel]["mode"]):
+		0: _stage_best_lbl.text = ""
+		1: _stage_best_lbl.text = "BEST " + format_time(_tt_best)
+		2: _stage_best_lbl.text = "BEST " + format_time(_stage_best)
+		3: _stage_best_lbl.text = "REKORD %d m" % int(roundf(_endurance_best_m))
+
+func set_menu_records(tt_best: float, endurance_best_m: float) -> void:
+	_tt_best = tt_best
+	_endurance_best_m = endurance_best_m
+	_refresh_menu_record()
+
+func _emit_start() -> void:
+	match int(MENU_MODES[_menu_sel]["mode"]):
+		0: start_race_pressed.emit()
+		1: start_time_trial_pressed.emit()
+		2: start_rally_pressed.emit()
+		3: start_endurance_pressed.emit()
 
 func _build_hud() -> void:
 	_hud_root = Control.new()
@@ -1425,18 +1453,17 @@ func _get_active_nav_buttons() -> Array[Button]:
 			if fb != null and fb.is_visible_in_tree():
 				out.append(fb)
 	elif _menu_root and _menu_root.visible:
-		for b: Button in [_stage_prev_btn, _stage_next_btn, _scenario_btn, _weather_btn, _night_btn, _rally_cta_btn, _race_btn, _ai_toggle_btn, _tt_btn, _endurance_btn, _car_prev_btn, _car_next_btn, _settings_open_btn, _fullscreen_btn]:
+		var menu_btns: Array[Button] = []
+		if _menu_setup_open:
+			menu_btns.append_array([_start_btn, _menu_back_btn, _stage_prev_btn, _stage_next_btn, _scenario_btn, _weather_btn, _night_btn, _ai_rand_btn, _car_prev_btn, _car_next_btn])
+			menu_btns.append_array(_endurance_diff_btns)
+			menu_btns.append_array(_ai_car_btns)
+		else:
+			menu_btns.append_array(_mode_tiles)
+		menu_btns.append_array([_settings_open_btn, _fullscreen_btn])
+		for b: Button in menu_btns:
 			if b != null and b.is_visible_in_tree():
 				out.append(b)
-		for db: Button in _endurance_diff_btns:
-			if db != null and db.is_visible_in_tree():
-				out.append(db)
-		if _ai_expanded:
-			if _ai_rand_btn != null and _ai_rand_btn.is_visible_in_tree():
-				out.append(_ai_rand_btn)
-			for ab: Button in _ai_car_btns:
-				if ab != null and ab.is_visible_in_tree():
-					out.append(ab)
 	return out
 
 func _move_focus_dir(dir: Vector2) -> void:
@@ -1504,10 +1531,8 @@ func _handle_menu_back() -> void:
 	elif _finish_root and _finish_root.visible:
 		menu_pressed.emit()
 	elif _menu_root and _menu_root.visible:
-		if _ai_expanded:
-			_toggle_ai_drawer()
-			if _ai_toggle_btn:
-				_ai_toggle_btn.grab_focus()
+		if _menu_setup_open:
+			close_menu_setup()
 
 func _input(event: InputEvent) -> void:
 	# Full Keyboard (WASD/Arrows/Q/E/Enter) + Controller (D-Pad/Stick/L1/R1/A-Cross/R2-Gas/B-Circle)!
@@ -1523,7 +1548,7 @@ func _input(event: InputEvent) -> void:
 			_handle_menu_back()
 			get_viewport().set_input_as_handled()
 			return
-		if _menu_root.visible and not _settings_root.visible:
+		if _menu_root.visible and _menu_setup_open and not _settings_root.visible:
 			if ke.keycode == KEY_Q:
 				car_selected.emit(_sel_car_idx - 1)
 				get_viewport().set_input_as_handled()
@@ -1542,7 +1567,7 @@ func _input(event: InputEvent) -> void:
 			_move_focus_dir(Vector2.DOWN); get_viewport().set_input_as_handled()
 		elif ke.keycode == KEY_ENTER or ke.keycode == KEY_KP_ENTER or ke.keycode == KEY_SPACE:
 			_confirm_focused(); get_viewport().set_input_as_handled()
-		elif ke.keycode == KEY_ESCAPE and _menu_root.visible and _ai_expanded:
+		elif ke.keycode == KEY_ESCAPE and _menu_root.visible and _menu_setup_open:
 			_handle_menu_back(); get_viewport().set_input_as_handled()
 		return
 
@@ -1554,7 +1579,7 @@ func _input(event: InputEvent) -> void:
 			_handle_menu_back()
 			get_viewport().set_input_as_handled()
 			return
-		if _menu_root.visible and not _settings_root.visible:
+		if _menu_root.visible and _menu_setup_open and not _settings_root.visible:
 			if jb.button_index == JOY_BUTTON_LEFT_SHOULDER:
 				car_selected.emit(_sel_car_idx - 1)
 				get_viewport().set_input_as_handled()
@@ -1690,32 +1715,20 @@ func _rebuild_preview_car(spec: Dictionary) -> void:
 	var body_col: Color = spec.get("body", BauhausPalette.RED) as Color
 	var acc_col: Color = spec.get("accent", BauhausPalette.CREAM) as Color
 	var model_path: String = str(spec.get("model", "res://assets/models/car_body.glb"))
-	var body_scene := load(model_path) as PackedScene
-	if body_scene == null:
-		body_scene = load("res://assets/models/car_body.glb") as PackedScene
-	if body_scene:
-		var bi := body_scene.instantiate() as Node3D
-		BauhausPalette.recolor_car_model(bi, body_col, acc_col)
-		_preview_car_holder.add_child(bi)
+	var body := CarModel.create_body(model_path, body_col, acc_col)
+	if body != null:
+		_preview_car_holder.add_child(body)
 
-	var wheel_scene := load("res://assets/models/car_wheel.glb") as PackedScene
-	if wheel_scene:
-		var wx: float = float(spec.get("wheel_x", 0.96))
-		var fz: float = float(spec.get("front_z", -1.15))
-		var rz: float = float(spec.get("rear_z", 1.10))
-		var ws: float = float(spec.get("wheel_scale", 1.0))
-		var wpos: Array[Vector3] = [
-			Vector3(-wx, 0.35 * ws, fz),
-			Vector3( wx, 0.35 * ws, fz),
-			Vector3(-wx, 0.35 * ws, rz),
-			Vector3( wx, 0.35 * ws, rz),
-		]
-		for wp: Vector3 in wpos:
-			var wi := wheel_scene.instantiate() as Node3D
-			wi.position = wp
-			wi.scale = Vector3.ONE * ws
-			BauhausPalette.recolor_car_model(wi, body_col, acc_col)
-			_preview_car_holder.add_child(wi)
+	var wx: float = float(spec.get("wheel_x", 0.96))
+	var fz: float = float(spec.get("front_z", -1.15))
+	var rz: float = float(spec.get("rear_z", 1.10))
+	var ws: float = float(spec.get("wheel_scale", 1.0))
+	for wp: Vector3 in [Vector3(-wx, 0.35 * ws, fz), Vector3(wx, 0.35 * ws, fz), Vector3(-wx, 0.35 * ws, rz), Vector3(wx, 0.35 * ws, rz)]:
+		var wheel := CarModel.create(CarModel.WHEEL_PATH, body_col, acc_col)
+		if wheel != null:
+			wheel.position = wp
+			wheel.scale = Vector3.ONE * ws
+			_preview_car_holder.add_child(wheel)
 
 func _process(delta: float) -> void:
 	if _menu_input_guard > 0.0:
@@ -1761,7 +1774,7 @@ func format_time(t: float) -> String:
 	var cs := int(fmod(t * 100.0, 100.0))
 	return "%02d:%02d.%02d" % [mins, secs, cs]
 
-func show_menu(best_time: float) -> void:
+func show_menu() -> void:
 	_menu_root.visible = true
 	_hud_root.visible = false
 	_finish_root.visible = false
@@ -1772,9 +1785,9 @@ func show_menu(best_time: float) -> void:
 	_menu_input_guard = 0.30
 	_joy_r2_held = _is_any_r2_pressed()
 	_joy_nav_dir = Vector2.ZERO
-	_menu_best_lbl.text = "ZEITFAHREN-BEST  ·  " + format_time(best_time)
-	if not _menu_buttons.is_empty():
-		_menu_buttons[0].call_deferred("grab_focus")
+	_menu_setup_open = false
+	_refresh_menu_step()
+	_mode_tiles[_menu_sel].call_deferred("grab_focus")
 
 func update_pacenote(note: Dictionary) -> void:
 	if not bool(note.get("active", false)):
@@ -2112,8 +2125,9 @@ func set_selected_stage(idx: int, stage_best: float) -> void:
 		_stage_name_lbl.text = "%d/%d · %s" % [_sel_stage_idx + 1, n, str(cfg.get("name", ""))]
 	if _stage_desc_lbl:
 		_stage_desc_lbl.text = str(cfg.get("desc", ""))
+	_stage_best = stage_best
 	if _stage_best_lbl:
-		_stage_best_lbl.text = "BEST " + format_time(stage_best)
+		_refresh_menu_record()
 
 func set_ai_cars(indices: Array[int]) -> void:
 	_ai_car_indices = indices.duplicate()
@@ -2147,6 +2161,10 @@ func _is_mobile_mode() -> bool:
 func _set_fs(node: Control, sz: int) -> void:
 	if node:
 		node.add_theme_font_size_override("font_size", maxi(sz, _min_font))
+
+## Font size given directly in CSS px on phones, in viewport units on desktop.
+func _set_css(node: Control, desktop_px: int, phone_css: float, unit: float) -> void:
+	_set_fs(node, desktop_px if _min_font == 0 else int(phone_css * unit))
 
 ## Phones: no button smaller than a fingertip (44 CSS px), whatever its base layout size is.
 func _apply_touch_targets(node: Node) -> void:
@@ -2277,14 +2295,24 @@ func _apply_responsive_layout() -> void:
 
 	_set_fs(_menu_kicker, 30 if is_port else (18 if is_mob else 12))
 	_set_fs(_menu_title, 86 if is_port else (58 if is_mob else 44))
-	_set_fs(_menu_best_lbl, 28 if is_port else (17 if is_mob else 12))
 	_set_fs(_menu_ctrl_lbl, 26 if is_port else (16 if is_mob else 11))
 
-	# Hero Rallye card
+	# Step 1: mode tiles
+	_mode_page.columns = 1 if is_port else 4
+	for i in range(_mode_tiles.size()):
+		var pad: float = 14.0 * unit if is_mob else 20.0
+		var tile_box := _mode_titles[i].get_parent() as Control
+		tile_box.offset_left = pad
+		tile_box.offset_right = -pad
+		_set_css(_mode_titles[i], 24, 20.0, unit)
+		_set_css(_mode_descs[i], 14, 12.0, unit)
+		_mode_tiles[i].custom_minimum_size = Vector2(0.0, 76.0 * unit if is_port else (minf(112.0 * unit, vp.y * 0.34) if is_mob else 128.0))
+
+	# Step 2: options card
 	_set_fs(_stage_hdr_lbl, 26 if is_port else (16 if is_mob else 11))
 	_set_fs(_stage_best_lbl, 26 if is_port else (16 if is_mob else 11))
 	_set_fs(_stage_badge_lbl, 26 if is_port else (17 if is_mob else 11))
-	_set_fs(_stage_name_lbl, 40 if is_port else (26 if is_mob else 18))
+	_set_css(_stage_name_lbl, 18, 16.0, unit)
 	_set_fs(_stage_desc_lbl, 25 if is_port else (16 if is_mob else 11))
 	if _stage_prev_btn:
 		_set_fs(_stage_prev_btn, 44 if is_port else (26 if is_mob else 18))
@@ -2292,37 +2320,23 @@ func _apply_responsive_layout() -> void:
 	if _stage_next_btn:
 		_set_fs(_stage_next_btn, 44 if is_port else (26 if is_mob else 18))
 		_stage_next_btn.custom_minimum_size = Vector2(104.0, 100.0) if is_port else (Vector2(66.0, 60.0) if is_mob else Vector2(44.0, 44.0))
-	if _rally_cta_btn:
-		_set_fs(_rally_cta_btn, 48 if is_port else (30 if is_mob else 22))
-		_rally_cta_btn.custom_minimum_size = Vector2(0.0, 134.0 if is_port else (82.0 if is_mob else 58.0))
-
-	# Secondary mode buttons + AI drawer toggle
-	if _race_btn:
-		_set_fs(_race_btn, 36 if is_port else (22 if is_mob else 15))
-		_race_btn.custom_minimum_size = Vector2(0.0, 104.0 if is_port else (66.0 if is_mob else 46.0))
-	if _tt_btn:
-		_set_fs(_tt_btn, 36 if is_port else (22 if is_mob else 15))
-		_tt_btn.custom_minimum_size = Vector2(0.0, 104.0 if is_port else (66.0 if is_mob else 46.0))
+	_set_css(_start_btn, 22, 19.0, unit)
+	_start_btn.custom_minimum_size = Vector2(0.0, 52.0 * unit if is_port else 58.0)
+	_set_css(_menu_back_btn, 14, 14.0, unit)
+	_menu_back_btn.custom_minimum_size = Vector2(0.0, 58.0)
 	if _scenario_btn:
-		_set_fs(_scenario_btn, 24 if is_port else (16 if is_mob else 12))
+		_set_css(_scenario_btn, 13, 13.0, unit)
 		_scenario_btn.custom_minimum_size = Vector2(0.0, 82.0 if is_port else (54.0 if is_mob else 38.0))
 	if _weather_btn:
-		_set_fs(_weather_btn, 24 if is_port else (16 if is_mob else 12))
+		_set_css(_weather_btn, 13, 13.0, unit)
 		_weather_btn.custom_minimum_size = Vector2(0.0, 82.0 if is_port else (54.0 if is_mob else 38.0))
 	if _night_btn:
-		_set_fs(_night_btn, 24 if is_port else (16 if is_mob else 12))
+		_set_css(_night_btn, 13, 13.0, unit)
 		_night_btn.custom_minimum_size = Vector2(0.0, 82.0 if is_port else (54.0 if is_mob else 38.0))
-	if _endurance_btn:
-		_set_fs(_endurance_btn, 28 if is_port else (19 if is_mob else 14))
-		_endurance_btn.custom_minimum_size = Vector2(0.0, 96.0 if is_port else (62.0 if is_mob else 44.0))
 	for db: Button in _endurance_diff_btns:
-		_set_fs(db, 22 if is_port else (15 if is_mob else 11))
+		_set_css(db, 14, 14.0, unit)
 		db.custom_minimum_size = Vector2(0.0, 96.0 if is_port else (62.0 if is_mob else 44.0))
-	if _ai_toggle_btn:
-		_set_fs(_ai_toggle_btn, 32 if is_port else (20 if is_mob else 14))
-		_ai_toggle_btn.custom_minimum_size = Vector2(168.0 if is_port else (112.0 if is_mob else 78.0), 104.0 if is_port else (66.0 if is_mob else 46.0))
-
-	# Collapsible AI opponent strip
+	# AI opponents
 	_set_fs(_ai_hdr_lbl, 24 if is_port else (15 if is_mob else 11))
 	if _ai_rand_btn:
 		_set_fs(_ai_rand_btn, 28 if is_port else (18 if is_mob else 12))
@@ -2335,7 +2349,7 @@ func _apply_responsive_layout() -> void:
 
 	# Vehicle showcase card
 	_set_fs(_car_tier_lbl, 34 if is_port else (22 if is_mob else 16))
-	_set_fs(_car_name_lbl, 38 if is_port else (24 if is_mob else 17))
+	_set_css(_car_name_lbl, 17, 16.0, unit)
 	_set_fs(_car_tag_lbl, 24 if is_port else (15 if is_mob else 11))
 	_set_fs(_car_kmh_lbl, 30 if is_port else (19 if is_mob else 12))
 	if _car_prev_btn:
@@ -2356,10 +2370,7 @@ func _apply_responsive_layout() -> void:
 
 	if _menu_ctrl_lbl:
 		_menu_ctrl_lbl.visible = not is_mob
-		if profile == "mobile_landscape":
-			_menu_ctrl_lbl.text = "Lenken = Sliden  ·  Anbremsen = Drift"
-		else:
-			_menu_ctrl_lbl.text = "WASD / Pfeile / Controller  ·  Enter / A / R2  OK  ·  Q/E  Auto  ·  R  Reset"
+		_menu_ctrl_lbl.text = "WASD / Pfeile / Controller  ·  Enter / A / R2  OK  ·  Esc / B  Zurück  ·  Q/E  Auto  ·  R  Reset"
 		_menu_ctrl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	# 2. Active HUD typography
@@ -2440,16 +2451,7 @@ func _apply_responsive_layout() -> void:
 	if is_mob:
 		for root: Control in [_menu_root, _pause_root, _finish_root, _settings_root]:
 			_apply_touch_targets(root)
-	_update_drawer_space()
 	_relayout_bottom_hud()
-
-## Phones: the opened AI drawer takes the room of less important rows instead of pushing the menu off screen.
-func _update_drawer_space() -> void:
-	var tight: bool = _ai_expanded and _last_layout_profile != "desktop"
-	var port: bool = _last_layout_profile == "mobile_portrait"
-	_endurance_row.visible = not (tight and not port)
-	_env_row.visible = not (tight and not port)
-	_car_panel.visible = not (tight and port)
 
 func _relayout_bottom_hud() -> void:
 	if _br_box == null:

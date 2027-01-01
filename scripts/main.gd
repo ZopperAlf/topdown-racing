@@ -148,6 +148,7 @@ func _ready() -> void:
 	hud.weather_cycle_requested.connect(_on_weather_cycle)
 	hud.night_toggled.connect(_on_night_toggled)
 	hud.stage_selected.connect(_on_stage_selected)
+	hud.menu_mode_opened.connect(_on_menu_mode_opened)
 	hud.car_selected.connect(_on_car_selected)
 	hud.ai_car_cycle_requested.connect(_on_ai_car_cycle)
 	hud.ai_cars_randomize_requested.connect(_on_ai_cars_randomize)
@@ -280,7 +281,9 @@ func _sync_active_endurance_best() -> void:
 
 func _on_endurance_diff_selected(diff_idx: int) -> void:
 	selected_endurance_diff = clampi(diff_idx, 0, TrackBuilder.ENDURANCE_DIFFICULTIES.size() - 1)
-	_sync_active_endurance_best()
+	_use_default_scenario(GameMode.ENDURANCE)
+	_sync_menu_scenario_ui()
+	_sync_menu_records()
 	sound.play_click()
 
 func _save_endurance_best(dist_m: float, cps: int) -> bool:
@@ -305,11 +308,7 @@ func _on_stage_selected(idx: int) -> void:
 	var n: int = TrackBuilder.STAGES.size()
 	selected_stage_index = ((idx % n) + n) % n
 	_sync_active_rally_best()
-	if not user_picked_scenario:
-		var stage_scn: ScenarioTuning = ScenarioCatalog.get_for_stage(selected_stage_index)
-		selected_scenario_idx = ScenarioCatalog.PATHS.find("res://resources/scenarios/%s.tres" % stage_scn.id)
-		if selected_scenario_idx < 0: selected_scenario_idx = 0
-		apply_scenario(stage_scn, false)
+	_use_default_scenario(GameMode.RALLY)
 	sound.play_click()
 	if hud:
 		hud.set_selected_stage(selected_stage_index, best_rally_time)
@@ -387,7 +386,7 @@ func _apply_graphics_quality(q: int, rebuild_active_track: bool = true) -> void:
 		track.rebuild_quality_detail()
 
 func _endurance_key() -> String:
-	return "%d/%d/%s" % [active_endurance_seed, selected_endurance_diff, active_scenario.id if active_scenario != null else ""]
+	return "%d/%d" % [active_endurance_seed, selected_endurance_diff]
 
 ## True when the requested track is already built, so restarts skip the whole rebuild.
 func _is_track_current(want_rally: bool, want_stage: int) -> bool:
@@ -399,6 +398,7 @@ func _rebuild_track(want_rally: bool) -> void:
 	var want_end: bool = (mode == GameMode.ENDURANCE and want_rally)
 	var want_stage: int = TrackBuilder.ENDURANCE_STAGE_INDEX if want_end else (selected_stage_index if want_rally else -1)
 	if _is_track_current(want_rally, want_stage):
+		track.apply_scenario_look(active_scenario)
 		return
 	current_track_is_rally = want_rally
 	current_track_stage_index = want_stage
@@ -414,6 +414,7 @@ func _rebuild_track_async(want_rally: bool, title_txt: String) -> void:
 	var want_end: bool = (mode == GameMode.ENDURANCE and want_rally)
 	var want_stage: int = TrackBuilder.ENDURANCE_STAGE_INDEX if want_end else (selected_stage_index if want_rally else -1)
 	if _is_track_current(want_rally, want_stage):
+		track.apply_scenario_look(active_scenario)
 		return
 	_is_loading = true
 	hud.show_loading(title_txt, "Strecke wird vorbereitet…")
@@ -612,6 +613,8 @@ func apply_scenario(scn: ScenarioTuning, rebuild_track_now: bool = false) -> voi
 	weather = scn.default_weather
 	_apply_atmosphere()
 	_sync_headlights()
+	if track != null and not _is_loading:
+		track.apply_scenario_look(scn) # menu background shows the chosen biome right away
 	if rebuild_track_now and track != null and not _is_loading:
 		var want_r: bool = current_track_is_rally
 		current_track_stage_index = -999
@@ -861,13 +864,9 @@ func _build_ghost_visual() -> void:
 	ghost_visual.add_child(ghost_body_node)
 
 	var spec: Dictionary = CarCatalogScript.get_car(selected_car_index)
-	var bs := load(str(spec.get("model", "res://assets/models/car_body.glb"))) as PackedScene
-	if bs == null:
-		bs = load("res://assets/models/car_body.glb") as PackedScene
-	if bs:
-		var bi := bs.instantiate() as Node3D
-		BauhausPalette.apply_ghost_material(bi)
-		ghost_body_node.add_child(bi)
+	var body := CarModel.create_ghost(str(spec.get("model", CarModel.FALLBACK_PATH)))
+	if body != null:
+		ghost_body_node.add_child(body)
 
 func _randomize_ai_cars() -> void:
 	var n: int = CarCatalogScript.count()
@@ -957,7 +956,8 @@ func _enter_attract_menu() -> void:
 	hud.set_selected_stage(selected_stage_index, best_rally_time)
 	hud.set_ai_cars(ai_car_indices)
 	_sync_menu_scenario_ui()
-	hud.show_menu(ghost.best_time)
+	_sync_menu_records()
+	hud.show_menu()
 
 func _enter_attract_menu_async() -> void:
 	if _is_loading:
@@ -972,7 +972,8 @@ func _enter_attract_menu_async() -> void:
 	hud.set_selected_stage(selected_stage_index, best_rally_time)
 	hud.set_ai_cars(ai_car_indices)
 	_sync_menu_scenario_ui()
-	hud.show_menu(ghost.best_time)
+	_sync_menu_records()
+	hud.show_menu()
 
 func _start_race_mode() -> void:
 	if _is_loading:
@@ -1019,19 +1020,32 @@ func _return_to_menu() -> void:
 
 ## Applies the mode's own scenario unless the player picked a biome. Weather & night chosen in the menu
 ## survive, because they are only reset when the scenario really changes.
-func _use_default_scenario(scn: ScenarioTuning) -> void:
-	if not user_picked_scenario and (active_scenario == null or active_scenario.id != scn.id):
-		active_scenario = scn
-		weather = scn.default_weather
-		time_of_day = scn.time_of_day
-	_apply_atmosphere()
+func _use_default_scenario(for_mode: GameMode) -> void:
+	if user_picked_scenario:
+		return
+	var scn: ScenarioTuning = ScenarioCatalog.get_scenario(0)
+	if for_mode == GameMode.RALLY:
+		scn = ScenarioCatalog.get_for_stage(selected_stage_index)
+	elif for_mode == GameMode.ENDURANCE:
+		scn = ScenarioCatalog.get_scenario(selected_endurance_diff % ScenarioCatalog.count())
+	selected_scenario_idx = maxi(ScenarioCatalog.PATHS.find("res://resources/scenarios/%s.tres" % scn.id), 0)
+	if active_scenario == null or active_scenario.id != scn.id:
+		apply_scenario(scn, false)
+
+func _on_menu_mode_opened(for_mode: int) -> void:
+	sound.play_click()
+	_use_default_scenario(for_mode as GameMode)
+	_sync_menu_scenario_ui()
+	_sync_menu_records()
+
+func _sync_menu_records() -> void:
+	_sync_active_endurance_best()
+	hud.set_menu_records(ghost.best_time, best_endurance_distance)
 
 func _begin_session_async() -> void:
 	get_tree().paused = false
-	if mode == GameMode.RALLY:
-		_use_default_scenario(ScenarioCatalog.get_for_stage(selected_stage_index))
-	elif mode == GameMode.ENDURANCE:
-		_use_default_scenario(ScenarioCatalog.get_scenario(selected_endurance_diff % ScenarioCatalog.count()))
+	_use_default_scenario(mode)
+	_apply_atmosphere()
 	var want_rally: bool = (mode == GameMode.RALLY or mode == GameMode.ENDURANCE)
 	if mode == GameMode.ENDURANCE and active_endurance_seed <= 0:
 		active_endurance_seed = randi_range(1000, 9999)

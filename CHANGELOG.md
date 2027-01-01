@@ -2,6 +2,12 @@
 
 ## Unreleased (2026-12-31)
 
+### Menü in zwei Schritten, schnellere Autos (2027-01-01)
+- **Neues Startmenü:** Schritt 1 wählt den Modus (Rallye, Rennen, Zeitfahren, Ausdauer), Schritt 2 zeigt nur die passenden Optionen, das Auto und den Startknopf. Zurück per Knopf, `Esc` oder `B`. Q/E wechselt das Auto nur noch in Schritt 2.
+- **Jedes Auto ist jetzt ein einziges Mesh mit einem Material** (`scripts/car_model.gd`): `75` → `12` Mesh-Teile pro Auto, im GP-Rennen `665` → `304` Zeichenaufrufe. Die GLB-Dateien bleiben unverändert; zusammengefasst wird beim ersten Laden.
+- **Biomwechsel** färbt Boden und Bepflanzung sofort um (`TrackBuilder.apply_scenario_look()`), auch im GP-Rennen, beim Neustart und als Vorschau hinter dem Menü.
+- Rennen und Zeitfahren starten ohne eigene Biom-Auswahl immer im Sonnenwald, statt das Biom der zuletzt gewählten Rallye-Etappe zu übernehmen.
+
 ### Oberfläche, Kamera & Nacht (2027-01-01)
 - **Handy-Bedienung in echter Fingergröße:** Schrift mindestens `11 px`, Buttons mindestens `44 px` (sehr flache Browserfenster: `38 px`), berechnet aus der tatsächlichen Pixeldichte (`BauhausPalette.ui_unit()`). Das geöffnete KI-Menü blendet auf dem Handy unwichtigere Bereiche aus, damit alles auf den Bildschirm passt.
 - **Gemeinsames Einstellungsmenü** für Ton, Touch-Tasten und Grafikstufe, erreichbar über Startmenü und Pause (Maus, Touch, Tastatur, Controller). Die Ton-/Touch-Knöpfe liegen nicht mehr über dem Rennen.

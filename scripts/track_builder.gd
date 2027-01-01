@@ -178,7 +178,9 @@ var _chunk_min := PackedVector2Array()
 var _chunk_max := PackedVector2Array()
 var _chunk_hint: int = 0 # chunk of the previous hit (neighbouring lookups usually land there again)
 # Nodes whose density depends on the graphics tier (terrain & vegetation), see rebuild_quality_detail()
-var _quality_nodes: Array[Node] = []
+var _terrain_nodes: Array[Node] = []
+var _scenic_nodes: Array[Node] = []
+var _terrain_mat: ShaderMaterial
 static var _scene_cache: Dictionary = {}
 static var _mesh_parts_cache: Dictionary = {}
 
@@ -240,18 +242,35 @@ func _chunk_dist2(c: int, x: float, z: float) -> float:
 ## Rebuilds only terrain & vegetation for the current graphics tier. Road, checkpoints, obstacles
 ## and every reference held by the cars stay untouched, so this is safe in the middle of a session.
 func rebuild_quality_detail() -> void:
-	for n: Node in _quality_nodes:
+	_build_replaceable(_terrain_nodes, _build_rolling_terrain)
+	_build_replaceable(_scenic_nodes, _place_scenic_props)
+
+## Switches ground colors and vegetation to another biome without rebuilding the track.
+func apply_scenario_look(scn: ScenarioTuning) -> void:
+	if scn == null or scn == scenario:
+		return
+	scenario = scn
+	_apply_terrain_colors()
+	_build_replaceable(_scenic_nodes, _place_scenic_props)
+
+func _apply_terrain_colors() -> void:
+	if scenario == null or _terrain_mat == null:
+		return
+	_terrain_mat.set_shader_parameter("meadow_olive", scenario.meadow_olive)
+	_terrain_mat.set_shader_parameter("meadow_gold", scenario.meadow_gold)
+	_terrain_mat.set_shader_parameter("moss_deep", scenario.moss_deep)
+	_terrain_mat.set_shader_parameter("ridge_rock", scenario.ridge_rock)
+
+## Runs a builder and remembers the nodes it added in `slot`, replacing what was there before.
+func _build_replaceable(slot: Array[Node], builder: Callable) -> void:
+	for n: Node in slot:
 		remove_child(n)
 		n.queue_free()
-	_quality_nodes.clear()
-	_build_quality_nodes(_build_rolling_terrain)
-	_build_quality_nodes(_place_scenic_props)
-
-func _build_quality_nodes(builder: Callable) -> void:
+	slot.clear()
 	var before: int = get_child_count()
 	builder.call()
 	for i in range(before, get_child_count()):
-		_quality_nodes.append(get_child(i))
+		slot.append(get_child(i))
 
 func build_begin(p_rally_stage: bool = false, p_stage_index: int = 0, p_endurance_diff: int = 1, p_endurance_seed: int = 0, p_scenario: ScenarioTuning = null) -> void:
 	is_rally_stage = p_rally_stage
@@ -279,7 +298,7 @@ func build_step(step_idx: int) -> Dictionary:
 			_build_spline_chunks()
 			return { "label": "Streckengeometrie…", "progress": 0.14, "done": false }
 		1:
-			_build_quality_nodes(_build_rolling_terrain)
+			_build_replaceable(_terrain_nodes, _build_rolling_terrain)
 			return { "label": "Landschaft…", "progress": 0.34, "done": false }
 		2:
 			_build_gravel_shoulder()
@@ -308,7 +327,7 @@ func build_step(step_idx: int) -> Dictionary:
 			ramps.clear()
 			return { "label": "Hindernisse & Co-Driver…", "progress": 0.91, "done": false }
 		_:
-			_build_quality_nodes(_place_scenic_props)
+			_build_replaceable(_scenic_nodes, _place_scenic_props)
 			return { "label": "Vegetation (MultiMesh)…", "progress": 1.0, "done": true }
 
 func build(p_rally_stage: bool = false, p_stage_index: int = 0, p_endurance_diff: int = 1, p_endurance_seed: int = 0, p_scenario: ScenarioTuning = null) -> void:
@@ -1002,11 +1021,8 @@ void fragment() {
 """
 	var tmat := ShaderMaterial.new()
 	tmat.shader = terrain_shader
-	if scenario != null:
-		tmat.set_shader_parameter("meadow_olive", scenario.meadow_olive)
-		tmat.set_shader_parameter("meadow_gold", scenario.meadow_gold)
-		tmat.set_shader_parameter("moss_deep", scenario.moss_deep)
-		tmat.set_shader_parameter("ridge_rock", scenario.ridge_rock)
+	_terrain_mat = tmat
+	_apply_terrain_colors()
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = tmat

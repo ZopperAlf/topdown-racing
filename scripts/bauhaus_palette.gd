@@ -64,47 +64,28 @@ static func make_stylebox(bg: Color, border: Color = Color(1, 1, 1, 0.14), borde
 	sb.content_margin_bottom = 10
 	return sb
 
-static func recolor_car_model(root: Node, body_col: Color, accent_col: Color) -> void:
-	for child in root.get_children():
-		if child is MeshInstance3D:
-			var mi := child as MeshInstance3D
-			if mi.mesh == null:
-				continue
-			for s in range(mi.mesh.get_surface_count()):
-				var mat := mi.mesh.surface_get_material(s)
-				if mat == null:
-					continue
-				var mname := mat.resource_name
-				if mname.contains("Mat_Body"):
-					var dup := mat.duplicate() as StandardMaterial3D
-					if dup:
-						dup.albedo_color = body_col
-						dup.roughness = 0.28
-						dup.metallic = 0.16
-						dup.clearcoat_enabled = true
-						dup.clearcoat = 0.65
-						dup.clearcoat_roughness = 0.14
-						mi.set_surface_override_material(s, dup)
-				elif mname.contains("Mat_Accent"):
-					var dup := mat.duplicate() as StandardMaterial3D
-					if dup:
-						dup.albedo_color = accent_col
-						dup.roughness = 0.34
-						dup.metallic = 0.05
-						mi.set_surface_override_material(s, dup)
-				elif mname.contains("Mat_Mudflap"):
-					var dup := mat.duplicate() as StandardMaterial3D
-					if dup:
-						dup.albedo_color = body_col.darkened(0.18)
-						mi.set_surface_override_material(s, dup)
-				elif mname.contains("Mat_Taillight"):
-					var dup := mat.duplicate() as StandardMaterial3D
-					if dup:
-						dup.emission_enabled = true
-						dup.emission = Color("#FF2A18")
-						dup.emission_energy_multiplier = 2.8
-						mi.set_surface_override_material(s, dup)
-		recolor_car_model(child, body_col, accent_col)
+## Paint job: returns the material a car part gets for the given body/accent colors.
+static func tint_car_material(mat: BaseMaterial3D, body_col: Color, accent_col: Color) -> BaseMaterial3D:
+	var mname := mat.resource_name
+	var out := mat.duplicate() as BaseMaterial3D
+	if mname.contains("Mat_Body"):
+		out.albedo_color = body_col
+		out.roughness = 0.28
+		out.metallic = 0.16
+		out.clearcoat_enabled = true
+		out.clearcoat = 0.65
+		out.clearcoat_roughness = 0.14
+	elif mname.contains("Mat_Accent"):
+		out.albedo_color = accent_col
+		out.roughness = 0.34
+		out.metallic = 0.05
+	elif mname.contains("Mat_Mudflap"):
+		out.albedo_color = body_col.darkened(0.18)
+	elif mname.contains("Mat_Taillight"):
+		out.emission_enabled = true
+		out.emission = Color("#FF2A18")
+		out.emission_energy_multiplier = 2.8
+	return out
 
 static func apply_ghost_material(root: Node) -> void:
 	var gmat := StandardMaterial3D.new()

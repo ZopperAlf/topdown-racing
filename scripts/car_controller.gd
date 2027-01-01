@@ -259,16 +259,11 @@ func _build_visuals() -> void:
 	_body_node = Node3D.new()
 	_visual_root.add_child(_body_node)
 
-	var body_scene := load(car_model_path) as PackedScene
-	if body_scene == null:
-		body_scene = load("res://assets/models/car_body.glb") as PackedScene
-	if body_scene:
-		var binst := body_scene.instantiate() as Node3D
-		BauhausPalette.recolor_car_model(binst, body_color, accent_color)
-		_body_node.add_child(binst)
+	var body := CarModel.create_body(car_model_path, body_color, accent_color)
+	if body != null:
+		_body_node.add_child(body)
 
 	# 4 rotating wheels placed per-car model (front 2 inside steer pivots)
-	var wheel_scene := load("res://assets/models/car_wheel.glb") as PackedScene
 	var w_positions: Array[Vector3] = [
 		Vector3(-car_wheel_x, 0.35 * car_wheel_scale, car_front_z), # FL
 		Vector3( car_wheel_x, 0.35 * car_wheel_scale, car_front_z), # FR
@@ -281,12 +276,11 @@ func _build_visuals() -> void:
 		_body_node.add_child(pivot)
 		if i < 2:
 			_front_pivots.append(pivot)
-		if wheel_scene:
-			var winst := wheel_scene.instantiate() as Node3D
-			winst.scale = Vector3.ONE * car_wheel_scale
-			BauhausPalette.recolor_car_model(winst, body_color, accent_color)
-			pivot.add_child(winst)
-			_wheels.append(winst)
+		var wheel := CarModel.create(CarModel.WHEEL_PATH, body_color, accent_color)
+		if wheel != null:
+			wheel.scale = Vector3.ONE * car_wheel_scale
+			pivot.add_child(wheel)
+			_wheels.append(wheel)
 
 	# Subtle crisp player overhead diamond/ring marker for instant readability from the wide camera
 	if is_player:
