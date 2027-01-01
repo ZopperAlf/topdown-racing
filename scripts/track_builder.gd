@@ -69,6 +69,8 @@ const STAGES: Array[Dictionary] = [
 ]
 
 const ENDURANCE_STAGE_INDEX := 99
+## pace_* = allowed share of the reference time per checkpoint (see compute_endurance_times), shrinking from the
+## first to the last checkpoint. 1.0 is a clean but unspectacular drive.
 const ENDURANCE_DIFFICULTIES: Array[Dictionary] = [
 	{
 		"id": "easy",
@@ -79,10 +81,7 @@ const ENDURANCE_DIFFICULTIES: Array[Dictionary] = [
 		"x_amp": 38.0,
 		"y_max": 16.0, "y_step": 6.0,
 		"cp_spacing": 135.0,
-		"eff_speed": 0.61,
-		"start_mult": 2.15, "start_pad": 3.5,
-		"bonus_mult": 1.28,
-		"start_time": 20.0, "cp_bonus": 9.5,
+		"pace_start": 1.12, "pace_end": 1.00, "start_pad": 4.0,
 		"streams": 1, "puddles": 6, "boulders": 5, "props": 16,
 	},
 	{
@@ -94,10 +93,7 @@ const ENDURANCE_DIFFICULTIES: Array[Dictionary] = [
 		"x_amp": 52.0,
 		"y_max": 25.0, "y_step": 8.5,
 		"cp_spacing": 140.0,
-		"eff_speed": 0.58,
-		"start_mult": 1.65, "start_pad": 2.2,
-		"bonus_mult": 1.10,
-		"start_time": 15.0, "cp_bonus": 8.2,
+		"pace_start": 0.98, "pace_end": 0.86, "start_pad": 2.5,
 		"streams": 2, "puddles": 7, "boulders": 10, "props": 24,
 	},
 	{
@@ -109,31 +105,10 @@ const ENDURANCE_DIFFICULTIES: Array[Dictionary] = [
 		"x_amp": 66.0,
 		"y_max": 34.0, "y_step": 11.5,
 		"cp_spacing": 145.0,
-		"eff_speed": 0.56,
-		"start_mult": 1.32, "start_pad": 1.2,
-		"bonus_mult": 0.98,
-		"start_time": 11.5, "cp_bonus": 7.5,
+		"pace_start": 0.90, "pace_end": 0.76, "start_pad": 1.5,
 		"streams": 2, "puddles": 8, "boulders": 16, "props": 32,
 	},
 ]
-
-static func compute_endurance_timers(diff_idx: int, car_res: CarTuning) -> Dictionary:
-	var idx: int = clampi(diff_idx, 0, ENDURANCE_DIFFICULTIES.size() - 1)
-	var cfg: Dictionary = ENDURANCE_DIFFICULTIES[idx]
-	var max_spd: float = car_res.max_speed if car_res != null else 34.5
-	var accel_v: float = car_res.accel if car_res != null else 22.5
-	var accel_fac: float = lerpf(0.92, 1.06, clampf((accel_v - 16.0) / 18.0, 0.0, 1.0))
-	var avg_spd: float = maxf(max_spd * float(cfg["eff_speed"]) * accel_fac, 12.0)
-	var cp_spacing: float = float(cfg["cp_spacing"])
-	var expected_cp_s: float = cp_spacing / avg_spd
-	var start_t: float = clampf(expected_cp_s * float(cfg["start_mult"]) + float(cfg["start_pad"]), 7.5, 28.0)
-	var bonus_t: float = clampf(expected_cp_s * float(cfg["bonus_mult"]), 4.6, 14.0)
-	return {
-		"start_time": snappedf(start_t, 0.1),
-		"cp_bonus": snappedf(bonus_t, 0.1),
-		"expected_cp_s": snappedf(expected_cp_s, 0.1),
-		"avg_spd": snappedf(avg_spd, 0.1),
-	}
 
 var is_rally_stage: bool = false
 var is_endurance_stage: bool = false
@@ -1756,6 +1731,39 @@ func set_sky_look(sky_top: Color, sky_horizon: Color, rain: float) -> void:
 		pm.set_shader_parameter("sky_top", sky_top)
 		pm.set_shader_parameter("sky_horizon", sky_horizon)
 		pm.set_shader_parameter("rain", rain)
+
+## Seconds granted for every section: [0] = start until checkpoint 1, [i] = bonus at checkpoint i, which has to last
+## until the next one (or the finish). Based on how fast this car can take the corners & hills of exactly this section.
+func compute_endurance_times(car: CarTuning) -> Array[float]:
+	var cfg: Dictionary = ENDURANCE_DIFFICULTIES[endurance_difficulty]
+	var n: int = curvatures.size()
+	var ds: float = total_length / float(n - 1)
+	# Speed profile: corner limit, then accelerating out of & braking into corners.
+	# The constants are fitted to simulated runs of all five cars on six random tracks.
+	var v: PackedFloat32Array = []
+	v.resize(n)
+	for i in range(n):
+		v[i] = minf(car.max_speed * 0.75, sqrt(16.0 / maxf(absf(curvatures[i]), 0.0001)))
+	v[0] = 0.0
+	for i in range(1, n):
+		var push: float = maxf(1.0 - v[i - 1] / (car.max_speed * 1.02), 0.03)
+		v[i] = minf(v[i], sqrt(v[i - 1] * v[i - 1] + 2.0 * car.accel * ds * push))
+	for i in range(n - 2, 0, -1):
+		v[i] = minf(v[i], sqrt(v[i + 1] * v[i + 1] + 1.2 * car.brake * ds))
+
+	var out: Array[float] = []
+	var sections: int = checkpoints.size() + 1
+	var t := 0.0
+	var i := 1
+	for k in range(sections):
+		var end_s: float = float(checkpoints[k]["s"]) if k < checkpoints.size() else total_length
+		while i < n and float(i) * ds <= end_s:
+			t += 2.0 * ds / maxf(v[i] + v[i - 1], 0.5)
+			i += 1
+		var pace: float = lerpf(float(cfg["pace_start"]), float(cfg["pace_end"]), float(k) / float(maxi(sections - 1, 1)))
+		out.append(snappedf(t * pace + (float(cfg["start_pad"]) if k == 0 else 0.0), 0.1))
+		t = 0.0
+	return out
 
 func _build_rally_checkpoints() -> void:
 	checkpoints.clear()

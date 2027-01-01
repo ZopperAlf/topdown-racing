@@ -2,6 +2,16 @@
 
 ## Unreleased (2026-12-31)
 
+### Medaillen, Meisterschaft, Geister & App (2027-01-01)
+- **Geist in der Rallye:** Jede Etappe speichert die eigene Bestfahrt samt Auto. An Checkpoints steht der Vorsprung oder Rückstand.
+- **Medaillen:** Bronze, Silber und Gold pro Etappe (`scripts/rally_progress.gd`), sichtbar im Menü, während der Fahrt und im Ergebnis.
+- **Meisterschaft:** alle vier Etappen nacheinander mit Gesamtzeit, zu finden hinter Etappe 4 in der Etappenauswahl. Ein Neustart der laufenden Etappe kostet 10 s.
+- **Freischaltbare Autos:** Sapporo B22 (Medaille auf 2 Etappen), Alpen 4S (Meisterschaft beenden), Monza B4 (Meisterschaft mit Silber). Gespeicherte Bestzeiten zählen mit.
+- **Ausdauer deutlich schwerer:** Die Zeit pro Checkpoint richtet sich nach Kurven und Länge des Abschnitts, nach dem Auto und der Stufe und wird zum Ende hin knapper (`compute_endurance_times()`).
+- **Hochformat:** Die Kamera dreht sich leicht in Fahrtrichtung mit. Die Zeitanzeige ragt nicht mehr über den rechten Rand.
+- **Vibration** bei Unfall, Landung, Rempler und Boost auf Handy und Controller, abschaltbar (`scripts/haptics.gd`).
+- **Als App installierbar** mit eigenem Symbol, Vollbild und Offline-Start. Neue Versionen werden beim Start automatisch geladen.
+
 ### Hindernisse & Pfützen (2027-01-01)
 - **Hindernisse heben sich von jedem Untergrund ab** (`scripts/hazard_look.gd`): heller Körper, Signalfarbe, dunkle Kontur und leichtes Eigenleuchten. Steine auf der Strecke sind weiß mit gelb-schwarzen Warnstreifen, Reifenstapel orange-weiß und dreilagig, Fässer orange oder gelb mit weißem Band.
 - **Steine** sind jetzt ungefähr so breit, wie sie kollidieren, und liegen nicht mehr halb in Pfützen, wenn die andere Straßenseite frei ist.

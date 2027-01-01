@@ -68,13 +68,20 @@ var _stage_name_lbl: Label
 var _stage_desc_lbl: Label
 var _stage_best_lbl: Label
 var _stage_hdr_lbl: Label
+var _medal_row: HBoxContainer
+var _medal_discs: Array[Panel] = []
+var _medal_lbls: Array[Label] = []
+var _finish_medal: Panel
+var _finish_note: Label
+var _vib_btn: Button
+var _car_locks: Array[String] = [] # per car: empty = available, otherwise the unlock condition
 var _stage_row: BoxContainer
 var _start_btn: Button
 var _menu_back_btn: Button
 
 ## Menu step 1 picks the mode, step 2 shows only the options of that mode. "mode" = Main.GameMode value.
 const MENU_MODES: Array[Dictionary] = [
-	{ "mode": 2, "title": "RALLYE", "desc": "4 Etappen gegen die Uhr", "options": "ETAPPE & BEDINGUNGEN", "col": BauhausPalette.YELLOW, "fg": BauhausPalette.INK },
+	{ "mode": 2, "title": "RALLYE", "desc": "4 Etappen und Meisterschaft", "options": "ETAPPE & BEDINGUNGEN", "col": BauhausPalette.YELLOW, "fg": BauhausPalette.INK },
 	{ "mode": 0, "title": "RENNEN", "desc": "3 Runden, 3 KI-Gegner", "options": "GEGNER & BEDINGUNGEN", "col": BauhausPalette.RED, "fg": BauhausPalette.CREAM },
 	{ "mode": 1, "title": "ZEITFAHREN", "desc": "Gegen deinen Geist", "options": "BEDINGUNGEN", "col": Color("#2F5878"), "fg": BauhausPalette.CREAM },
 	{ "mode": 3, "title": "AUSDAUER", "desc": "Zufallsstrecke auf Zeit", "options": "SCHWIERIGKEIT & BEDINGUNGEN", "col": Color("#2E755C"), "fg": BauhausPalette.CREAM },
@@ -502,6 +509,22 @@ func _make_button(text: String, bg: Color, fg: Color = BauhausPalette.CREAM, fon
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	return b
 
+func _make_medal_disc() -> Panel:
+	var p := Panel.new()
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return p
+
+func _style_medal_disc(p: Panel, medal: int, px: float) -> void:
+	p.custom_minimum_size = Vector2(px, px)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = RallyProgress.MEDAL_COLORS[medal]
+	sb.border_color = sb.bg_color.lightened(0.45)
+	sb.set_border_width_all(maxi(int(px * 0.10), 1))
+	sb.set_corner_radius_all(int(px * 0.5))
+	p.add_theme_stylebox_override("panel", sb)
+
 func _build_menu() -> void:
 	_menu_root = Control.new()
 	_menu_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -667,6 +690,19 @@ func _build_menu() -> void:
 
 	_stage_desc_lbl = _make_label("Weites Tal · Sanfte Hügel · 2 Bäche", 11, Color(0.94, 0.90, 0.82, 0.78))
 	st_mid_vb.add_child(_stage_desc_lbl)
+
+	# Target times; reached medals are bright, missing ones dimmed
+	_medal_row = HBoxContainer.new()
+	_medal_row.add_theme_constant_override("separation", 6)
+	st_mid_vb.add_child(_medal_row)
+	for mi in range(3):
+		var disc := _make_medal_disc()
+		_medal_row.add_child(disc)
+		_medal_discs.append(disc)
+		var ml := _make_label("", 12, BauhausPalette.CREAM)
+		ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_medal_row.add_child(ml)
+		_medal_lbls.append(ml)
 
 	_stage_next_btn = _make_button(">", Color(0.14, 0.16, 0.20, 0.92), BauhausPalette.CREAM, 18)
 	_stage_next_btn.custom_minimum_size = Vector2(44, 44)
@@ -893,7 +929,6 @@ func open_menu_setup(i: int) -> void:
 	_menu_sel = i
 	_menu_setup_open = true
 	var cfg: Dictionary = MENU_MODES[i]
-	_start_btn.text = str(cfg["title"]) + " STARTEN"
 	for st: Array in [["normal", 0.0], ["hover", 0.12], ["focus", 0.14], ["pressed", -0.10]]:
 		var sb := (_start_btn.get_theme_stylebox(st[0]) as StyleBoxFlat).duplicate() as StyleBoxFlat
 		var c: Color = cfg["col"]
@@ -904,6 +939,31 @@ func open_menu_setup(i: int) -> void:
 	_refresh_menu_step()
 	menu_mode_opened.emit(int(cfg["mode"]))
 	_start_btn.grab_focus()
+
+func _refresh_start_btn() -> void:
+	var locked: bool = _is_car_locked()
+	var title: String = "MEISTERSCHAFT" if _is_champ_shown() else str(MENU_MODES[_menu_sel]["title"])
+	_start_btn.text = "AUTO GESPERRT" if locked else title + " STARTEN"
+	_start_btn.modulate.a = 0.45 if locked else 1.0
+
+func _is_car_locked() -> bool:
+	return _sel_car_idx < _car_locks.size() and _car_locks[_sel_car_idx] != ""
+
+func _is_champ_shown() -> bool:
+	return int(MENU_MODES[_menu_sel]["mode"]) == 2 and _sel_stage_idx == TrackBuilder.STAGES.size()
+
+func set_car_locks(locks: Array[String]) -> void:
+	_car_locks = locks
+	_refresh_car_lock()
+
+func _refresh_car_lock() -> void:
+	var spec: Dictionary = CarCatalogScript.get_car(_sel_car_idx)
+	var locked: bool = _is_car_locked()
+	_car_tag_lbl.text = "GESPERRT · " + _car_locks[_sel_car_idx] if locked else str(spec.get("tag", ""))
+	_car_tag_lbl.add_theme_color_override("font_color", BauhausPalette.YELLOW if locked else Color(0.92, 0.88, 0.80, 0.72))
+	if _preview_svc:
+		_preview_svc.modulate = Color(0.30, 0.32, 0.38) if locked else Color.WHITE
+	_refresh_start_btn()
 
 func close_menu_setup() -> void:
 	_menu_setup_open = false
@@ -921,6 +981,8 @@ func _refresh_menu_step() -> void:
 	_stage_row.visible = mode == 2
 	_ai_panel.visible = mode == 0
 	_endurance_row.visible = mode == 3
+	_env_row.visible = not _is_champ_shown() # the championship has fixed conditions
+	_refresh_start_btn()
 	_refresh_menu_record()
 
 func _refresh_menu_record() -> void:
@@ -936,6 +998,8 @@ func set_menu_records(tt_best: float, endurance_best_m: float) -> void:
 	_refresh_menu_record()
 
 func _emit_start() -> void:
+	if _is_car_locked():
+		return
 	match int(MENU_MODES[_menu_sel]["mode"]):
 		0: start_race_pressed.emit()
 		1: start_time_trial_pressed.emit()
@@ -1184,8 +1248,16 @@ func _build_finish() -> void:
 
 	_finish_title = _make_label("ZIEL", 38, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	_finish_sub = _make_label("", 14, BauhausPalette.YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
-	vb.add_child(_finish_title)
+	var title_row := HBoxContainer.new()
+	title_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	title_row.add_theme_constant_override("separation", 16)
+	vb.add_child(title_row)
+	_finish_medal = _make_medal_disc()
+	title_row.add_child(_finish_medal)
+	title_row.add_child(_finish_title)
 	vb.add_child(_finish_sub)
+	_finish_note = _make_label("", 18, BauhausPalette.BOOST_CYAN, HORIZONTAL_ALIGNMENT_CENTER)
+	vb.add_child(_finish_note)
 
 	_finish_rows = VBoxContainer.new()
 	_finish_rows.add_theme_constant_override("separation", 7)
@@ -1298,8 +1370,15 @@ func _build_settings() -> void:
 	_mute_btn.pressed.connect(func(): mute_toggled.emit())
 	_touch_btn = _make_button("TOUCH: AUS", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
 	_touch_btn.pressed.connect(func(): touch_toggled.emit())
-	for tb: Button in [_mute_btn, _touch_btn]:
-		tb.custom_minimum_size = Vector2(190, 48)
+	_vib_btn = _make_button("", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
+	_vib_btn.pressed.connect(func():
+		Haptics.set_enabled(not Haptics.is_enabled())
+		_refresh_vibration_btn()
+		Haptics.pulse(0.7, 0.15)
+	)
+	_refresh_vibration_btn()
+	for tb: Button in [_mute_btn, _touch_btn, _vib_btn]:
+		tb.custom_minimum_size = Vector2(124, 48)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		toggles.add_child(tb)
 
@@ -1325,7 +1404,12 @@ func _build_settings() -> void:
 	_settings_back_btn.pressed.connect(close_settings)
 	vb.add_child(_settings_back_btn)
 
+func _refresh_vibration_btn() -> void:
+	_vib_btn.text = "VIBRATION: AN" if Haptics.is_enabled() else "VIBRATION: AUS"
+	_vib_btn.visible = Haptics.is_supported()
+
 func open_settings() -> void:
+	_refresh_vibration_btn()
 	_settings_return_focus = get_viewport().gui_get_focus_owner()
 	_settings_root.visible = true
 	_menu_input_guard = 0.25
@@ -1442,6 +1526,8 @@ func _get_active_nav_buttons() -> Array[Button]:
 	var out: Array[Button] = []
 	if _settings_root and _settings_root.visible:
 		out.append_array([_mute_btn, _touch_btn])
+		if _vib_btn.visible:
+			out.append(_vib_btn)
 		out.append_array(_gfx_btns)
 		out.append(_settings_back_btn)
 	elif _pause_root and _pause_root.visible:
@@ -1971,7 +2057,7 @@ func show_banner(text: String, bg: Color = BauhausPalette.BLUE, duration: float 
 	_banner_panel.visible = true
 	_banner_timer = duration
 
-func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_time: float, best_lap: float, speed_kmh: int, drift_charge: float, drift_tier: int, boost_active: bool, wrong_way: bool, is_tt: bool, tt_record: float, surface_level: int = 0, is_rally: bool = false, cp_done: int = 0, cp_total: int = 6) -> void:
+func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_time: float, best_lap: float, speed_kmh: int, drift_charge: float, drift_tier: int, boost_active: bool, wrong_way: bool, is_tt: bool, tt_record: float, surface_level: int = 0, is_rally: bool = false, cp_done: int = 0, cp_total: int = 6, goal_text: String = "") -> void:
 	_pos_big.text = str(rank)
 	_pos_sub.text = "/" + str(total_racers)
 	if is_rally:
@@ -1981,7 +2067,7 @@ func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_ti
 	_time_lbl.text = format_time(race_time)
 	_time_lbl.add_theme_color_override("font_color", BauhausPalette.CREAM)
 	_best_lbl.text = "BEST  " + format_time(best_lap if not is_inf(best_lap) else (tt_record if (is_tt or is_rally) else INF))
-	_delta_lbl.text = ("ZIEL " + format_time(tt_record)) if ((is_tt or is_rally) and not is_inf(tt_record)) else ""
+	_delta_lbl.text = goal_text if is_rally else ("ZIEL " + format_time(tt_record)) if (is_tt and not is_inf(tt_record)) else ""
 	_speed_lbl.text = "%03d" % speed_kmh
 	if surface_level == 1:
 		_surface_lbl.text = "KIES"
@@ -2013,19 +2099,24 @@ func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_ti
 		_boost_tag.text = "DRIFT"
 		fill_sb.bg_color = BauhausPalette.BOOST_CYAN if drift_tier >= 2 else (BauhausPalette.YELLOW if drift_tier >= 1 else BauhausPalette.RED)
 
-func show_finish(title: String, subtitle: String, standings: Array[Dictionary], is_tt: bool) -> void:
+func show_finish(title: String, subtitle: String, standings: Array[Dictionary], is_tt: bool, medal: int = 0, note: String = "", again_text: String = "NOCHMAL") -> void:
 	_finish_root.visible = true
 	_countdown_panel.visible = false
 	_wrong_way_panel.visible = false
 	_finish_title.text = title
 	_finish_sub.text = subtitle
+	_finish_medal.visible = medal > 0
+	_style_medal_disc(_finish_medal, medal, _finish_title.get_theme_font_size("font_size") * 0.9)
+	_finish_note.text = note
+	_finish_note.visible = note != ""
+	_finish_buttons[0].text = again_text
 	for c in _finish_rows.get_children():
 		c.queue_free()
 
 	var vp_f: Vector2 = get_viewport().get_visible_rect().size
 	var is_port_f: bool = vp_f.y > vp_f.x * 1.02
 	var is_mob_f: bool = _is_mobile_mode()
-	var row_font_sz: int = 38 if is_port_f else (28 if is_mob_f else 18)
+	var row_font_sz: int = maxi(38 if is_port_f else (28 if is_mob_f else 18), _min_font)
 	var sw_sz := Vector2(20, 44) if is_port_f else (Vector2(16, 34) if is_mob_f else Vector2(12, 24))
 	var rank_w: float = (300.0 if is_tt else 72.0) if is_port_f else ((230.0 if is_tt else 56.0) if is_mob_f else (170.0 if is_tt else 40.0))
 
@@ -2066,6 +2157,9 @@ func show_finish(title: String, subtitle: String, standings: Array[Dictionary], 
 	if not _finish_buttons.is_empty():
 		_finish_buttons[0].call_deferred("grab_focus")
 
+func set_restart_label(text: String) -> void:
+	_pause_buttons[1].text = text
+
 func set_paused(paused: bool) -> void:
 	_settings_root.visible = false
 	_pause_root.visible = paused
@@ -2090,8 +2184,6 @@ func set_selected_car(idx: int) -> void:
 		_car_tier_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(tier_col, Color(1, 1, 1, 0.30), 1, Vector2.ZERO, 6))
 	if _car_name_lbl:
 		_car_name_lbl.text = str(spec.get("name", ""))
-	if _car_tag_lbl:
-		_car_tag_lbl.text = str(spec.get("tag", ""))
 	if _car_kmh_lbl:
 		var kmh: int = int(roundf(float(spec.get("max_speed", 36.2)) * 4.9))
 		_car_kmh_lbl.text = "%d KM/H" % kmh
@@ -2111,23 +2203,33 @@ func set_selected_car(idx: int) -> void:
 			fill_sb.bg_color = tier_col
 
 	_rebuild_preview_car(spec)
+	_refresh_car_lock()
 
 func set_selected_stage(idx: int, stage_best: float) -> void:
 	var n: int = TrackBuilder.STAGES.size()
-	_sel_stage_idx = ((idx % n) + n) % n
-	var cfg: Dictionary = TrackBuilder.STAGES[_sel_stage_idx]
+	_sel_stage_idx = posmod(idx, n + 1)
+	var is_champ: bool = _sel_stage_idx == n
+	var targets: Array = RallyProgress.champ_targets() if is_champ else RallyProgress.STAGE_TARGETS[_sel_stage_idx]
+	var cfg: Dictionary = {
+		"name": "Meisterschaft", "difficulty": "ALLE 4", "col": BauhausPalette.RED,
+		"desc": "Alle Etappen nacheinander, die Gesamtzeit zählt",
+	} if is_champ else TrackBuilder.STAGES[_sel_stage_idx]
+	var reached: int = RallyProgress.medal_for(stage_best, targets)
+	for mi in range(3):
+		_medal_lbls[mi].text = format_time(float(targets[mi]))
+		for c: Control in [_medal_discs[mi], _medal_lbls[mi]]:
+			c.modulate.a = 1.0 if mi < reached else 0.42
 	var col: Color = cfg.get("col", BauhausPalette.TEAL) as Color
 	if _stage_badge_lbl:
 		_stage_badge_lbl.text = str(cfg.get("difficulty", "LEICHT"))
 	if _stage_badge_panel:
 		_stage_badge_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(col, Color(1, 1, 1, 0.26), 1, Vector2.ZERO, 6))
 	if _stage_name_lbl:
-		_stage_name_lbl.text = "%d/%d · %s" % [_sel_stage_idx + 1, n, str(cfg.get("name", ""))]
+		_stage_name_lbl.text = str(cfg["name"]) if is_champ else "%d/%d · %s" % [_sel_stage_idx + 1, n, str(cfg["name"])]
 	if _stage_desc_lbl:
 		_stage_desc_lbl.text = str(cfg.get("desc", ""))
 	_stage_best = stage_best
-	if _stage_best_lbl:
-		_refresh_menu_record()
+	_refresh_menu_step()
 
 func set_ai_cars(indices: Array[int]) -> void:
 	_ai_car_indices = indices.duplicate()
@@ -2283,6 +2385,7 @@ func _apply_responsive_layout() -> void:
 	if _tl_box:
 		_tl_box.position = Vector2(28.0 + sa_l, 24.0 + sa_t)
 	if _tr_box:
+		_tr_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN # long texts must not run off the right edge
 		_tr_box.offset_top = 24.0 + sa_t
 		_tr_box.offset_right = -(28.0 + sa_r)
 	if _menu_cols:
@@ -2314,6 +2417,9 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_stage_badge_lbl, 26 if is_port else (17 if is_mob else 11))
 	_set_css(_stage_name_lbl, 18, 16.0, unit)
 	_set_fs(_stage_desc_lbl, 25 if is_port else (16 if is_mob else 11))
+	for mi in range(3):
+		_set_fs(_medal_lbls[mi], 27 if is_port else (17 if is_mob else 12))
+		_style_medal_disc(_medal_discs[mi], mi + 1, 30.0 if is_port else (19.0 if is_mob else 14.0))
 	if _stage_prev_btn:
 		_set_fs(_stage_prev_btn, 44 if is_port else (26 if is_mob else 18))
 		_stage_prev_btn.custom_minimum_size = Vector2(104.0, 100.0) if is_port else (Vector2(66.0, 60.0) if is_mob else Vector2(44.0, 44.0))
@@ -2380,6 +2486,7 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_time_lbl, 52 if is_port else (40 if is_mob else 28))
 	_set_fs(_best_lbl, 28 if is_port else (20 if is_mob else 12))
 	_set_fs(_delta_lbl, 28 if is_port else (20 if is_mob else 12))
+	(_delta_lbl.get_parent() as BoxContainer).add_theme_constant_override("separation", 22 if is_port else 14)
 	_set_fs(_surface_lbl, 28 if is_port else (20 if is_mob else 11))
 	_set_fs(_speed_lbl, 66 if is_port else (50 if is_mob else 34))
 	_set_fs(_speed_unit_lbl, 28 if is_port else (20 if is_mob else 12))
@@ -2425,6 +2532,7 @@ func _apply_responsive_layout() -> void:
 		_finish_card.custom_minimum_size = Vector2(1340.0, 0.0) if is_port else (Vector2(820.0, 0.0) if is_mob else Vector2(540.0, 0.0))
 	_set_fs(_finish_title, 68 if is_port else (52 if is_mob else 38))
 	_set_fs(_finish_sub, 34 if is_port else (24 if is_mob else 14))
+	_set_fs(_finish_note, 42 if is_port else (28 if is_mob else 18))
 	for fb: Button in _finish_buttons:
 		_set_fs(fb, 42 if is_port else (27 if is_mob else 17))
 		fb.custom_minimum_size = Vector2(500.0, 112.0) if is_port else (Vector2(300.0, 74.0) if is_mob else Vector2(200.0, 48.0))
@@ -2439,9 +2547,9 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_gfx_lbl, 28 if is_port else (18 if is_mob else 12))
 	_set_fs(_settings_open_btn, 28 if is_port else (19 if is_mob else 13))
 	_settings_open_btn.custom_minimum_size = Vector2(0.0, 74.0 if is_port else (52.0 if is_mob else 36.0))
-	for tb: Button in [_mute_btn, _touch_btn]:
-		_set_fs(tb, 42 if is_port else (26 if is_mob else 15))
-		tb.custom_minimum_size = Vector2(440.0, 112.0) if is_port else (Vector2(270.0, 74.0) if is_mob else Vector2(190.0, 48.0))
+	for tb: Button in [_mute_btn, _touch_btn, _vib_btn]:
+		_set_fs(tb, 38 if is_port else (26 if is_mob else 15))
+		tb.custom_minimum_size = Vector2(300.0, 112.0) if is_port else (Vector2(190.0, 74.0) if is_mob else Vector2(124.0, 48.0))
 	for gb: Button in _gfx_btns:
 		_set_fs(gb, 42 if is_port else (26 if is_mob else 15))
 		gb.custom_minimum_size = Vector2(300.0, 112.0) if is_port else (Vector2(190.0, 74.0) if is_mob else Vector2(124.0, 48.0))

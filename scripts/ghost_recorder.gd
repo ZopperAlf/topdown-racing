@@ -1,8 +1,8 @@
 class_name GhostRecorder
 extends RefCounted
 
-## Records & replays best Time Trial runs with smooth linear interpolation,
-## persisted cleanly to user://bauhaus_gp_ghost.json.
+## Records & replays the best run of one track with smooth linear interpolation.
+## Time Trial and every rally stage have their own recorder & file.
 
 const SAVE_PATH := "user://bauhaus_gp_ghost.json"
 const SAMPLE_INTERVAL := 0.05 # 20 Hz
@@ -10,14 +10,20 @@ const SAMPLE_INTERVAL := 0.05 # 20 Hz
 var best_time: float = INF
 var best_lap: float = INF
 var best_frames: Array = []
+var best_splits: Array = [] # rally checkpoint times of the best run
+var best_car: int = -1 # catalog index of the car that drove it, -1 = unknown (old files)
+var save_path: String = SAVE_PATH
 
 var _recording: Array = []
 var _sample_accum: float = 0.0
 
+func _init(path: String = SAVE_PATH) -> void:
+	save_path = path
+
 func load_best() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if not FileAccess.file_exists(save_path):
 		return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var f := FileAccess.open(save_path, FileAccess.READ)
 	if f == null:
 		return
 	var txt := f.get_as_text()
@@ -31,21 +37,29 @@ func load_best() -> void:
 		var frames = parsed.get("frames", [])
 		if typeof(frames) == TYPE_ARRAY:
 			best_frames = frames
+		var splits = parsed.get("splits", [])
+		if typeof(splits) == TYPE_ARRAY:
+			best_splits = splits
+		best_car = int(parsed.get("car", -1))
 
-func save_if_better(total_time: float, lap_time: float) -> bool:
+func save_if_better(total_time: float, lap_time: float, car_index: int = -1, splits: Array = []) -> bool:
 	var improved := false
 	if lap_time < best_lap:
 		best_lap = lap_time
 	if total_time < best_time and _recording.size() > 10:
 		best_time = total_time
 		best_frames = _recording.duplicate()
+		best_splits = splits.duplicate()
+		best_car = car_index
 		improved = true
-		var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+		var f := FileAccess.open(save_path, FileAccess.WRITE)
 		if f != null:
 			f.store_string(JSON.stringify({
 				"best_time": best_time,
 				"best_lap": -1.0 if is_inf(best_lap) else best_lap,
 				"frames": best_frames,
+				"splits": best_splits,
+				"car": best_car,
 			}))
 			f.close()
 	return improved
@@ -58,7 +72,8 @@ func record_sample(t: float, pos: Vector3, yaw: float, pitch: float, roll: float
 	_sample_accum += delta
 	if _sample_accum >= SAMPLE_INTERVAL or _recording.is_empty():
 		_sample_accum = 0.0
-		_recording.append([t, pos.x, pos.y, pos.z, yaw, pitch, roll])
+		var row: Array = [t, pos.x, pos.y, pos.z, yaw, pitch, roll]
+		_recording.append(row.map(func(v: float) -> float: return snappedf(v, 0.001))) # keeps the file small
 
 func has_ghost() -> bool:
 	return best_frames.size() >= 2
