@@ -2204,6 +2204,8 @@ func compute_endurance_times(car: CarTuning) -> Array[float]:
 			t += 2.0 * ds / maxf(v[i] + v[i - 1], 0.5) * float(SLOW_GROUND.get(road_surface_at(float(i) * ds), 1.0))
 			i += 1
 		var pace: float = lerpf(float(cfg["pace_start"]), float(cfg["pace_end"]), float(k) / float(maxi(sections - 1, 1)))
+		if car.two_wheels:
+			pace *= 0.88 # reaches its low top speed nearly everywhere, unlike the cars the constants are made for
 		out.append(snappedf(t * pace + (float(cfg["start_pad"]) if k == 0 else 0.0), 0.1))
 		t = 0.0
 	return out

@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "e_scooter"
+display_name = "E-Scooter"
+short_name = "E-SCOOTER"
+tier = "E"
+tier_col = Color(0.184, 0.749, 0.443, 1)
+tag = "Geheim · Zulassung fraglich"
+model_path = "res://assets/models/car_scooter.glb"
+body_color = Color(0.118, 0.659, 0.384, 1)
+accent_color = Color(0.957, 0.945, 0.910, 1)
+max_speed = 25.0
+accel = 19.0
+brake = 22.0
+steer_rate = 3.30
+drift_steer_mult = 1.55
+offroad_grip = 0.72
+boost_mult = 1.15
+wheelspin = 0.80
+gauge_style = "digital_groupb"
+sweet_min = 0.66
+sweet_max = 0.86
+wheel_x = 0.35
+front_z = -1.08
+rear_z = 0.97
+wheel_scale = 0.66
+wheel_path = "res://assets/models/scooter_wheel.glb"
+two_wheels = true

@@ -1580,18 +1580,95 @@ func _build_settings() -> void:
 
 	_help_btn = _make_button("SO GEHT'S", BauhausPalette.YELLOW, BauhausPalette.INK, 17)
 	_help_btn.pressed.connect(open_help)
-	vb.add_child(_help_btn)
+	_help_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_help_btn.size_flags_stretch_ratio = 2.0
+	_code_btn = _make_button("CODE", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 17)
+	_code_btn.pressed.connect(open_code)
+	_code_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var help_row := HBoxContainer.new()
+	help_row.add_theme_constant_override("separation", 10)
+	help_row.add_child(_help_btn)
+	help_row.add_child(_code_btn)
+	vb.add_child(help_row)
 
 	_settings_back_btn = _make_button("ZURÜCK", BauhausPalette.TEAL, BauhausPalette.CREAM, 17)
 	_settings_back_btn.pressed.connect(close_settings)
 	vb.add_child(_settings_back_btn)
 	_build_help()
+	_build_code()
 	_build_unlocks()
 	_shop = Workshop.new()
 	add_child(_shop)
 	_shop.setup(_make_button, _make_label, _make_car_stage)
 	_shop.event.connect(func(kind: String): workshop_event.emit(kind))
 	_shop.closed.connect(_on_workshop_closed)
+
+## Page for secret codes. Own letter keys: the keyboard of a phone is unreliable in a browser game.
+func _build_code() -> void:
+	_code_root = ColorRect.new()
+	_code_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_code_root.color = Color(0.075, 0.09, 0.115)
+	_code_root.visible = false
+	add_child(_code_root)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_code_root.add_child(cc)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 14)
+	cc.add_child(vb)
+	_code_title = _make_label("CODE EINGEBEN", 30, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	vb.add_child(_code_title)
+	_code_lbl = _make_label("", 34, BauhausPalette.YELLOW, HORIZONTAL_ALIGNMENT_CENTER)
+	vb.add_child(_code_lbl)
+	_code_info = _make_label("", 16, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	vb.add_child(_code_info)
+	_code_grid = GridContainer.new()
+	_code_grid.add_theme_constant_override("h_separation", 8)
+	_code_grid.add_theme_constant_override("v_separation", 8)
+	vb.add_child(_code_grid)
+	for i in range(28):
+		var key := "<" if i == 26 else ("OK" if i == 27 else char(65 + i))
+		var b := _make_button(key, BauhausPalette.RED if i == 27 else Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 17)
+		if i == 26:
+			b.accessibility_name = "Buchstaben löschen"
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.pressed.connect(_on_code_key.bind(key))
+		_code_grid.add_child(b)
+		_code_btns.append(b)
+	_code_back_btn = _make_button("ZURÜCK", BauhausPalette.TEAL, BauhausPalette.CREAM, 17)
+	_code_back_btn.pressed.connect(close_code)
+	vb.add_child(_code_back_btn)
+
+func open_code() -> void:
+	_code = ""
+	_code_info.text = "Kennst du einen Geheimcode?"
+	_code_info.add_theme_color_override("font_color", BauhausPalette.CREAM)
+	_show_code()
+	_code_root.visible = true
+	_menu_input_guard = 0.25
+	_code_btns[0].call_deferred("grab_focus")
+
+func close_code() -> void:
+	_code_root.visible = false
+	_menu_input_guard = 0.25
+	_code_btn.call_deferred("grab_focus")
+
+func _on_code_key(key: String) -> void:
+	if key == "OK":
+		if _code != "":
+			code_entered.emit(_code)
+			_code = "" # the letters stay readable until the next key
+		return
+	code_typed.emit()
+	_code = _code.left(-1) if key == "<" else (_code + key).left(CODE_MAX)
+	_show_code()
+
+func _show_code() -> void:
+	_code_lbl.text = " ".join(_code.rpad(CODE_MAX, "_").split(""))
+
+func show_code_result(text: String, good: bool) -> void:
+	_code_info.text = text
+	_code_info.add_theme_color_override("font_color", Color("#5BD6A0") if good else Color("#FF8A70"))
 
 ## Explains the game: topics as buttons, every page fits without scrolling. The focused topic is shown, so it works with a gamepad too.
 func _build_help() -> void:
@@ -1787,6 +1864,7 @@ func _refresh_vibration_btn() -> void:
 
 func open_settings() -> void:
 	_refresh_vibration_btn()
+	_code_btn.visible = not _pause_root.visible # a new car in the middle of a race would be confusing
 	_settings_return_focus = get_viewport().gui_get_focus_owner()
 	_settings_root.visible = true
 	_menu_input_guard = 0.25
@@ -1798,6 +1876,18 @@ func close_settings() -> void:
 	if _settings_return_focus != null and is_instance_valid(_settings_return_focus) and _settings_return_focus.is_visible_in_tree():
 		_settings_return_focus.call_deferred("grab_focus")
 
+const CODE_MAX := 10
+signal code_entered(code: String)
+signal code_typed
+var _code: String = ""
+var _code_root: ColorRect
+var _code_title: Label
+var _code_lbl: Label
+var _code_info: Label
+var _code_grid: GridContainer
+var _code_btns: Array[Button] = []
+var _code_back_btn: Button
+var _code_btn: Button
 var _help_root: ColorRect
 var _help_title: Label
 var _help_cols: BoxContainer
@@ -1950,6 +2040,9 @@ func _get_active_nav_buttons() -> Array[Button]:
 	if _help_root and _help_root.visible:
 		out.append_array(_help_btns)
 		out.append(_help_back_btn)
+	elif _code_root and _code_root.visible:
+		out.append_array(_code_btns)
+		out.append(_code_back_btn)
 	elif _shop and _shop.visible:
 		out.append_array(_shop.nav_buttons())
 	elif _unlock_root and _unlock_root.visible:
@@ -1960,7 +2053,10 @@ func _get_active_nav_buttons() -> Array[Button]:
 		if _vib_btn.visible:
 			out.append(_vib_btn)
 		out.append_array(_gfx_btns)
-		out.append_array([_help_btn, _settings_back_btn])
+		out.append(_help_btn)
+		if _code_btn.visible:
+			out.append(_code_btn)
+		out.append(_settings_back_btn)
 	elif _pause_root and _pause_root.visible:
 		for pb: Button in _pause_buttons:
 			if pb != null and pb.is_visible_in_tree():
@@ -2049,6 +2145,8 @@ func _handle_menu_back() -> void:
 		return
 	if _help_root and _help_root.visible:
 		close_help()
+	elif _code_root and _code_root.visible:
+		close_code()
 	elif _shop and _shop.visible:
 		_shop.close()
 	elif _unlock_root and _unlock_root.visible:
@@ -2073,6 +2171,16 @@ func _input(event: InputEvent) -> void:
 		var ke := event as InputEventKey
 		if not ke.pressed or ke.echo:
 			return
+		if _code_root.visible: # letters are typed here, they do not steer the focus
+			if ke.keycode >= KEY_A and ke.keycode <= KEY_Z:
+				_on_code_key(char(ke.keycode))
+			elif ke.keycode == KEY_BACKSPACE:
+				_on_code_key("<")
+			elif (ke.keycode == KEY_ENTER or ke.keycode == KEY_KP_ENTER) and _code != "":
+				_on_code_key("OK")
+			if (ke.keycode >= KEY_A and ke.keycode <= KEY_Z) or ke.keycode in [KEY_BACKSPACE, KEY_ENTER, KEY_KP_ENTER]:
+				get_viewport().set_input_as_handled()
+				return
 		if (_settings_root.visible or _unlock_root.visible or _shop.visible) and ke.keycode == KEY_ESCAPE:
 			_handle_menu_back()
 			get_viewport().set_input_as_handled()
@@ -2257,6 +2365,8 @@ func _rebuild_preview_car(spec: Dictionary) -> void:
 		ch.queue_free()
 	var car := CarModel.create_car(spec, build)
 	if car != null:
+		if bool(spec.get("two_wheels", false)):
+			car.scale = Vector3.ONE * 0.58 # a standing rider is much taller than a car
 		_preview_car_holder.add_child(car)
 
 func _process(delta: float) -> void:
@@ -3082,6 +3192,17 @@ func _apply_responsive_layout() -> void:
 
 	_set_fs(_help_btn, 44 if is_port else (28 if is_mob else 17))
 	_help_btn.custom_minimum_size = _settings_back_btn.custom_minimum_size
+	_set_fs(_code_btn, 44 if is_port else (28 if is_mob else 17))
+	_code_btn.custom_minimum_size = _settings_back_btn.custom_minimum_size
+	_set_fs(_code_title, 60 if is_port else (40 if is_mob else 30))
+	_set_fs(_code_lbl, 72 if is_port else (46 if is_mob else 34))
+	_set_fs(_code_info, 36 if is_port else (25 if is_mob else 16))
+	_code_grid.columns = 7 if is_port else 10
+	for kb: Button in _code_btns:
+		_set_fs(kb, 48 if is_port else (32 if is_mob else 18))
+		kb.custom_minimum_size = Vector2(vp.x * 0.115, 128.0) if is_port else (Vector2(96.0, 82.0) if is_mob else Vector2(62.0, 50.0))
+	_set_fs(_code_back_btn, 44 if is_port else (28 if is_mob else 17))
+	_code_back_btn.custom_minimum_size = Vector2(0.0, 114.0 if is_port else (70.0 if is_mob else 52.0))
 	# Help: topics above the text on an upright phone, beside it otherwise
 	_help_fs = maxi(38 if is_port else (25 if is_mob else 19), _min_font)
 	_help_cols.vertical = is_port
@@ -3097,7 +3218,7 @@ func _apply_responsive_layout() -> void:
 		_show_help_page(_help_idx)
 
 	if is_mob:
-		for root: Control in [_menu_root, _pause_root, _finish_root, _settings_root, _help_root, _unlock_root]:
+		for root: Control in [_menu_root, _pause_root, _finish_root, _settings_root, _help_root, _code_root, _unlock_root]:
 			_apply_touch_targets(root)
 	_relayout_bottom_hud()
 

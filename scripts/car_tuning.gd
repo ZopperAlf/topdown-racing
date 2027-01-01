@@ -33,6 +33,8 @@ extends Resource
 @export var front_z: float = -1.15
 @export var rear_z: float = 1.10
 @export var wheel_scale: float = 1.00
+@export var wheel_path: String = "res://assets/models/car_wheel.glb"
+@export var two_wheels: bool = false ## one wheel in front of the other, leans into bends
 
 func to_dict() -> Dictionary:
 	return {
@@ -60,5 +62,7 @@ func to_dict() -> Dictionary:
 		"front_z": front_z,
 		"rear_z": rear_z,
 		"wheel_scale": wheel_scale,
+		"wheel_path": wheel_path,
+		"two_wheels": two_wheels,
 		"resource": self,
 	}

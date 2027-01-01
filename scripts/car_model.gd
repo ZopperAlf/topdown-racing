@@ -51,8 +51,8 @@ static func create_custom(spec: Dictionary, build: Dictionary) -> Node3D:
 	var n := create(path, col[0], col[1], CarParts.recipe(car, _sorted(build)), variant, CarParts.livery(car, build))
 	return n if n != null else create_body(path, col[0], col[1])
 
-static func create_wheel(body_col: Color, accent_col: Color, rim: String = "") -> Node3D:
-	return create(WHEEL_PATH, body_col, accent_col, CarParts.rim_recipe(rim), rim)
+static func create_wheel(body_col: Color, accent_col: Color, rim: String = "", path: String = WHEEL_PATH) -> Node3D:
+	return create(path, body_col, accent_col, CarParts.rim_recipe(rim), rim)
 
 ## Body with four wheels, for the pictures in the menu.
 static func create_car(spec: Dictionary, build: Dictionary) -> Node3D:
@@ -63,8 +63,8 @@ static func create_car(spec: Dictionary, build: Dictionary) -> Node3D:
 	var ws: float = float(spec.get("wheel_scale", 1.0))
 	var wx: float = float(spec.get("wheel_x", 0.96)) + CarParts.wheel_out(str(spec.get("id", "")), build)
 	for z: float in [float(spec.get("front_z", -1.15)), float(spec.get("rear_z", 1.10))]:
-		for side: float in [-wx, wx]:
-			var wheel := create_wheel(col[0], col[1], str(build.get("rims", "")))
+		for side: float in ([0.0] if bool(spec.get("two_wheels", false)) else [-wx, wx]):
+			var wheel := create_wheel(col[0], col[1], str(build.get("rims", "")), str(spec.get("wheel_path", WHEEL_PATH)))
 			if wheel != null:
 				wheel.position = Vector3(side, 0.35 * ws, z)
 				wheel.scale = Vector3.ONE * ws

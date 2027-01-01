@@ -21,6 +21,13 @@ const ITEMS: Array[Dictionary] = [
 	{ "id": "car_monza_b4", "title": "MONZA B4", "desc": "Auto, Klasse S", "price": 50 },
 ]
 
+## Not for sale and not listed anywhere, only the code opens it. The code itself is not written down here.
+const SECRET_CAR := "car_e_scooter"
+const SECRET_HASH := "0c805c3bd3dbec511991e87f80a60abb2f5bd65fae1b385e280bed225d745a96"
+
+static func is_secret_code(text: String) -> bool:
+	return text.strip_edges().to_upper().sha256_text() == SECRET_HASH
+
 static func item(id: String) -> Dictionary:
 	for it: Dictionary in ITEMS:
 		if it["id"] == id:
@@ -31,7 +38,7 @@ static func price(id: String) -> int:
 	return int(item(id).get("price", 0))
 
 static func is_open(id: String, save: SaveGame) -> bool:
-	return item(id).is_empty() or save.unlocked.has(id)
+	return (item(id).is_empty() and id != SECRET_CAR) or save.unlocked.has(id)
 
 static func can_buy(id: String, save: SaveGame) -> bool:
 	return not is_open(id, save) and save.points >= price(id)

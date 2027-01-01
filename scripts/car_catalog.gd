@@ -10,7 +10,12 @@ const PATHS: Array[String] = [
 	"res://resources/cars/sapporo_b22.tres",
 	"res://resources/cars/alpen_4s.tres",
 	"res://resources/cars/monza_b4.tres",
+	"res://resources/cars/e_scooter.tres", # hidden, see SECRET
 ]
+const SECRET := 5 # always the last one: not counted before the player has found it
+const RIVALS := 5 # rivals choose among the cars before it
+
+static var secret_open: bool = false
 
 static var _cache: Array[CarTuning] = []
 static var _defaults: Array[Dictionary] = []
@@ -38,7 +43,7 @@ static func _ensure_loaded() -> void:
 
 static func count() -> int:
 	_ensure_loaded()
-	return _cache.size()
+	return _cache.size() if secret_open else SECRET
 
 static func get_car_resource(idx: int) -> CarTuning:
 	_ensure_loaded()
@@ -53,6 +58,8 @@ const PACE_KEYS: Array[String] = ["max_speed", "accel", "brake", "steer_rate", "
 
 ## Any model with the class and pace of another car: rivals in Rallye-Cross always drive in the class of the player.
 static func get_car_in_class_of(idx: int, class_idx: int) -> Dictionary:
+	if class_idx == SECRET:
+		return get_car(SECRET) # nobody brings a rally car to a scooter race
 	var out := get_car(idx)
 	var pace := get_car(class_idx)
 	for k: String in PACE_KEYS:

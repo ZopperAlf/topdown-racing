@@ -16,6 +16,7 @@ const PROFILES := {
 	"alpen_4s": { "turbo": 0.03, "pitch": 1.12, "gears": 6 }, # flat six, smooth and high
 	"sapporo_b22": { "turbo": 0.035, "pitch": 0.97, "gears": 5 }, # boxer four with its uneven burble
 	"monza_b4": { "turbo": 0.06, "pitch": 1.04, "gears": 5 }, # five cylinder turbo
+	"e_scooter": { "turbo": 0.0, "pitch": 0.95, "gears": 1 }, # electric, see tools/make_scooter_sound.py
 }
 
 static var _cache: Dictionary = {}

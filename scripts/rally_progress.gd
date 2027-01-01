@@ -37,7 +37,7 @@ const TARGETS: Dictionary = {
 }
 ## How much more time the slower classes get on stages and on mountain roads (power counts more uphill).
 ## Measured with the same driver in every car on all tracks.
-const CLASS_PACE: Dictionary = { "C": [1.44, 1.33], "B": [1.21, 1.17], "B+": [1.12, 1.12], "A": [1.065, 1.06], "S": [1.0, 1.0] }
+const CLASS_PACE: Dictionary = { "E": [1.50, 1.40], "C": [1.44, 1.33], "B": [1.21, 1.17], "B+": [1.12, 1.12], "A": [1.065, 1.06], "S": [1.0, 1.0] }
 const CHAMP_TIME_MARGIN := 1.04 # clean stages in a row are harder than single best runs
 const RESTART_PENALTY := 10.0
 const JOKER_PENALTY := 15.0

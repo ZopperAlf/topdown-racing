@@ -54,6 +54,10 @@ const STOCK := {
 
 ## --- Catalog, prices, saved builds ---
 
+## Only cars with measures can be rebuilt in the workshop.
+static func can_rebuild(car: String) -> bool:
+	return DIMS.has(car)
+
 ## Options of a slot for this car, stock first: [id, title, price]
 static func options(car: String, slot: String) -> Array:
 	var out: Array = [["", "SERIE", 0]]

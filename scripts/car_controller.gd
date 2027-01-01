@@ -57,6 +57,8 @@ var wheel_out_x: float = 0.96 # where the wheels are drawn, further out with the
 var car_front_z: float = -1.15
 var car_rear_z: float = 1.10
 var car_wheel_scale: float = 1.0
+var two_wheels: bool = false
+var _lean: float = 1.0 # cars roll outwards, two wheels lean into the bend
 var racer_name: String = "DU"
 var racer_number: String = "01"
 var body_color: Color = BauhausPalette.RED
@@ -233,6 +235,7 @@ func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_playe
 		car_front_z = float(p_spec.get("front_z", -1.15))
 		car_rear_z = float(p_spec.get("rear_z", 1.10))
 		car_wheel_scale = float(p_spec.get("wheel_scale", 1.0))
+		two_wheels = bool(p_spec.get("two_wheels", false))
 		body_color = p_spec.get("body", body_color) as Color
 		look = p_spec
 		build = p_spec.get("build", {})
@@ -307,8 +310,8 @@ func _build_visuals() -> void:
 		_body_node.add_child(body)
 		wear.add_part(body, false)
 
-	# 4 rotating wheels placed per-car model (front 2 inside steer pivots)
-	wheel_out_x = car_wheel_x + CarParts.wheel_out(car_id, build)
+	# rotating wheels placed per-car model (front ones inside steer pivots)
+	wheel_out_x = 0.05 if two_wheels else car_wheel_x + CarParts.wheel_out(car_id, build)
 	var wx := wheel_out_x
 	var w_positions: Array[Vector3] = [
 		Vector3(-wx, 0.35 * car_wheel_scale, car_front_z), # FL
@@ -316,13 +319,15 @@ func _build_visuals() -> void:
 		Vector3(-wx, 0.35 * car_wheel_scale, car_rear_z),  # RL
 		Vector3( wx, 0.35 * car_wheel_scale, car_rear_z),  # RR
 	]
-	for i in range(4):
+	if two_wheels:
+		w_positions = [Vector3(0, 0.35 * car_wheel_scale, car_front_z), Vector3(0, 0.35 * car_wheel_scale, car_rear_z)]
+	for i in range(w_positions.size()):
 		var pivot := Node3D.new()
 		pivot.position = w_positions[i]
 		_body_node.add_child(pivot)
-		if i < 2:
+		if i < w_positions.size() / 2:
 			_front_pivots.append(pivot)
-		var wheel := CarModel.create_wheel(body_color, accent_color, str(build.get("rims", "")))
+		var wheel := CarModel.create_wheel(body_color, accent_color, str(build.get("rims", "")), str(look.get("wheel_path", CarModel.WHEEL_PATH)))
 		if wheel != null:
 			wheel.scale = Vector3.ONE * car_wheel_scale
 			pivot.add_child(wheel)
@@ -375,7 +380,7 @@ func _build_visuals() -> void:
 	var cone_mat := ShaderMaterial.new()
 	cone_mat.shader = _get_beam_shader()
 	cone_m.material = cone_mat
-	for sx_hl: float in [-0.62, 0.62]:
+	for sx_hl: float in ([0.0] if two_wheels else [-0.62, 0.62]):
 		var lens := MeshInstance3D.new()
 		lens.mesh = lens_m
 		lens.material_override = lens_mat
@@ -437,6 +442,20 @@ func _build_visuals() -> void:
 	_exhaust.setup(car_id, CarParts.recipe(car_id, build)["outlets"])
 	_exhaust.popped.connect(func(strength: float): backfired.emit(self, strength))
 	_body_node.add_child(_exhaust)
+
+	if two_wheels: # everything above is placed for a car
+		for em: Node3D in [_smoke_l, _smoke_r, _gpu_smoke_l, _gpu_smoke_r, _splash_l, _splash_r, _spark_l, _spark_r, _boost_flame]:
+			if em != null:
+				em.position *= Vector3(0.14, 1.0, 0.72)
+		for part: Node3D in _headlights_root.get_children():
+			if part is MeshInstance3D and (part as MeshInstance3D).mesh == lens_m:
+				part.position = Vector3(0, 1.67, -0.81)
+				part.scale = Vector3.ONE * 0.6
+			elif part is MeshInstance3D and (part as MeshInstance3D).mesh == tail_m:
+				part.position = Vector3(0, 0.41, 1.25)
+				part.scale = Vector3.ONE * 0.4
+			else:
+				part.position.z += 1.2
 
 	# One-shot impact spark burst for wall/car crashes!
 	_crash_sparks = CPUParticles3D.new()
@@ -1706,7 +1725,9 @@ func _update_visuals(delta: float) -> void:
 
 	_visual_root.rotation = Vector3(_road_pitch, heading + visual_slip, _road_roll)
 	_body_node.rotation.x = body_pitch
-	_body_node.rotation.z = body_roll
+	if two_wheels:
+		_lean = lerpf(_lean, 1.0 if crashing else -5.0, 1.0 - exp(-9.0 * delta))
+	_body_node.rotation.z = body_roll * _lean if crashing else clampf(body_roll * _lean, -0.62, 0.62)
 	var inv_sq := 1.0 / sqrt(maxf(squash_y, 0.5))
 	_body_node.scale = Vector3(inv_sq, squash_y, inv_sq)
 
@@ -1715,7 +1736,7 @@ func _update_visuals(delta: float) -> void:
 	_shadow_disc.global_position = Vector3(global_position.x, ground_y + 0.026, global_position.z)
 	_shadow_disc.rotation = Vector3(_shadow_slope_pitch, heading + visual_slip, _road_roll)
 	var sh_scale := clampf(1.0 - air_h * 0.08, 0.55, 1.0)
-	_shadow_disc.scale = Vector3(0.98 * sh_scale, 1.0, 1.62 * sh_scale)
+	_shadow_disc.scale = Vector3((0.45 if two_wheels else 0.98) * sh_scale, 1.0, (1.05 if two_wheels else 1.62) * sh_scale)
 
 	if _label_marker:
 		_label_marker.position.y = 3.25 + sin(Time.get_ticks_msec() * 0.006) * 0.25

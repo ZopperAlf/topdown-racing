@@ -1,5 +1,10 @@
 # Changelog
 
+## Ein Geheimnis (2027-01-01)
+
+- **Code-Eingabe** in den Einstellungen, per Bildschirmtasten, Tastatur oder Controller. Ein Code schaltet ein verstecktes Fahrzeug frei, das vorher nirgends im Spiel auftaucht.
+- Das Fahrzeug hat eine eigene Klasse mit eigenen Zielzeiten. Im Rallye-Cross fahren dann alle Gegner dasselbe.
+
 ## Unreleased (2026-12-31)
 
 ### Mehr Fahrgefühl, fordernde Pässe, Gegner in deiner Klasse (2027-01-01)

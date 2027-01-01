@@ -29,6 +29,8 @@ Die Funkansagen `voice_*` (`tools/make_copilot.py`) sind mit dem Sprachprogramm 
 und der Stimme „thorsten medium“ erzeugt (https://huggingface.co/rhasspy/piper-voices). Sie beruht auf den Aufnahmen von Thorsten Müller, **CC0 1.0**: https://github.com/thorstenMueller/Thorsten-Voice. Danke!
 Funkklang, Rauschen und Knacken sind synthetisch.
 
+Der Elektromotor `eng_e_scooter_*` ist vollständig synthetisch (`tools/make_scooter_sound.py`).
+
 Alle Aufnahmen wurden geschnitten, auf konstante Drehzahl umgerechnet, entrauscht und im Klang angepasst.
 Fünf- und Sechszylinder (Monza, Alpen) sind aus den Vierzylinder-Aufnahmen umgebaut.
 Die Signale `ui_*` (`tools/make_ui.mjs`) und die Umgebung `amb_*` (`tools/make_ambience.mjs`) sind vollständig synthetisch und enthalten keine fremden Aufnahmen.

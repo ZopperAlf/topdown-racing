@@ -42,6 +42,7 @@ var _trial_slot: String = "" # tried on, but not bought
 var _trial_id: String = ""
 var _changed: bool = false
 var _start_car: int = 0
+var _first_car: int = 0 # shown first
 
 var _view := Vector3.ZERO # yaw, pitch, distance
 var _at := Vector3.ZERO
@@ -158,6 +159,7 @@ func open(save: SaveGame, car_idx: int) -> void:
 	_car = car_idx
 	if not _is_owned_car(_car):
 		_car = owned_cars()[0]
+	_first_car = _car
 	visible = true
 	_load_car()
 	show_tab(0)
@@ -171,6 +173,8 @@ func close() -> void:
 	visible = false
 	for ch: Node in _holder.get_children():
 		ch.queue_free()
+	if _car == _first_car and not _changed:
+		_car = _start_car # came with a vehicle that cannot be rebuilt
 	closed.emit(_car, _changed or _car != _start_car)
 
 func owned_cars() -> Array[int]:
@@ -181,7 +185,8 @@ func owned_cars() -> Array[int]:
 	return out
 
 func _is_owned_car(idx: int) -> bool:
-	return Career.is_open("car_" + CarCatalog.get_car_resource(idx).id, _save)
+	var id := CarCatalog.get_car_resource(idx).id
+	return CarParts.can_rebuild(id) and Career.is_open("car_" + id, _save)
 
 func step_car(dir: int) -> void:
 	var cars := owned_cars()

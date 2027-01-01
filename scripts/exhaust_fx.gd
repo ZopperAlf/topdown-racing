@@ -13,6 +13,7 @@ const SETUPS := {
 	"sapporo_b22": { "outlets": [Vector3(0.48, 0.24, 2.14)], "pops": 0.7, "flame": 0.8 },
 	"alpen_4s": { "outlets": [Vector3(-0.44, 0.23, 2.03), Vector3(0.44, 0.23, 2.03)], "pops": 0.65, "flame": 0.85 },
 	"monza_b4": { "outlets": [Vector3(-0.36, 0.26, 1.97), Vector3(0.36, 0.26, 1.97)], "pops": 0.8, "flame": 1.0 },
+	"e_scooter": { "outlets": [], "pops": 0.0, "flame": 0.0 },
 }
 const FLAME_TIME := 0.085 # s, about five frames
 
@@ -56,6 +57,8 @@ func clear() -> void:
 	visible = false
 
 func update(delta: float, throttle: float, speed_share: float) -> void:
+	if float(_setup["pops"]) <= 0.0:
+		return
 	var before := _gear
 	_gear = EngineSound.next_gear(_gear, speed_share, _gears)
 	var revs: float = speed_share / EngineSound.gear_top(_gear, _gears)
@@ -74,7 +77,7 @@ func update(delta: float, throttle: float, speed_share: float) -> void:
 
 ## Waiting at the start line: bangs against the rev limiter.
 func update_at_line(revs: float) -> void:
-	if revs > 0.88 and _rest <= 0.0:
+	if revs > 0.88 and _rest <= 0.0 and float(_setup["pops"]) > 0.0:
 		_queue.append(0.0)
 		_rest = _rng.randf_range(0.14, 0.4) / float(_setup["pops"])
 

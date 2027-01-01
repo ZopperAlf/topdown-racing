@@ -145,6 +145,7 @@ func _ready() -> void:
 	add_child(sound)
 
 	save.load_file()
+	CarCatalogScript.secret_open = Career.is_open(Career.SECRET_CAR, save)
 	_recover_car_medals()
 	_load_endurance_best()
 
@@ -170,6 +171,8 @@ func _ready() -> void:
 	hud.car_selected.connect(_on_car_selected)
 	hud.unlock_requested.connect(_on_unlock_requested)
 	hud.workshop_event.connect(_on_workshop_event)
+	hud.code_entered.connect(_on_code_entered)
+	hud.code_typed.connect(sound.play_click)
 	hud.workshop_closed.connect(_on_workshop_closed)
 	hud.ai_car_cycle_requested.connect(_on_ai_car_cycle)
 	hud.ai_cars_randomize_requested.connect(_on_ai_cars_randomize)
@@ -282,6 +285,22 @@ func _on_unlock_requested(id: String) -> void:
 		_sync_menu_track()
 	else:
 		sound.play_back()
+
+func _on_code_entered(code: String) -> void:
+	if not Career.is_secret_code(code):
+		sound.play_back()
+		hud.show_code_result("Dieser Code passt nicht.", false)
+	elif CarCatalogScript.secret_open:
+		sound.play_click()
+		hud.show_code_result("Den hast du schon. Er steht bei den Autos.", true)
+	else:
+		save.unlocked.append(Career.SECRET_CAR)
+		save.store()
+		CarCatalogScript.secret_open = true
+		_on_car_selected(CarCatalogScript.SECRET)
+		hud.set_career(save)
+		sound.play_result("podium")
+		hud.show_code_result("E-SCOOTER FREIGESCHALTET! Er steht jetzt bei den Autos.", true)
 
 func _on_workshop_event(kind: String) -> void:
 	match kind:
@@ -1054,7 +1073,7 @@ func _build_ghost_visual() -> void:
 		ghost_body_node.add_child(body)
 
 func _randomize_ai_cars() -> void:
-	var n: int = CarCatalogScript.count()
+	var n: int = CarCatalogScript.RIVALS
 	var pool: Array[int] = []
 	for k in range(n):
 		pool.append(k)
@@ -1075,7 +1094,7 @@ func _on_ai_cars_randomize() -> void:
 func _on_ai_car_cycle(slot: int) -> void:
 	if slot < 0 or slot >= ai_car_indices.size():
 		return
-	var n: int = CarCatalogScript.count()
+	var n: int = CarCatalogScript.RIVALS
 	ai_car_indices[slot] = (ai_car_indices[slot] + 1) % n
 	ai_builds[slot] = CarParts.random_build(CarCatalogScript.get_car_resource(ai_car_indices[slot]).id)
 	sound.play_click()
@@ -1111,6 +1130,10 @@ func _spawn_cars(attract: bool) -> void:
 		var is_ai := (attract or i > 0)
 		var spec: Dictionary = CarCatalogScript.get_car(selected_car_index) if i == 0 else CarCatalogScript.get_car_in_class_of(ai_car_indices[i - 1], selected_car_index)
 		spec["build"] = save.build(str(spec["id"])) if i == 0 else ai_builds[i - 1]
+		if i > 0 and not CarParts.can_rebuild(str(spec["id"])):
+			spec["build"] = {}
+			spec["body"] = BauhausPalette.RACER_CONFIGS[i]["body"]
+			spec["accent"] = BauhausPalette.RACER_CONFIGS[i]["accent"]
 		add_child(c)
 		c.setup(i, track, skidmarks, is_p, is_ai, int(track.spec.get("laps", 1)), spec)
 		c.ai_joker_lap = [1, 2, 1, 3][i] if not attract else 999
