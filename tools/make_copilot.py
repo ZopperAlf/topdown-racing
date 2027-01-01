@@ -11,7 +11,7 @@ from piper_tts import PiperVoice, SynthesisConfig
 OUT = "assets/sfx/"
 SIDES = {"links": "links", "rechts": "rechts"}
 LINES = {
-    "sprung": "Achtung, Sprung!", "bach": "Achtung, Bach!", "steil_bergab": "Steil bergab!", "steilrampe": "Steilrampe!",
+    "sprung": "Achtung, Sprung!", "bach": "Achtung, Bach!", "steil_bergab": "Steil bergab!",
     "letzte_runde": "Letzte Runde!",
 }
 for key, side in SIDES.items():

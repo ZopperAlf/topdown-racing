@@ -166,6 +166,8 @@ func _ready() -> void:
 	hud.menu_mode_opened.connect(_on_menu_mode_opened)
 	hud.car_selected.connect(_on_car_selected)
 	hud.unlock_requested.connect(_on_unlock_requested)
+	hud.workshop_event.connect(_on_workshop_event)
+	hud.workshop_closed.connect(_on_workshop_closed)
 	hud.ai_car_cycle_requested.connect(_on_ai_car_cycle)
 	hud.ai_cars_randomize_requested.connect(_on_ai_cars_randomize)
 	hud.restart_pressed.connect(_restart_current)
@@ -277,6 +279,19 @@ func _on_unlock_requested(id: String) -> void:
 		_sync_menu_track()
 	else:
 		sound.play_back()
+
+func _on_workshop_event(kind: String) -> void:
+	match kind:
+		"buy": sound.play_result("podium")
+		"fit": sound.play_lap()
+		"poor": sound.play_back()
+		_: sound.play_click()
+
+func _on_workshop_closed(car_idx: int, changed: bool) -> void:
+	sound.play_back()
+	if changed:
+		_on_car_selected(car_idx) # new car in the picture behind the menu, new ghost
+	_sync_menu_track()
 
 func _load_endurance_best() -> void:
 	best_endurance_by_diff.clear()
@@ -985,7 +1000,7 @@ func _build_ghost_visual() -> void:
 
 	var g := _active_ghost()
 	var spec: Dictionary = CarCatalogScript.get_car(g.best_car if g != null and g.best_car >= 0 else selected_car_index)
-	var body := CarModel.create_ghost(str(spec.get("model", CarModel.FALLBACK_PATH)))
+	var body := CarModel.create_ghost(spec, save.build(str(spec["id"])))
 	if body != null:
 		ghost_body_node.add_child(body)
 
@@ -1045,6 +1060,8 @@ func _spawn_cars(attract: bool) -> void:
 		var is_ai := (attract or i > 0)
 		var spec_idx: int = selected_car_index if i == 0 else ai_car_indices[(i - 1) % ai_car_indices.size()]
 		var spec: Dictionary = CarCatalogScript.get_car(spec_idx)
+		if i == 0:
+			spec["build"] = save.build(str(spec["id"]))
 		add_child(c)
 		c.setup(i, track, skidmarks, is_p, is_ai, int(track.spec.get("laps", 1)), spec)
 		c.ai_joker_lap = [1, 2, 1, 3][i] if not attract else 999
@@ -1162,7 +1179,7 @@ func _begin_session_async() -> void:
 
 ## Draws everything that can show up in the race once, so that no shader has to be built while driving.
 func _prewarm() -> void:
-	var key := "%s|%d|%s" % [_built_id, selected_car_index, active_scenario]
+	var key := "%s|%d|%s|%s" % [_built_id, selected_car_index, active_scenario, player_car.build]
 	if key == _warm_key:
 		return
 	_warm_key = key

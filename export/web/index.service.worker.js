@@ -4,7 +4,7 @@
 // Incrementing CACHE_VERSION will kick off the install event and force
 // previously cached resources to be updated from the network.
 /** @type {string} */
-const CACHE_VERSION = '1798825021|5339882';
+const CACHE_VERSION = '1798826846|4650568';
 /** @type {string} */
 const CACHE_PREFIX = 'TURBO GRAVEL-sw-cache-';
 const CACHE_NAME = CACHE_PREFIX + CACHE_VERSION;

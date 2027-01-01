@@ -14,6 +14,8 @@ signal stage_selected(index: int)
 signal menu_mode_opened(mode: int)
 signal car_selected(index: int)
 signal unlock_requested(id: String)
+signal workshop_event(kind: String)
+signal workshop_closed(car_idx: int, changed: bool)
 signal ai_car_cycle_requested(slot: int)
 signal ai_cars_randomize_requested
 signal music_toggled
@@ -76,6 +78,9 @@ var _vib_btn: Button
 var _music_btn: Button
 var _save: SaveGame = SaveGame.new() # points and unlocks, see set_career()
 var _unlocks_open_btn: Button
+var _shop_open_btn: Button
+var _career_row: HBoxContainer
+var _shop: Workshop
 var _unlock_root: ColorRect
 var _unlock_title: Label
 var _unlock_info: Label
@@ -681,7 +686,15 @@ func _build_menu() -> void:
 		_add_mode_tile(i)
 	_unlocks_open_btn = _make_button("FREISCHALTUNGEN", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.YELLOW, 15)
 	_unlocks_open_btn.pressed.connect(open_unlocks)
-	outer_vb.add_child(_unlocks_open_btn)
+	_shop_open_btn = _make_button("WERKSTATT", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.YELLOW, 15)
+	_shop_open_btn.pressed.connect(open_workshop)
+	_career_row = HBoxContainer.new()
+	_career_row.add_theme_constant_override("separation", 12)
+	for cb: Button in [_unlocks_open_btn, _shop_open_btn]:
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_career_row.add_child(cb)
+	_unlocks_open_btn.size_flags_stretch_ratio = 1.7
+	outer_vb.add_child(_career_row)
 
 	# --- STEP 2: OPTIONS OF THE CHOSEN MODE + CAR ---
 	# Responsive 2-column content area (stacks cleanly vertically in Mobile Portrait!)
@@ -1046,6 +1059,7 @@ func _is_champ_shown() -> bool:
 ## Shows points and locks everywhere in the menu.
 func set_career(save: SaveGame) -> void:
 	_save = save
+	_rebuild_preview_car(CarCatalogScript.get_car(_sel_car_idx))
 	var open_biomes := 0
 	for i in range(_biome_btns.size()):
 		open_biomes += int(Career.is_open(_biome_lock(i), save))
@@ -1087,7 +1101,7 @@ func _refresh_menu_step() -> void:
 	var cfg: Dictionary = MENU_MODES[_menu_sel]
 	var mode: int = int(cfg["mode"])
 	_mode_page.visible = not _menu_setup_open
-	_unlocks_open_btn.visible = not _menu_setup_open
+	_career_row.visible = not _menu_setup_open
 	_menu_cols.visible = _menu_setup_open
 	_menu_kicker.text = "TURBO GRAVEL  ·  %d PUNKTE" % _save.points if _menu_setup_open else "MODUS WÄHLEN"
 	_menu_title.text = str(cfg["title"]) if _menu_setup_open else "TURBO GRAVEL"
@@ -1538,6 +1552,11 @@ func _build_settings() -> void:
 	vb.add_child(_settings_back_btn)
 	_build_help()
 	_build_unlocks()
+	_shop = Workshop.new()
+	add_child(_shop)
+	_shop.setup(_make_button, _make_label, _make_car_stage)
+	_shop.event.connect(func(kind: String): workshop_event.emit(kind))
+	_shop.closed.connect(_on_workshop_closed)
 
 ## Explains the game: topics as buttons, every page fits without scrolling. The focused topic is shown, so it works with a gamepad too.
 func _build_help() -> void:
@@ -1654,6 +1673,16 @@ func _build_unlocks() -> void:
 	_unlock_back_btn = _make_button("ZURÜCK", BauhausPalette.TEAL, BauhausPalette.CREAM, 17)
 	_unlock_back_btn.pressed.connect(close_unlocks)
 	vb.add_child(_unlock_back_btn)
+
+func open_workshop() -> void:
+	_menu_input_guard = 0.25
+	_shop.open(_save, _sel_car_idx)
+
+func _on_workshop_closed(car_idx: int, changed: bool) -> void:
+	_menu_input_guard = 0.25
+	workshop_closed.emit(car_idx, changed)
+	if _shop_open_btn.is_visible_in_tree():
+		_shop_open_btn.call_deferred("grab_focus")
 
 ## Two presses buy, so that nobody spends points by accident.
 func _on_unlock_pressed(i: int) -> void:
@@ -1886,6 +1915,8 @@ func _get_active_nav_buttons() -> Array[Button]:
 	if _help_root and _help_root.visible:
 		out.append_array(_help_btns)
 		out.append(_help_back_btn)
+	elif _shop and _shop.visible:
+		out.append_array(_shop.nav_buttons())
 	elif _unlock_root and _unlock_root.visible:
 		out.append_array(_unlock_btns)
 		out.append(_unlock_back_btn)
@@ -1912,7 +1943,7 @@ func _get_active_nav_buttons() -> Array[Button]:
 			menu_btns.append_array(_ai_car_btns)
 		else:
 			menu_btns.append_array(_mode_tiles)
-			menu_btns.append(_unlocks_open_btn)
+			menu_btns.append_array([_unlocks_open_btn, _shop_open_btn])
 		menu_btns.append_array([_settings_open_btn, _fullscreen_btn])
 		for b: Button in menu_btns:
 			if b != null and b.is_visible_in_tree():
@@ -1927,7 +1958,8 @@ func _move_focus_dir(dir: Vector2) -> void:
 	if focused == null or not btns.has(focused):
 		btns[0].grab_focus()
 		return
-	var cur_c: Vector2 = focused.get_global_rect().get_center()
+	var cur_r: Rect2 = focused.get_global_rect()
+	var cur_c: Vector2 = cur_r.get_center()
 	var nd: Vector2 = dir.normalized()
 	var perp := Vector2(-nd.y, nd.x)
 	var best_b: Button = null
@@ -1943,6 +1975,9 @@ func _move_focus_dir(dir: Vector2) -> void:
 		var side: float = absf(delta_v.dot(perp))
 		if fwd > 8.0:
 			var score: float = fwd + side * 2.2
+			var r: Rect2 = b.get_global_rect()
+			if nd.x != 0.0 and (r.end.y <= cur_r.position.y or r.position.y >= cur_r.end.y):
+				score += 4000.0 # sideways first along the same row, however wide the buttons are
 			if score < best_score:
 				best_score = score
 				best_b = b
@@ -1979,6 +2014,8 @@ func _handle_menu_back() -> void:
 		return
 	if _help_root and _help_root.visible:
 		close_help()
+	elif _shop and _shop.visible:
+		_shop.close()
 	elif _unlock_root and _unlock_root.visible:
 		close_unlocks()
 	elif _settings_root and _settings_root.visible:
@@ -2001,8 +2038,12 @@ func _input(event: InputEvent) -> void:
 		var ke := event as InputEventKey
 		if not ke.pressed or ke.echo:
 			return
-		if (_settings_root.visible or _unlock_root.visible) and ke.keycode == KEY_ESCAPE:
+		if (_settings_root.visible or _unlock_root.visible or _shop.visible) and ke.keycode == KEY_ESCAPE:
 			_handle_menu_back()
+			get_viewport().set_input_as_handled()
+			return
+		if _shop.visible and (ke.keycode == KEY_Q or ke.keycode == KEY_E):
+			_shop.step_car(-1 if ke.keycode == KEY_Q else 1)
 			get_viewport().set_input_as_handled()
 			return
 		if _menu_root.visible and _menu_setup_open and not _settings_root.visible and not _unlock_root.visible:
@@ -2032,8 +2073,12 @@ func _input(event: InputEvent) -> void:
 		var jb := event as InputEventJoypadButton
 		if not jb.pressed:
 			return
-		if (_settings_root.visible or _unlock_root.visible) and jb.button_index == JOY_BUTTON_START:
+		if (_settings_root.visible or _unlock_root.visible or _shop.visible) and jb.button_index == JOY_BUTTON_START:
 			_handle_menu_back()
+			get_viewport().set_input_as_handled()
+			return
+		if _shop.visible and (jb.button_index == JOY_BUTTON_LEFT_SHOULDER or jb.button_index == JOY_BUTTON_RIGHT_SHOULDER):
+			_shop.step_car(-1 if jb.button_index == JOY_BUTTON_LEFT_SHOULDER else 1)
 			get_viewport().set_input_as_handled()
 			return
 		if _menu_root.visible and _menu_setup_open and not _settings_root.visible and not _unlock_root.visible:
@@ -2098,14 +2143,28 @@ func _build_car_preview(parent: Control) -> void:
 	_preview_svc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_preview_svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(_preview_svc)
-
-	_preview_vp = SubViewport.new()
-	_preview_vp.own_world_3d = true
-	_preview_vp.transparent_bg = true
-	_preview_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	_preview_vp = _make_car_stage(_preview_svc)
 	_preview_vp.msaa_3d = Viewport.MSAA_DISABLED
-	_preview_vp.size = Vector2i(364, 228)
-	_preview_svc.add_child(_preview_vp)
+	var pcam: Camera3D = _preview_vp.get_node("Cam")
+	pcam.position = Vector3(3.3, 2.1, 4.25)
+	pcam.look_at(Vector3(0.0, 0.56, 0.0), Vector3.UP)
+
+	_preview_pivot = Node3D.new()
+	_preview_pivot.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # turned every frame in _process
+	_preview_pivot.rotation.y = 0.45
+	_preview_vp.add_child(_preview_pivot)
+	_preview_car_holder = Node3D.new()
+	_preview_pivot.add_child(_preview_car_holder)
+
+## Little studio for showing a car: light, turntable and a camera called "Cam".
+func _make_car_stage(parent: Control) -> SubViewport:
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	vp.msaa_3d = Viewport.MSAA_2X
+	vp.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	parent.add_child(vp)
 
 	var env := Environment.new()
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -2114,30 +2173,24 @@ func _build_car_preview(parent: Control) -> void:
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	var we := WorldEnvironment.new()
 	we.environment = env
-	_preview_vp.add_child(we)
+	vp.add_child(we)
 
 	var key_l := DirectionalLight3D.new()
 	key_l.light_color = Color("#FFE6BC")
 	key_l.light_energy = 1.65
 	key_l.rotation_degrees = Vector3(-40.0, -35.0, 0.0)
-	_preview_vp.add_child(key_l)
+	vp.add_child(key_l)
 
 	var fill_l := DirectionalLight3D.new()
 	fill_l.light_color = Color("#B8D4F5")
 	fill_l.light_energy = 0.72
 	fill_l.rotation_degrees = Vector3(-24.0, 145.0, 0.0)
-	_preview_vp.add_child(fill_l)
+	vp.add_child(fill_l)
 
-	var pcam := Camera3D.new()
-	pcam.fov = 34.0
-	pcam.position = Vector3(3.3, 2.1, 4.25)
-	_preview_vp.add_child(pcam)
-	pcam.look_at(Vector3(0.0, 0.56, 0.0), Vector3.UP)
-
-	_preview_pivot = Node3D.new()
-	_preview_pivot.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF # turned every frame in _process
-	_preview_pivot.rotation.y = 0.45
-	_preview_vp.add_child(_preview_pivot)
+	var cam := Camera3D.new()
+	cam.name = "Cam"
+	cam.fov = 34.0
+	vp.add_child(cam)
 
 	# Sleek turntable disc beneath the preview car
 	var disc_m := CylinderMesh.new()
@@ -2153,39 +2206,23 @@ func _build_car_preview(parent: Control) -> void:
 	var disc_mi := MeshInstance3D.new()
 	disc_mi.mesh = disc_m
 	disc_mi.position = Vector3(0.0, -0.04, 0.0)
-	_preview_pivot.add_child(disc_mi)
-
-	_preview_car_holder = Node3D.new()
-	_preview_pivot.add_child(_preview_car_holder)
+	vp.add_child(disc_mi)
+	return vp
 
 func _rebuild_preview_car(spec: Dictionary) -> void:
 	if _preview_car_holder == null:
 		return
-	var next_id: String = str(spec.get("id", ""))
-	if next_id != "" and next_id == _preview_car_id and _preview_car_holder.get_child_count() > 0:
+	var build := _save.build(str(spec.get("id", "")))
+	var next_id: String = "%s %s" % [spec.get("id", ""), build]
+	if next_id == _preview_car_id and _preview_car_holder.get_child_count() > 0:
 		return
 	_preview_car_id = next_id
 	for ch in _preview_car_holder.get_children():
 		_preview_car_holder.remove_child(ch)
 		ch.queue_free()
-
-	var body_col: Color = spec.get("body", BauhausPalette.RED) as Color
-	var acc_col: Color = spec.get("accent", BauhausPalette.CREAM) as Color
-	var model_path: String = str(spec.get("model", "res://assets/models/car_body.glb"))
-	var body := CarModel.create_body(model_path, body_col, acc_col)
-	if body != null:
-		_preview_car_holder.add_child(body)
-
-	var wx: float = float(spec.get("wheel_x", 0.96))
-	var fz: float = float(spec.get("front_z", -1.15))
-	var rz: float = float(spec.get("rear_z", 1.10))
-	var ws: float = float(spec.get("wheel_scale", 1.0))
-	for wp: Vector3 in [Vector3(-wx, 0.35 * ws, fz), Vector3(wx, 0.35 * ws, fz), Vector3(-wx, 0.35 * ws, rz), Vector3(wx, 0.35 * ws, rz)]:
-		var wheel := CarModel.create(CarModel.WHEEL_PATH, body_col, acc_col)
-		if wheel != null:
-			wheel.position = wp
-			wheel.scale = Vector3.ONE * ws
-			_preview_car_holder.add_child(wheel)
+	var car := CarModel.create_car(spec, build)
+	if car != null:
+		_preview_car_holder.add_child(car)
 
 func _process(delta: float) -> void:
 	if _menu_input_guard > 0.0:
@@ -2820,6 +2857,9 @@ func _apply_responsive_layout() -> void:
 
 	_set_css(_unlocks_open_btn, 15, 14.0, unit)
 	_unlocks_open_btn.custom_minimum_size = Vector2(0.0, 44.0)
+	_set_css(_shop_open_btn, 15, 14.0, unit)
+	_shop_open_btn.custom_minimum_size = Vector2(0.0, 44.0)
+	_shop.layout(vp, is_port, is_mob, unit, _min_font, sm)
 	_unlock_grid.columns = 1 if is_port else 3
 	_set_fs(_unlock_title, 60 if is_port else (40 if is_mob else 32))
 	_set_css(_unlock_info, 15, 13.0, unit)

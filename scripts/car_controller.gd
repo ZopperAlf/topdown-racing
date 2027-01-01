@@ -47,6 +47,7 @@ var car_boost_mult: float = 1.0
 var car_wheelspin_factor: float = 1.0
 var wheelspin: float = 0.0
 var car_wheel_x: float = 0.96
+var wheel_out_x: float = 0.96 # where the wheels are drawn, further out with the wide body
 var car_front_z: float = -1.15
 var car_rear_z: float = 1.10
 var car_wheel_scale: float = 1.0
@@ -54,6 +55,8 @@ var racer_name: String = "DU"
 var racer_number: String = "01"
 var body_color: Color = BauhausPalette.RED
 var accent_color: Color = BauhausPalette.CREAM
+var look: Dictionary = {} # spec of the car
+var build: Dictionary = {} # parts from the workshop, looks only
 var is_player: bool = false
 var is_ai: bool = false
 var controls_enabled: bool = false
@@ -223,7 +226,11 @@ func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_playe
 		car_rear_z = float(p_spec.get("rear_z", 1.10))
 		car_wheel_scale = float(p_spec.get("wheel_scale", 1.0))
 		body_color = p_spec.get("body", body_color) as Color
-		accent_color = p_spec.get("accent", accent_color) as Color
+		look = p_spec
+		build = p_spec.get("build", {})
+		var paint := CarParts.colors(p_spec, build)
+		body_color = paint[0]
+		accent_color = paint[1]
 
 	ai_style = AiStyle.for_slot(p_index)
 	ai_skill = float(ai_style["pace"][0])
@@ -287,17 +294,19 @@ func _build_visuals() -> void:
 	_body_node = Node3D.new()
 	_visual_root.add_child(_body_node)
 
-	var body := CarModel.create_body(car_model_path, body_color, accent_color)
+	var body := CarModel.create_custom(look, build)
 	if body != null:
 		_body_node.add_child(body)
 		wear.add_part(body, false)
 
 	# 4 rotating wheels placed per-car model (front 2 inside steer pivots)
+	wheel_out_x = car_wheel_x + CarParts.wheel_out(car_id, build)
+	var wx := wheel_out_x
 	var w_positions: Array[Vector3] = [
-		Vector3(-car_wheel_x, 0.35 * car_wheel_scale, car_front_z), # FL
-		Vector3( car_wheel_x, 0.35 * car_wheel_scale, car_front_z), # FR
-		Vector3(-car_wheel_x, 0.35 * car_wheel_scale, car_rear_z),  # RL
-		Vector3( car_wheel_x, 0.35 * car_wheel_scale, car_rear_z),  # RR
+		Vector3(-wx, 0.35 * car_wheel_scale, car_front_z), # FL
+		Vector3( wx, 0.35 * car_wheel_scale, car_front_z), # FR
+		Vector3(-wx, 0.35 * car_wheel_scale, car_rear_z),  # RL
+		Vector3( wx, 0.35 * car_wheel_scale, car_rear_z),  # RR
 	]
 	for i in range(4):
 		var pivot := Node3D.new()
@@ -305,7 +314,7 @@ func _build_visuals() -> void:
 		_body_node.add_child(pivot)
 		if i < 2:
 			_front_pivots.append(pivot)
-		var wheel := CarModel.create(CarModel.WHEEL_PATH, body_color, accent_color)
+		var wheel := CarModel.create_wheel(body_color, accent_color, str(build.get("rims", "")))
 		if wheel != null:
 			wheel.scale = Vector3.ONE * car_wheel_scale
 			pivot.add_child(wheel)
@@ -417,7 +426,7 @@ func _build_visuals() -> void:
 	_engine_smoke.amount = 14
 
 	_exhaust = ExhaustFx.new()
-	_exhaust.setup(car_id)
+	_exhaust.setup(car_id, CarParts.recipe(car_id, build)["outlets"])
 	_exhaust.popped.connect(func(strength: float): backfired.emit(self, strength))
 	_body_node.add_child(_exhaust)
 
@@ -1731,8 +1740,8 @@ func _update_visuals(delta: float) -> void:
 
 	# Persistent surface-colored tire marks (burnout launch / rubber / golden sand rut / dark mud track!)
 	if skidmarks != null and not airborne and (is_sliding or wheelspin > 0.22 or offtrack_level > 0 or (braking_visual and speed > 18.0)):
-		var rear_l := _visual_root.to_global(Vector3(-car_wheel_x, 0.0, car_rear_z))
-		var rear_r := _visual_root.to_global(Vector3( car_wheel_x, 0.0, car_rear_z))
+		var rear_l := _visual_root.to_global(Vector3(-wheel_out_x, 0.0, car_rear_z))
+		var rear_r := _visual_root.to_global(Vector3( wheel_out_x, 0.0, car_rear_z))
 		if _has_prev_rear:
 			var tint := vis_surf.skid_color
 			if offtrack_level == 0:

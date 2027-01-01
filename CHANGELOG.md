@@ -2,6 +2,13 @@
 
 ## Unreleased (2026-12-31)
 
+### Werkstatt und neue Karosserien (2027-01-01)
+- **Werkstatt** im Hauptmenü (`scripts/workshop.gd`): sieben Bereiche mit elf Teilegruppen, pro Auto vier Lackierungen. Die Kamera fährt an das Teil, das gerade geändert wird; „Ganzes Auto“ zeigt alles, Ziehen dreht die Ansicht. Umschalten zwischen den eigenen Autos mit den Pfeilen, Q/E oder L1/R1.
+- Teile werden mit Punkten gekauft (2 bis 8) und gelten pro Auto, Felgen für alle Autos. Serie ist immer frei. Umbauten sind im Rennen, im Menü und am Geist zu sehen, ändern aber nichts am Fahren.
+- Umbauten entstehen beim Zusammensetzen des Autos zu einem Mesh (`scripts/car_parts.gd`, `scripts/car_model.gd`): weiterhin ein Draw Call pro Karosserie und kein neuer Shader. Lackierungen aus `tools/make_liveries.py`.
+- **Alle fünf Karosserien überarbeitet** (`tools/rework_cars.py`, Blender): ausgeschnittene Radhäuser mit Kotflügelverbreiterungen, Dachsäulen, Türfugen, Griffe und Scheibenwischer. Beim Monza liegen Hutze und Lüftungsschlitze jetzt auf dem Blech.
+- Der Co-Pilot sagt **Steilrampen** nicht mehr an, das Schild bleibt.
+
 ### Co-Pilot, Schmutz, Autoklassen, schneller Start (2027-01-01)
 - **Co-Pilot:** Deutsche Funkansagen zu Kurven, Hindernissen, Joker und letzter Runde, mit Rauschen und Knacken. Dicht aufeinanderfolgende Stellen werden zu einem Funkspruch verbunden („Scharf links, dann Sprung“). Abschaltbar in den Einstellungen (`scripts/co_pilot.gd`, Clips aus `tools/make_copilot.py`).
 - **Schmutz und Schäden:** Autos werden je nach Untergrund schmutzig, bekommen Beulen und rauchen nach harten Treffern. Nur Optik, zu jedem Start ist das Auto wieder heil (`scripts/car_wear.gd`).

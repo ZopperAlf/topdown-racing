@@ -1,7 +1,7 @@
 class_name SaveGame
 extends RefCounted
 
-## Best times, places, championships, daily track and the career (points, medals, unlocks) in one file.
+## Best times, places, championships, daily track, the career (points, medals, unlocks) and the workshop in one file.
 ## The first start takes over the results from before the track catalog existed.
 
 const PATH := "user://bauhaus_gp_progress.json"
@@ -10,6 +10,8 @@ const OLD_RALLY_PATH := "user://bauhaus_gp_rally.json"
 
 var points: int = 0
 var unlocked: Array = [] # ids from Career.ITEMS
+var parts: Array = [] # bought in the workshop, see CarParts.key()
+var builds: Dictionary = {} # car id -> { slot: option }
 var _medals: Dictionary = {} # best medal already paid per track, not derived from the times: those are older than the career
 var daily: Dictionary = {} # { date, metres, rest }
 var _times: Dictionary = {}
@@ -28,6 +30,9 @@ func place(id: String) -> int:
 
 func champ(biome: String) -> float:
 	return float(_champs.get(biome, INF))
+
+func build(car: String) -> Dictionary:
+	return (builds.get(car, {}) as Dictionary).duplicate()
 
 func medal(key: String) -> int:
 	return int(_medals.get(key, 0))
@@ -86,11 +91,13 @@ func load_file() -> void:
 	points = int(d.get("points", 0))
 	unlocked = d.get("unlocked", [])
 	_medals = d.get("medals", {})
+	parts = d.get("parts", [])
+	builds = d.get("builds", {})
 
 func store() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({ "times": _times, "places": _places, "champs": _champs, "daily": daily, "points": points, "unlocked": unlocked, "medals": _medals }))
+		f.store_string(JSON.stringify({ "times": _times, "places": _places, "champs": _champs, "daily": daily, "points": points, "unlocked": unlocked, "medals": _medals, "parts": parts, "builds": builds }))
 		f.close()
 
 func _take_over_old_results() -> void:

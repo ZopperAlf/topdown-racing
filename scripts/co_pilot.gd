@@ -11,7 +11,7 @@ const CHAIN_MAX := 3
 const PRE := 0.07 # s of radio noise before and after the words, see tools/make_copilot.py
 const POST := 0.16
 const TURNS := { 1: "haarnadel", 2: "scharf", 3: "mittel", 5: "leicht" }
-const PLAIN := { "WATER": "bach", "CREST": "sprung", "DOWN": "steil_bergab", "UP": "steilrampe" }
+const PLAIN := { "WATER": "bach", "CREST": "sprung", "DOWN": "steil_bergab" }
 const SIDED: Array[String] = ["haarnadel", "scharf", "mittel", "leicht", "hindernis", "schlammloch", "eisplatte", "sandwehe", "schneewehe", "joker", "joker_letzte"]
 
 static var _on := -1 # -1 not loaded
@@ -52,11 +52,18 @@ static func clip_for(note: Dictionary) -> String:
 	var id: String = TURNS[int(note["grade"])] if kind == "TURN" else str(note["label"]).get_slice(" ", 0).to_lower()
 	return id + ("_rechts" if int(note["dir"]) > 0 else "_links")
 
+## Steep ramps come too often to be spoken, the sign on the screen is enough.
+static func is_spoken(note: Dictionary) -> bool:
+	return note["kind"] != "UP"
+
 ## Clips to play now as one call, or none. notes: sorted by "s", busy: he is still talking.
 func next_call(notes: Array[Dictionary], s: float, speed: float, busy: bool) -> PackedStringArray:
 	var out: PackedStringArray = []
 	while _next < notes.size():
 		var note: Dictionary = notes[_next]
+		if not is_spoken(note):
+			_next += 1
+			continue
 		var gap: float = float(note["s"]) - s
 		if gap > clampf(speed * LEAD_TIME, 35.0, 130.0):
 			break
@@ -72,6 +79,9 @@ func next_call(notes: Array[Dictionary], s: float, speed: float, busy: bool) -> 
 		out.append(key)
 		while _next < notes.size() and out.size() < CHAIN_MAX:
 			note = notes[_next]
+			if not is_spoken(note):
+				_next += 1
+				continue
 			if float(note["s"]) - _last_s > maxf(speed, 12.0) * CHAIN_TIME:
 				break
 			key = clip_for(note)
@@ -92,7 +102,10 @@ func _take(note: Dictionary, key: String) -> void:
 func _is_minor(notes: Array[Dictionary], i: int, speed: float) -> bool:
 	if notes[i]["kind"] != "TURN" or int(notes[i]["grade"]) < 5 or i + 1 >= notes.size():
 		return false
-	return float(notes[i + 1]["s"]) - float(notes[i]["s"]) < maxf(speed * 1.1, 14.0)
+	var k := i + 1
+	while k < notes.size() - 1 and not is_spoken(notes[k]):
+		k += 1
+	return is_spoken(notes[k]) and float(notes[k]["s"]) - float(notes[i]["s"]) < maxf(speed * 1.1, 14.0)
 
 ## Junction of the joker lap, once per lap.
 func joker_call(note: Dictionary, lap: int) -> PackedStringArray:

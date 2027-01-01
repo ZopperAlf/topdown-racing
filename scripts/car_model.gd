@@ -9,18 +9,25 @@ extends RefCounted
 const FALLBACK_PATH := "res://assets/models/car_body.glb"
 const WHEEL_PATH := "res://assets/models/car_wheel.glb"
 const MAX_MATERIALS := 16
+const CACHE_MAX := 40
 
 static var _cache: Dictionary = {} # path -> { "mesh": ArrayMesh, "mats": Array[BaseMaterial3D] }
 static var _shader: Shader
+static var _extras: Dictionary = {} # name -> material, see CarParts.material()
 
 ## Painted car body or wheel. Returns null only if the model file is missing.
-static func create(path: String, body_col: Color, accent_col: Color) -> Node3D:
-	var entry: Dictionary = _get_entry(path)
+## recipe: changes from the workshop, variant: name of the recipe in the cache
+static func create(path: String, body_col: Color, accent_col: Color, recipe: Dictionary = {}, variant: String = "", livery: Texture2D = null) -> Node3D:
+	var entry: Dictionary = _get_entry(path, recipe, variant)
 	if entry.is_empty():
 		return null
 	var mi := MeshInstance3D.new()
 	mi.mesh = entry["mesh"]
-	mi.material_override = _make_material(entry["mats"], body_col, accent_col)
+	var mat := _make_material(entry["mats"], body_col, accent_col)
+	if livery != null:
+		mat.set_shader_parameter("livery", livery)
+		mat.set_shader_parameter("livery_slot", _find_slot(entry["mats"], "Mat_Body"))
+	mi.material_override = mat
 	var root := Node3D.new()
 	root.add_child(mi)
 	return root
@@ -29,15 +36,64 @@ static func create_body(path: String, body_col: Color, accent_col: Color) -> Nod
 	var n := create(path, body_col, accent_col)
 	return n if n != null else create(FALLBACK_PATH, body_col, accent_col)
 
-static func create_ghost(path: String) -> Node3D:
-	var n := create_body(path, Color.WHITE, Color.WHITE)
+## Body as it was built in the workshop.
+static func create_custom(spec: Dictionary, build: Dictionary) -> Node3D:
+	var car := str(spec.get("id", ""))
+	var path := str(spec.get("model", FALLBACK_PATH))
+	var col := CarParts.colors(spec, build)
+	if build.is_empty():
+		return create_body(path, col[0], col[1])
+	var shapes := build.duplicate()
+	shapes.erase("rims")
+	if shapes.has("paint"):
+		shapes["paint"] = "x" # all liveries share one mesh
+	var variant := "" if shapes.is_empty() else car + str(shapes)
+	var n := create(path, col[0], col[1], CarParts.recipe(car, _sorted(build)), variant, CarParts.livery(car, build))
+	return n if n != null else create_body(path, col[0], col[1])
+
+static func create_wheel(body_col: Color, accent_col: Color, rim: String = "") -> Node3D:
+	return create(WHEEL_PATH, body_col, accent_col, CarParts.rim_recipe(rim), rim)
+
+## Body with four wheels, for the pictures in the menu.
+static func create_car(spec: Dictionary, build: Dictionary) -> Node3D:
+	var root := create_custom(spec, build)
+	if root == null:
+		return null
+	var col := CarParts.colors(spec, build)
+	var ws: float = float(spec.get("wheel_scale", 1.0))
+	var wx: float = float(spec.get("wheel_x", 0.96)) + CarParts.wheel_out(str(spec.get("id", "")), build)
+	for z: float in [float(spec.get("front_z", -1.15)), float(spec.get("rear_z", 1.10))]:
+		for side: float in [-wx, wx]:
+			var wheel := create_wheel(col[0], col[1], str(build.get("rims", "")))
+			if wheel != null:
+				wheel.position = Vector3(side, 0.35 * ws, z)
+				wheel.scale = Vector3.ONE * ws
+				root.add_child(wheel)
+	return root
+
+static func create_ghost(spec: Dictionary, build: Dictionary = {}) -> Node3D:
+	var n := create_custom(spec, build)
 	if n != null:
 		BauhausPalette.apply_ghost_material(n)
 	return n
 
-static func _get_entry(path: String) -> Dictionary:
-	if _cache.has(path):
-		return _cache[path]
+static func _sorted(build: Dictionary) -> Dictionary:
+	var out := {}
+	for slot: String in CarParts.SLOTS:
+		if build.has(slot):
+			out[slot] = build[slot]
+	return out
+
+static func _find_slot(mats: Array[BaseMaterial3D], mat_name: String) -> int:
+	for i in range(mats.size()):
+		if mats[i].resource_name.contains(mat_name):
+			return i
+	return -1
+
+static func _get_entry(path: String, recipe: Dictionary = {}, variant: String = "") -> Dictionary:
+	var key := path + "|" + variant
+	if _cache.has(key):
+		return _cache[key]
 	if not ResourceLoader.exists(path):
 		return {}
 	var scene := load(path) as PackedScene
@@ -46,10 +102,14 @@ static func _get_entry(path: String) -> Dictionary:
 	var root := scene.instantiate()
 	var buf := {
 		"v": PackedVector3Array(), "n": PackedVector3Array(), "uv": PackedVector2Array(),
-		"i": PackedInt32Array(), "mats": [] as Array[BaseMaterial3D], "slots": {},
+		"i": PackedInt32Array(), "mats": [] as Array[BaseMaterial3D], "slots": {}, "recipe": recipe,
 	}
 	_collect(root, Transform3D.IDENTITY, buf)
 	root.free()
+	for shape: Dictionary in recipe.get("add", []):
+		_add_shape(shape, false, buf)
+		if bool(shape["mir"]):
+			_add_shape(shape, true, buf)
 	var arr: Array = []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = buf["v"]
@@ -60,14 +120,19 @@ static func _get_entry(path: String) -> Dictionary:
 	if not (buf["v"] as PackedVector3Array).is_empty():
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var entry := { "mesh": mesh, "mats": buf["mats"] }
-	_cache[path] = entry
+	if _cache.size() > CACHE_MAX: # somebody is trying out everything in the workshop
+		for k: String in _cache.keys():
+			if not k.ends_with("|"):
+				_cache.erase(k)
+	_cache[key] = entry
 	return entry
 
 static func _collect(node: Node, parent_xf: Transform3D, buf: Dictionary) -> void:
 	var xf := parent_xf
 	if node is Node3D:
 		xf = parent_xf * (node as Node3D).transform
-	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+	var recipe: Dictionary = buf["recipe"]
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null and not _matches(node.name, recipe.get("hide", [])):
 		var mesh := (node as MeshInstance3D).mesh
 		var nb := xf.basis.inverse().transposed()
 		var mirrored: bool = xf.basis.determinant() < 0.0
@@ -80,18 +145,132 @@ static func _collect(node: Node, parent_xf: Transform3D, buf: Dictionary) -> voi
 			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
 			var tags := PackedVector2Array()
 			tags.resize(verts.size())
-			tags.fill(Vector2(float(_slot_for(mesh.surface_get_material(s) as BaseMaterial3D, buf)), 0.0))
+			var mat := mesh.surface_get_material(s) as BaseMaterial3D
+			if _matches(node.name, recipe.get("carbon", [])):
+				mat = _extra("Carbon")
+			tags.fill(Vector2(float(_slot_for(mat, buf)), 0.0))
 			var base: int = (buf["v"] as PackedVector3Array).size()
 			if mirrored:
 				idx.reverse() # mirrored parts need the opposite winding
 			for i in range(idx.size()):
 				idx[i] += base
-			buf["v"].append_array(xf * verts)
+			verts = xf * verts
+			_reshape(node.name, verts, recipe)
+			buf["v"].append_array(verts)
 			buf["n"].append_array(Transform3D(nb, Vector3.ZERO) * norms)
 			buf["uv"].append_array(tags)
 			buf["i"].append_array(idx)
 	for ch in node.get_children():
 		_collect(ch, xf, buf)
+
+static func _matches(part: String, patterns: Array) -> bool:
+	for p: String in patterns:
+		if part.match(p):
+			return true
+	return false
+
+## Wide body: fenders grow outwards from their inner edge, what hangs next to them moves along.
+static func _reshape(part: String, verts: PackedVector3Array, recipe: Dictionary) -> void:
+	var out: float = float(recipe.get("out", 0.0))
+	if out <= 0.0 or verts.is_empty():
+		return
+	var side: float = signf(verts[0].x)
+	if _matches(part, recipe["move"]):
+		for i in range(verts.size()):
+			verts[i].x += side * out
+	elif _matches(part, recipe["grow"]):
+		var box := AABB(verts[0], Vector3.ZERO)
+		for v: Vector3 in verts:
+			box = box.expand(v)
+		var inner: float = box.position.x if side > 0.0 else box.end.x
+		var mid := box.get_center()
+		for i in range(verts.size()):
+			verts[i].x = inner + (verts[i].x - inner) * (1.0 + out / box.size.x)
+			verts[i].y = mid.y + (verts[i].y - mid.y) * 1.06
+			verts[i].z = mid.z + (verts[i].z - mid.z) * 1.05
+
+static func _extra(m: String) -> BaseMaterial3D:
+	if not _extras.has(m):
+		_extras[m] = CarParts.material(m)
+	return _extras[m]
+
+static func _add_shape(shape: Dictionary, mirror: bool, buf: Dictionary) -> void:
+	var m: String = shape["m"]
+	var slot := _find_slot(buf["mats"], "Mat_" + m)
+	if slot < 0:
+		slot = _slot_for(_extra(m), buf)
+	var rot: Vector3 = shape["rot"]
+	var c: Vector3 = shape["c"]
+	if mirror:
+		c.x = -c.x
+		rot = Vector3(rot.x, -rot.y, -rot.z)
+	var xf := Transform3D(Basis.from_euler(rot * PI / 180.0), c)
+	if shape.has("r"):
+		_add_cylinder(xf, shape["r"], shape["l"], slot, buf)
+	else:
+		_add_box(xf, (shape["s"] as Vector3) * 0.5, slot, buf)
+
+## Flat face, corners in any order around it: turned so that it looks away from the middle of the shape.
+static func _face(xf: Transform3D, pts: Array[Vector3], slot: int, buf: Dictionary) -> void:
+	var n := (pts[1] - pts[0]).cross(pts[2] - pts[0]).normalized()
+	var mid := Vector3.ZERO
+	for p: Vector3 in pts:
+		mid += p
+	if n.dot(mid) > 0.0:
+		pts.reverse() # clockwise from outside is the front
+	else:
+		n = -n
+	var base: int = (buf["v"] as PackedVector3Array).size()
+	for p: Vector3 in pts:
+		buf["v"].append(xf * p)
+		buf["n"].append(xf.basis * n)
+		buf["uv"].append(Vector2(float(slot), 0.0))
+	for i in range(1, pts.size() - 1):
+		buf["i"].append_array(PackedInt32Array([base, base + i, base + i + 1]))
+
+static func _add_box(xf: Transform3D, h: Vector3, slot: int, buf: Dictionary) -> void:
+	var b: float = minf(0.02, minf(h.x, minf(h.y, h.z)) * 0.5)
+	for axis in range(3):
+		var u := (axis + 1) % 3
+		var v := (axis + 2) % 3
+		for s: float in [-1.0, 1.0]:
+			var side: Array[Vector3] = []
+			for k: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+				side.append(_corner(h, b, axis, s, u, k.x, v, k.y))
+			_face(xf, side, slot, buf)
+			for t: float in [-1.0, 1.0]: # edge between this face and the one along u
+				var edge: Array[Vector3] = [_corner(h, b, axis, s, u, t, v, -1), _corner(h, b, axis, s, u, t, v, 1), _corner(h, b, u, t, axis, s, v, 1), _corner(h, b, u, t, axis, s, v, -1)]
+				_face(xf, edge, slot, buf)
+	for sx: float in [-1.0, 1.0]:
+		for sy: float in [-1.0, 1.0]:
+			for sz: float in [-1.0, 1.0]:
+				var tri: Array[Vector3] = [_corner(h, b, 0, sx, 1, sy, 2, sz), _corner(h, b, 1, sy, 0, sx, 2, sz), _corner(h, b, 2, sz, 0, sx, 1, sy)]
+				_face(xf, tri, slot, buf)
+
+static func _corner(h: Vector3, b: float, a0: int, s0: float, a1: int, s1: float, a2: int, s2: float) -> Vector3:
+	var p := Vector3.ZERO
+	p[a0] = s0 * h[a0]
+	p[a1] = s1 * (h[a1] - b)
+	p[a2] = s2 * (h[a2] - b)
+	return p
+
+static func _add_cylinder(xf: Transform3D, r: float, l: float, slot: int, buf: Dictionary) -> void:
+	var n: int = 22 if r > 0.15 else (14 if r > 0.05 else 8)
+	for s: float in [-1.0, 1.0]:
+		var cap: Array[Vector3] = []
+		for i in range(n):
+			cap.append(Vector3(s * l * 0.5, cos(TAU * i / n) * r, sin(TAU * i / n) * r))
+		_face(xf, cap, slot, buf)
+	var base: int = (buf["v"] as PackedVector3Array).size()
+	for i in range(n + 1):
+		var d := Vector3(0, cos(TAU * i / n), sin(TAU * i / n))
+		for s: float in [-0.5, 0.5]:
+			buf["v"].append(xf * (d * r + Vector3(s * l, 0, 0)))
+			buf["n"].append(xf.basis * d)
+			buf["uv"].append(Vector2(float(slot), 0.0))
+		if i < n:
+			var k := base + i * 2
+			buf["i"].append_array(PackedInt32Array([k, k + 1, k + 2, k + 2, k + 1, k + 3]))
 
 static func _slot_for(mat: BaseMaterial3D, buf: Dictionary) -> int:
 	var slots: Dictionary = buf["slots"]
@@ -137,8 +316,12 @@ uniform vec4 dirt_col : source_color = vec4(0.4, 0.3, 0.2, 1.0);
 uniform float dirt_all_over = 0.0; // wheels
 uniform vec4 dents[6]; // place, depth
 uniform int dent_count = 0;
+// painting from the workshop: views from above, left and right in one picture, see tools/make_liveries.py
+uniform sampler2D livery : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform int livery_slot = -1;
 varying flat int slot;
 varying vec3 place;
+varying vec3 facing;
 varying float hurt;
 float hash3(ivec3 c) { // integers: sine hashes differ between graphics chips
 	uint n = uint(c.x) * 73856093u ^ uint(c.y) * 19349663u ^ uint(c.z) * 83492791u;
@@ -155,6 +338,7 @@ float blotches(vec3 p) {
 void vertex() {
 	slot = int(UV.x + 0.5);
 	place = VERTEX;
+	facing = NORMAL;
 	hurt = 0.0;
 	for (int i = 0; i < dent_count; i++) {
 		float f = (1.0 - smoothstep(0.10, 0.95, distance(place, dents[i].xyz))) * dents[i].w;
@@ -166,6 +350,22 @@ void vertex() {
 void fragment() {
 	vec4 surf = surface_set[slot];
 	vec3 paint = albedo_set[slot].rgb;
+	vec2 along = vec2(place.z / 4.4 + 0.5, 0.0); // derivatives outside of the branch, the views have hard borders
+	vec2 dx = dFdx(place.zx) / 4.4;
+	vec2 dy = dFdy(place.zx) / 4.4;
+	float up_dx = dFdx(place.y) / 4.4;
+	float up_dy = dFdy(place.y) / 4.4;
+	if (slot == livery_slot) {
+		if (abs(facing.x) > 0.62) {
+			float down = clamp((1.2 - place.y) / 1.1, 0.01, 0.99) * 0.25;
+			bool right = facing.x > 0.0;
+			vec2 at = vec2(right ? 1.0 - along.x : along.x, (right ? 0.75 : 0.5) + down);
+			paint = textureGrad(livery, at, vec2(dx.x, up_dx), vec2(dy.x, up_dy)).rgb;
+		} else {
+			vec2 at = vec2(along.x, clamp(place.x / 2.2 + 0.5, 0.01, 0.99) * 0.5);
+			paint = textureGrad(livery, at, vec2(dx.x, dx.y), vec2(dy.x, dy.y)).rgb;
+		}
+	}
 	float mud = 0.0;
 	if (hurt > 0.02) { // scratches down to the metal
 		float scratch = smoothstep(0.52, 0.66, blotches(place * vec3(11.0, 24.0, 3.0) + 50.0) + hurt * 0.22 - 0.10);

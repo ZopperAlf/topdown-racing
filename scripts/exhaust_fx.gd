@@ -28,8 +28,11 @@ var _flame_t: float = 0.0
 var _mat: ShaderMaterial
 var _rng := RandomNumberGenerator.new() # own generator: must not disturb seeded randomness elsewhere
 
-func setup(car_id: String) -> void:
-	_setup = SETUPS.get(car_id, SETUPS["valenza_hf"])
+## outlets: pipe ends from the workshop, empty for the stock exhaust
+func setup(car_id: String, outlets: Array = []) -> void:
+	_setup = (SETUPS.get(car_id, SETUPS["valenza_hf"]) as Dictionary).duplicate()
+	if not outlets.is_empty():
+		_setup["outlets"] = outlets
 	_gears = int(EngineSound.profile(car_id)["gears"])
 	_rng.randomize()
 	visible = false
@@ -102,16 +105,18 @@ static func _build_mesh(outlets: Array) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for o: Vector3 in outlets:
-		_quad(st, o, Vector3(0.32, 0, 0), 1.7, 0.0)
-		_quad(st, o, Vector3(0, 0.32, 0), 1.7, 0.0)
-		_quad(st, o + Vector3(0, -0.04, -0.55), Vector3(0.85, 0, 0), 1.7, 1.0)
+		var dir := Vector3(signf(o.x), 0, 0.36).normalized() if absf(o.x) > 0.75 else Vector3(0, 0, 1) # at the side or at the back
+		var across := Vector3(dir.z, 0, -dir.x)
+		_quad(st, o, across * 0.32, dir * 1.7, 0.0)
+		_quad(st, o, Vector3(0, 0.32, 0), dir * 1.7, 0.0)
+		_quad(st, o + Vector3(0, -0.04, 0) - dir * 0.55, across * 0.85, dir * 1.7, 1.0)
 	return st.commit()
 
-static func _quad(st: SurfaceTool, o: Vector3, side: Vector3, length: float, kind: float) -> void:
+static func _quad(st: SurfaceTool, o: Vector3, side: Vector3, along: Vector3, kind: float) -> void:
 	for c: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
 		st.set_color(Color(kind, 0, 0))
 		st.set_uv(c)
-		st.add_vertex(o + side * (c.x * 2.0 - 1.0) + Vector3(0, 0, length * c.y))
+		st.add_vertex(o + side * (c.x * 2.0 - 1.0) + along * c.y)
 
 const SHADER_CODE := """
 shader_type spatial;
