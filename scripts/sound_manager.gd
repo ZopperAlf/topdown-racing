@@ -1,8 +1,8 @@
 class_name SoundManager
 extends Node
 
-## 100% procedural Bauhaus sound effects & looping engine/drift synthesis.
-## Generates crisp AudioStreamWAV clips at startup — zero external audio files required.
+## Engine, backfires and gravel come from real recordings (assets/sfx/QUELLEN.md);
+## signals, water and impacts are generated as AudioStreamWAV clips at startup.
 
 const SAMPLE_RATE := 22050
 const SETTINGS_PATH := "user://bauhaus_gp_audio.cfg"
@@ -25,13 +25,21 @@ var _engine_profile: Dictionary = EngineSound.profile("")
 var _gear: int = 0
 var _shift_t: float = 0.0
 var _clip_blowoff: AudioStreamWAV
-const CLIPS_BANG: Array[AudioStreamWAV] = [ # 0-2 loud, 3-5 small, made by tools/make_backfire.mjs
+const CLIPS_BANG: Array[AudioStreamWAV] = [ # 0-2 loud, 3-5 small, made by tools/make_engine.mjs
 	preload("res://assets/sfx/backfire_0.wav"), preload("res://assets/sfx/backfire_1.wav"), preload("res://assets/sfx/backfire_2.wav"),
 	preload("res://assets/sfx/backfire_3.wav"), preload("res://assets/sfx/backfire_4.wav"), preload("res://assets/sfx/backfire_5.wav"),
 ]
 var _last_bang: int = -1
 
-var _engine_player: AudioStreamPlayer
+var _engine_players: Array[AudioStreamPlayer] = [] # one per layer of EngineSound, always started together
+var _engine_player: AudioStreamPlayer # the first of them, watched by the log
+var _layer_db: PackedFloat32Array = [-80.0, -80.0, -80.0, -80.0, -80.0]
+var _load: float = 0.0
+var _roll_player: AudioStreamPlayer
+var _last_roll_db: float = -80.0
+var _last_roll_pitch: float = 1.0
+## Loudness of the gravel loop per surface id, see SurfaceCatalog
+const ROLL_DB := { 1: -15.0, 2: -21.0, 3: -18.5, 6: -23.0, 7: -23.0, 10: -21.0, 11: -22.0 }
 var _drift_player: AudioStreamPlayer
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_idx := 0
@@ -75,11 +83,17 @@ var _log_stuck_count: int = 0
 var _log_nan_count: int = 0
 
 func _ready() -> void:
-	_engine_player = AudioStreamPlayer.new()
-	_engine_player.stream = EngineSound.loop_for("valenza_hf")
-	_engine_player.volume_db = -30.0
-	_engine_player.bus = "Master"
-	add_child(_engine_player)
+	for loop: AudioStream in EngineSound.loops_for("valenza_hf"):
+		var ep := AudioStreamPlayer.new()
+		ep.stream = loop
+		ep.volume_db = -80.0
+		add_child(ep)
+		_engine_players.append(ep)
+	_engine_player = _engine_players[0]
+	_roll_player = AudioStreamPlayer.new()
+	_roll_player.stream = preload("res://assets/sfx/gravel_loop.wav")
+	_roll_player.volume_db = -80.0
+	add_child(_roll_player)
 
 	_drift_player = AudioStreamPlayer.new()
 	_drift_player.stream = _make_drift_loop()
@@ -134,8 +148,10 @@ func _notification(what: int) -> void:
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
 			_app_suspended = true
 			_log_event("APP_SUSPEND" if what == NOTIFICATION_APPLICATION_PAUSED else "APP_FOCUS_OUT")
-			if _engine_player:
-				_engine_player.stream_paused = true
+			for ep: AudioStreamPlayer in _engine_players:
+				ep.stream_paused = true
+			if _roll_player:
+				_roll_player.stream_paused = true
 			if _drift_player:
 				_drift_player.stream_paused = true
 			if _music_player:
@@ -191,11 +207,13 @@ func set_engine(car_id: String) -> void:
 	_engine_profile = EngineSound.profile(car_id)
 	_gear = 0
 	_shift_t = 0.0
-	var loop := EngineSound.loop_for(car_id)
-	if _engine_player.stream != loop:
+	_load = 0.0
+	var loops := EngineSound.loops_for(car_id)
+	if _engine_player.stream != loops[0]:
 		stop_loops()
-		_engine_player.stop()
-		_engine_player.stream = loop
+		for i in range(loops.size()):
+			_engine_players[i].stop()
+			_engine_players[i].stream = loops[i]
 
 ## Engine speed 0..1 in the current gear; shifts up and down with some hysteresis.
 func _engine_revs(s: float) -> float:
@@ -236,7 +254,8 @@ func _process(delta: float) -> void:
 			_log_stuck_count += 1
 			if _log_stuck_count >= 2:
 				print("[AUDIO WARN] engine playback stuck (count=%d, pos=%.3f) -> restarting loop" % [_log_stuck_count, eng_pos])
-				_restart_loop_player(_engine_player)
+				for ep: AudioStreamPlayer in _engine_players:
+					_restart_loop_player(ep)
 				if _loops_active and not muted:
 					_restart_loop_player(_drift_player)
 		else:
@@ -284,14 +303,20 @@ func _log_event(tag: String) -> void:
 
 func _set_player_params(p: AudioStreamPlayer, db: float, pitch: float, is_engine: bool) -> void:
 	var safe_db: float = clampf(db, -80.0, 6.0) if is_finite(db) else -80.0
-	var safe_pitch: float = clampf(pitch, 0.25, 4.0) if is_finite(pitch) else 1.0
+	var safe_pitch: float = clampf(pitch, 0.18, 4.0) if is_finite(pitch) else 1.0
 	if is_engine:
-		if absf(safe_db - _last_eng_db) > 0.08:
-			p.volume_db = safe_db
-			_last_eng_db = safe_db
-		if absf(safe_pitch - _last_eng_pitch) > 0.008:
-			p.pitch_scale = safe_pitch
+		_last_eng_db = safe_db
+		var new_pitch: bool = absf(safe_pitch - _last_eng_pitch) > 0.005
+		if new_pitch:
 			_last_eng_pitch = safe_pitch
+		var gains := EngineSound.mix(_last_eng_pitch * EngineSound.BASE_RPM, _load)
+		for i in range(_engine_players.size()):
+			if new_pitch:
+				_engine_players[i].pitch_scale = safe_pitch
+			var layer_db: float = maxf(safe_db + linear_to_db(maxf(gains[i], 0.0001)), -80.0)
+			if absf(layer_db - _layer_db[i]) > 0.1:
+				_engine_players[i].volume_db = layer_db
+				_layer_db[i] = layer_db
 	else:
 		if absf(safe_db - _last_drf_db) > 0.08:
 			p.volume_db = safe_db
@@ -304,10 +329,11 @@ func start_loops() -> void:
 	if _app_suspended:
 		return
 	_loops_active = true
-	if _engine_player.stream_paused:
-		_engine_player.stream_paused = false
-	if not _engine_player.playing:
-		_engine_player.play()
+	for ep: AudioStreamPlayer in _engine_players + [_roll_player]:
+		if ep.stream_paused:
+			ep.stream_paused = false
+		if not ep.playing:
+			ep.play()
 	if _drift_player.stream_paused:
 		_drift_player.stream_paused = false
 	if not _drift_player.playing:
@@ -315,24 +341,29 @@ func start_loops() -> void:
 
 func stop_loops() -> void:
 	_loops_active = false
-	if _engine_player:
-		_engine_player.volume_db = -80.0
-		_engine_player.stream_paused = true
-		_last_eng_db = -80.0
+	for ep: AudioStreamPlayer in _engine_players:
+		ep.volume_db = -80.0
+		ep.stream_paused = true
+	_layer_db.fill(-80.0)
+	_last_eng_db = -80.0
+	if _roll_player:
+		_roll_player.volume_db = -80.0
+		_roll_player.stream_paused = true
+		_last_roll_db = -80.0
 	if _drift_player:
 		_drift_player.volume_db = -80.0
 		_drift_player.stream_paused = true
 		_last_drf_db = -80.0
 
-func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, airborne: bool, active_racing: bool, revving_at_line: bool = false) -> void:
+func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, airborne: bool, active_racing: bool, revving_at_line: bool = false, throttle: float = 0.0, surface: int = 0) -> void:
 	# Self-heal any non-finite input or cached player state (prevents permanent NaN silence!)
 	if not is_finite(speed_ratio) or not is_finite(_last_eng_db) or not is_finite(_last_eng_pitch) or not is_finite(_last_drf_db) or not is_finite(_last_drf_pitch):
 		_log_nan_count += 1
 		if _log_nan_count <= 5 or _log_nan_count % 60 == 0:
 			print("[AUDIO WARN] non-finite state sanitized! sr=%s (count=%d)" % [str(speed_ratio), _log_nan_count])
 		speed_ratio = 0.0 if not is_finite(speed_ratio) else speed_ratio
-		if not is_finite(_last_eng_db): _last_eng_db = -80.0; _engine_player.volume_db = -80.0
-		if not is_finite(_last_eng_pitch): _last_eng_pitch = 1.0; _engine_player.pitch_scale = 1.0
+		if not is_finite(_last_eng_db): _last_eng_db = -80.0
+		if not is_finite(_last_eng_pitch): _last_eng_pitch = 1.0
 		if not is_finite(_last_drf_db): _last_drf_db = -80.0; _drift_player.volume_db = -80.0
 		if not is_finite(_last_drf_pitch): _last_drf_pitch = 1.0; _drift_player.pitch_scale = 1.0
 
@@ -347,11 +378,18 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 		_gear = 0
 	else:
 		revs = _engine_revs(s)
-	var target_pitch := (0.58 + s * 1.08) if revving_at_line else (0.60 + revs * 1.0 + (0.10 if boost_active else 0.0) + (0.12 if airborne else 0.0))
-	target_pitch *= float(_engine_profile["pitch"])
-	var target_eng_db := (-12.5 + minf(s, 1.0) * 7.5) if revving_at_line else (-18.5 + minf(s * 0.5 + revs * 0.5, 1.0) * 6.5 + (2.5 if boost_active else 0.0))
+	# revs: from idle in first gear up to the limiter, the higher gears stay in the upper range
+	var low := 0.22 if revving_at_line or _gear == 0 else 0.60
+	var share := clampf((s - 0.14) / 0.95, 0.0, 1.0) if revving_at_line else revs
+	var target_pitch := lerpf(low, 1.60, share) + (0.0 if revving_at_line else (0.10 if boost_active else 0.0) + (0.12 if airborne else 0.0))
+	target_pitch *= float(_engine_profile["pitch"]) * 4700.0 / EngineSound.BASE_RPM
+	var want_load := clampf(share * 1.4, 0.0, 1.0) if revving_at_line else clampf(throttle, 0.0, 1.0)
 	if _shift_t > 0.0:
-		target_eng_db -= 9.0
+		want_load = 0.0 # ignition cut while shifting
+	_load = lerpf(_load, want_load, 0.30)
+	var target_eng_db := (-12.0 + share * 6.0) if revving_at_line else (-14.5 + minf(s * 0.5 + revs * 0.5, 1.0) * 5.0 + (2.0 if boost_active else 0.0))
+	if _shift_t > 0.0:
+		target_eng_db -= 4.0
 	_set_player_params(
 		_engine_player,
 		lerpf(_last_eng_db, target_eng_db, 0.26 if revving_at_line else 0.18),
@@ -359,8 +397,21 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 		true
 	)
 
+	# gravel, sand and snow under the wheels
+	var target_roll_db := -80.0
+	if ROLL_DB.has(surface) and not airborne and s > 0.03:
+		target_roll_db = float(ROLL_DB[surface]) + linear_to_db(clampf(s * 1.6, 0.05, 1.0)) + (4.0 if drifting else 0.0)
+	var roll_db := lerpf(_last_roll_db, target_roll_db, 0.25)
+	if absf(roll_db - _last_roll_db) > 0.08:
+		_last_roll_db = roll_db
+		_roll_player.volume_db = roll_db
+	var roll_pitch := 0.80 + s * 0.50
+	if absf(roll_pitch - _last_roll_pitch) > 0.01:
+		_last_roll_pitch = roll_pitch
+		_roll_player.pitch_scale = roll_pitch
+
 	var want_drift: bool = (drifting and not airborne and s > 0.22)
-	var target_drift_db := (-15.5 + minf(s, 1.0) * 4.0) if want_drift else -80.0
+	var target_drift_db := (-15.5 + minf(s, 1.0) * 4.0 - (7.0 if ROLL_DB.has(surface) else 0.0)) if want_drift else -80.0
 	var target_drift_pitch := 0.90 + s * 0.35
 	_set_player_params(
 		_drift_player,

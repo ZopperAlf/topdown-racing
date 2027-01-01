@@ -2,6 +2,11 @@
 
 ## Unreleased (2026-12-31)
 
+### Echte Motorklänge (2027-01-01)
+- Motoren klingen jetzt nach echten Aufnahmen statt nach künstlich erzeugten Tönen: je Auto fünf Schleifen für Leerlauf, Gas und Schiebebetrieb, nach Drehzahl und Gaspedal überblendet (`scripts/engine_sound.gd`).
+- Fehlzündungen aus Aufnahmen eines Autos mit Anti-Lag; neues Rollgeräusch auf Schotter, Erde, Sand, Matsch und Schnee.
+- Alle Aufnahmen sind CC0; Urheber, Links und Lizenz stehen in `assets/sfx/QUELLEN.md`, das Schneiden übernimmt `tools/make_engine.mjs`.
+
 ### Rallye-Cross: Gegner an der Joker-Strecke (2027-01-01)
 - Gegner halten an Abzweigung und Einmündung der Joker-Strecke Abstand und sind langsamer, statt hineinzurutschen (vor allem Canyon-Ring).
 - Auf der Joker-Strecke bremsen sie vor engen Kurven und vor der Ausfahrt und fangen das Auto danach erst ab.

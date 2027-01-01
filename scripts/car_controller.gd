@@ -148,6 +148,7 @@ var _exhaust: ExhaustFx
 var _prev_rear_l := Vector3.ZERO
 var _prev_rear_r := Vector3.ZERO
 var _has_prev_rear := false
+var throttle_now: float = 0.0 # accelerator as last applied, for the engine sound
 var offtrack_level: int = 0 # surface id, see SurfaceCatalog
 var on_joker: bool = false # on the detour of a rallycross circuit
 var joker_s: float = -1.0 # distance on that detour, -1 on the main road
@@ -790,6 +791,7 @@ func _physics_process(delta: float) -> void:
 			reset_to_track(false)
 			return
 
+	throttle_now = 0.0 if want_brake else throttle
 	_simulate(delta, throttle, want_brake, steer)
 	if controls_enabled and not crashing:
 		_exhaust.update(delta, 0.0 if want_brake else throttle, maxf(speed, wheelspin * 12.0) / maxf(car_max_speed, 1.0))

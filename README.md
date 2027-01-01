@@ -1,6 +1,6 @@
 # BAUHAUS GP
 
-Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-Hour-Stil** — mit eigenen 3D-Modellen aus Blender, prozeduralem Sound und Multi-Touch-Steuerung für Web & Android.
+Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-Hour-Stil** — mit eigenen 3D-Modellen aus Blender, Motorklängen aus echten Aufnahmen ([Quellen](assets/sfx/QUELLEN.md)) und Multi-Touch-Steuerung für Web & Android.
 
 ## Spielmodi
 - **Rallye** — vier Biome (Sonnenwald, Regenwald, Wüste, Schneeberge) mit je fünf Etappen von A nach B gegen die Uhr und den eigenen Geist, mit Co-Driver-Ansagen, Medaillen und einer Meisterschaft pro Biom.

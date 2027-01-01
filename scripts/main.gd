@@ -1273,7 +1273,7 @@ func _process(delta: float) -> void:
 		if _waiting_for_start_press:
 			_start_press_guard = maxf(_start_press_guard - delta, 0.0)
 			if player_car != null:
-				sound.update_car_audio(0.10, false, false, false, true)
+				sound.update_car_audio(0.0, false, false, false, true) # idling
 			hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "BELIEBIGE TASTE / TIPPEN", BauhausPalette.CREAM)
 			return
 		countdown_timer -= delta
@@ -1361,7 +1361,7 @@ func _process(delta: float) -> void:
 				sound.update_car_audio(0.14 + _launch_rpm * 0.95, false, false, false, true, true)
 			else:
 				var audio_spd: float = maxf(player_car.speed, player_car.wheelspin * 12.0) / maxf(player_car.car_max_speed, 1.0)
-				sound.update_car_audio(audio_spd, player_car.drifting or player_car.wheelspin > 0.22, player_car.boost_timer > 0.0, player_car.airborne, true)
+				sound.update_car_audio(audio_spd, player_car.drifting or player_car.wheelspin > 0.22, player_car.boost_timer > 0.0, player_car.airborne, true, false, player_car.throttle_now, player_car.offtrack_level)
 			hud.update_hud(
 				_get_player_rank(),
 				cars.size(),
