@@ -2,6 +2,21 @@
 
 ## Unreleased (2026-12-31)
 
+### Großer Umbau: Rallye, Rallye-Cross, Bergrennen (2027-01-01)
+- **Neue Modi:** Rallye, Rallye-Cross, Bergrennen und Zufallsmodus. Rennen, Zeitfahren und der alte GP-Kurs sind entfallen.
+- **28 Strecken** im neuen Katalog (`scripts/track_catalog.gd`), Auswahl im Menü nach Biom:
+  - **Rallye:** vier Biome mit je fünf Etappen und eigener Meisterschaft. Jedes Biom hat eine Highspeed-, eine technische und eine bergige Etappe. Die vier bisherigen Etappen sind dabei.
+  - **Rallye-Cross:** vier Rundkurse gegen drei Gegner über vier Runden, mit Sprunghügeln, Bodenwellen, Wassergraben, Steilkurve und Betonblöcken. Jeder muss einmal pro Rennen die längere **Joker-Runde** fahren, sonst gibt es 15 s Strafe.
+  - **Bergrennen:** vier Pässe mit 95 bis 205 m Höhenunterschied. Im Nebelpass lichtet sich der Nebel nach oben, am Gletscherpass beginnt oberhalb der Schneegrenze der Schnee.
+- **Biome unterscheiden sich deutlich:** neue Beläge Matsch, Schnee, Eis, nasser Asphalt, Sand- und Schneewehen; eigene Hindernisse, Bepflanzung und Bauten (`scripts/scenery_kit.gd`); Sandsturm in der Wüste. Die Schneenacht heißt jetzt Schneeberge.
+- **Tagesstrecke** im Zufallsmodus: Datum bestimmt Strecke, Biom und Wetter, für alle gleich, mit eigenem Tagesrekord.
+- **Medaillen** auf allen Strecken, im Rallye-Cross nach Platzierung. Autos: Sapporo mit 3 und Alpen mit 10 Medaillen, Monza mit einer Meisterschaft in Silber. Bereits freigeschaltete Autos sowie Bestzeiten und Geister der vier alten Etappen bleiben erhalten (`scripts/save_game.gd`).
+- **Kamera:** Auf Rundkursen dreht sie sich jetzt ganz mit und bleibt hinter dem Auto. Vorher stand sie auf der Gegenrichtung davor.
+- **Fehlzündungen** klingen dumpfer und voller: Druckstoß, Nachklang im Rohr und Echo statt hartem Knacken. Erzeugt von `tools/make_backfire.mjs`.
+- **Gegner** bremsen früher vor engen Kurven, umfahren Betonblöcke und fahren nach einem Dreher nicht mehr rückwärts weiter.
+- **Startampel** steht im Querformat neben der Straße und der Startbogen vor dem Auto, damit beide es nicht mehr verdecken.
+- Checkpoint-Streifen versinken in steilen Kurven nicht mehr im Boden.
+
 ### Berg und Tal, Auspuff & Hochformat (2027-01-01)
 - **Ausgeprägte Höhen je Strecke:** Nordic leicht wellig (bis 10 m), Pine zwei Pässe (bis 32 m), Amber Achterbahn mit Kuppen (41 m Höhenunterschied), Fjord ein 50-m-Pass. Auch der GP-Kurs hat bis zu 8 m Gefälle. Ausdauer-Strecken werden mit der Stufe bergiger.
 - **Gelände wirkt aufs Fahren** (`scripts/car_controller.gd`): bergauf weniger, bergab mehr Tempo; auf Kuppen wird das Auto leicht und kann abheben, in Senken hat es mehr Grip. Der Tacho zeigt die Steigung, der Co-Pilot sagt Kuppen und steile Gefälle an. Auf Hügeln zeigt die Kamera mehr Umgebung.

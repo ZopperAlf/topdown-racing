@@ -36,14 +36,3 @@ static func get_by_id(scn_id: String) -> ScenarioTuning:
 		if s.id == scn_id:
 			return s
 	return _cache[0]
-
-static func get_for_stage(stage_idx: int) -> ScenarioTuning:
-	match stage_idx:
-		1:
-			return get_by_id("regenwald")
-		2:
-			return get_by_id("wueste")
-		3:
-			return get_by_id("schneenacht")
-		_:
-			return get_by_id("sonnenwald")

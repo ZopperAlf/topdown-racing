@@ -10,67 +10,31 @@ const ROAD_HALF_WIDTH := 6.6
 const GRAVEL_WIDTH := 2.25 # 6.6..8.85 = SAND, 8.85..10.8 = ERDE
 const CURB_WIDTH := 1.05
 const WALL_HALF_WIDTH := 10.8
-const SAMPLE_COUNT := 260
+const CLASSIC_SAMPLES := 260 # tracks from before the catalog: their courses must not change, ghosts depend on them
 const ROAD_Y := 0.06
 
-const STAGES: Array[Dictionary] = [
-	{
-		"id": "nordic_valley",
-		"name": "Nordic Valley",
-		"short": "NORDIC VALLEY",
-		"difficulty": "LEICHT",
-		"stars": 1,
-		"col": Color("#38A882"),
-		"desc": "Weites Tal · Sanfte Hügel · 2 Bäche",
-		"stream_fracs": [0.47, 0.74], "max_slope": 0.19, "crests": [],
-		"puddle_count": 6,
-		"boulder_count": 2,
-		"prop_count": 10,
-	},
-	{
-		"id": "pine_ridge",
-		"name": "Pine Ridge",
-		"short": "PINE RIDGE",
-		"difficulty": "MITTEL",
-		"stars": 2,
-		"col": Color("#4A85B5"),
-		"desc": "Waldgrat · Steigung & Gefälle · Schotter",
-		"stream_fracs": [0.55], "max_slope": 0.30, "crests": [[0.85, 1.1]],
-		"puddle_count": 5,
-		"boulder_count": 5,
-		"prop_count": 16,
-	},
-	{
-		"id": "amber_canyon",
-		"name": "Amber Canyon",
-		"short": "AMBER CANYON",
-		"difficulty": "SCHWER",
-		"stars": 3,
-		"col": Color("#E09F26"),
-		"desc": "Sand-Canyon · Kuppen & Felsen-Schikanen",
-		"stream_fracs": [], "max_slope": 0.36, "crests": [[0.24, 1.3], [0.58, 1.4], [0.90, 1.3]],
-		"puddle_count": 2,
-		"boulder_count": 9,
-		"prop_count": 20,
-	},
-	{
-		"id": "fjord_hairpins",
-		"name": "Fjord Hairpins",
-		"short": "FJORD HAIRPINS",
-		"difficulty": "EXPERTE",
-		"stars": 4,
-		"col": Color("#D9422C"),
-		"desc": "50-m-Pass · Kehren · Bach im Talgrund",
-		"stream_fracs": [0.77], "max_slope": 0.33, "crests": [[0.50, 1.2]],
-		"puddle_count": 4,
-		"boulder_count": 11,
-		"prop_count": 24,
-	},
-]
+## Ground of every biome: surface ids of the three shoulder zones, of the soft spots on the road and of random tracks.
+const BIOME_GROUND: Dictionary = {
+	"sonnenwald": { "shoulder": [1, 2, 3], "soft": [6], "road": "AKEK" },
+	"regenwald": { "shoulder": [1, 6, 3], "soft": [6], "road": "WMEMK" },
+	"wueste": { "shoulder": [1, 2, 2], "soft": [10], "road": "SKAS" },
+	"schneenacht": { "shoulder": [7, 7, 11], "soft": [8, 11], "road": "NANIN" },
+}
+const SURFACE_CODES: Dictionary = { "A": 0, "K": 1, "S": 2, "E": 3, "M": 6, "N": 7, "I": 8, "W": 9 }
+## Dark and light tone of each surface (shoulder & soft spots)
+const SURFACE_TONES: Dictionary = {
+	1: [Color(0.45, 0.43, 0.40), Color(0.68, 0.65, 0.60)],
+	2: [Color(0.76, 0.61, 0.33), Color(0.94, 0.81, 0.49)],
+	3: [Color(0.20, 0.12, 0.068), Color(0.39, 0.24, 0.135)],
+	6: [Color(0.18, 0.12, 0.07), Color(0.34, 0.23, 0.14)],
+	7: [Color(0.66, 0.74, 0.85), Color(0.90, 0.94, 0.99)],
+	8: [Color(0.42, 0.68, 0.84), Color(0.74, 0.91, 0.99)],
+	10: [Color(0.86, 0.66, 0.34), Color(1.0, 0.88, 0.58)],
+	11: [Color(0.78, 0.84, 0.93), Color(0.97, 0.99, 1.0)],
+}
+const SOFT_NAMES: Dictionary = { 6: "SCHLAMMLOCH", 8: "EISPLATTE", 10: "SANDWEHE", 11: "SCHNEEWEHE" }
+const ARENA_WALL := 14.0
 
-const ENDURANCE_STAGE_INDEX := 99
-## pace_* = allowed share of the reference time per checkpoint (see compute_endurance_times), shrinking from the
-## first to the last checkpoint. 1.0 is a clean but unspectacular drive.
 const ENDURANCE_DIFFICULTIES: Array[Dictionary] = [
 	{
 		"id": "easy",
@@ -110,13 +74,31 @@ const ENDURANCE_DIFFICULTIES: Array[Dictionary] = [
 	},
 ]
 
-var is_rally_stage: bool = false
+var spec: Dictionary = {} # entry of TrackCatalog or endurance_spec()
+var is_rally_stage: bool = false # open course from A to B, otherwise a closed circuit
 var is_endurance_stage: bool = false
 var scenario: ScenarioTuning = null
 var endurance_difficulty: int = 1
 var endurance_seed: int = 0
 var _endurance_stream_fracs: Array[float] = [0.35, 0.70]
-var stage_index: int = 0
+var sample_n: int = CLASSIC_SAMPLES
+var banks: PackedFloat32Array = [] # sideways tilt of the road: height per metre to the right
+var _surf_id: PackedInt32Array = [] # road surface sections ...
+var _surf_s: PackedFloat32Array = [] # ... and where they begin (m)
+var patches: Array[Dictionary] = [] # soft spots: mud holes, sand drifts, ice plates
+var ditches: Array[float] = [] # water across a circuit (s)
+var blocks: Array[Dictionary] = [] # concrete chicanes of a circuit: { s, side }
+
+## Joker detour of a circuit: a second road with its own geometry between two points of the lap.
+const JOKER_ROAD_DROP := 0.014 # lies slightly lower, so both roads never flicker where they overlap
+var joker: TrackBuilder = null
+var joker_from: float = 0.0
+var joker_to: float = 0.0
+var _main: TrackBuilder = null # set on the joker road itself
+var _joker_ctrl: Array[Vector3] = []
+var _bounds := Rect2()
+var _env_lo: PackedFloat32Array = [] # westernmost / easternmost road position per slice of 12 m
+var _env_hi: PackedFloat32Array = []
 
 var points: Array[Vector3] = []
 var tangents: Array[Vector3] = []
@@ -126,6 +108,10 @@ var slopes: Array[float] = []
 var vcurvs: Array[float] = [] # change of slope per metre: negative on crests, positive in dips
 var crests: Array[float] = [] # position (s) of the short jump crests
 var _far_heights: Array[Vector3] = [] # a few road points for smooth hills between two road sections
+const FAR_MARGIN := 120.0
+const FAR_CELL := 12.0
+var _far_grid: PackedFloat32Array = []
+var _far_nx: int = 0
 var cum_len: Array[float] = []
 var total_length: float = 1.0
 
@@ -140,14 +126,10 @@ var streams: Array[Dictionary] = []
 var _river_defs: Array[Dictionary] = [] # world-spanning meandering rivers per stage
 
 var _arch_scene: PackedScene
-var _ramp_scene: PackedScene
-var _pine_scene: PackedScene
-var _birch_scene: PackedScene
 var _rock_scene: PackedScene
 var _tent_scene: PackedScene
 var _tribune_scene: PackedScene
 
-var _boost_shader: Shader
 var _water_shader: Shader
 var _puddle_shader: Shader
 var _puddle_mats: Array[ShaderMaterial] = []
@@ -200,12 +182,12 @@ func _build_spline_chunks() -> void:
 	_chunk_min.clear()
 	_chunk_max.clear()
 	_chunk_hint = 0
-	for first in range(0, SAMPLE_COUNT, CHUNK_SIZE):
+	for first in range(0, sample_n, CHUNK_SIZE):
 		var lo := Vector2(INF, INF)
 		var hi := Vector2(-INF, -INF)
 		# Includes the first point of the next chunk so every segment is fully covered
-		for i in range(first, mini(first + CHUNK_SIZE, SAMPLE_COUNT) + 1):
-			var p: Vector3 = points[mini(i, SAMPLE_COUNT - 1) if is_rally_stage else (i % SAMPLE_COUNT)]
+		for i in range(first, mini(first + CHUNK_SIZE, sample_n) + 1):
+			var p: Vector3 = points[mini(i, sample_n - 1) if is_rally_stage else (i % sample_n)]
 			lo = lo.min(Vector2(p.x, p.z))
 			hi = hi.max(Vector2(p.x, p.z))
 		_chunk_min.append(lo)
@@ -236,10 +218,20 @@ func apply_scenario_look(scn: ScenarioTuning) -> void:
 func _apply_terrain_colors() -> void:
 	if scenario == null or _terrain_mat == null:
 		return
-	_terrain_mat.set_shader_parameter("meadow_olive", scenario.meadow_olive)
-	_terrain_mat.set_shader_parameter("meadow_gold", scenario.meadow_gold)
-	_terrain_mat.set_shader_parameter("moss_deep", scenario.moss_deep)
-	_terrain_mat.set_shader_parameter("ridge_rock", scenario.ridge_rock)
+	# Below the snow line of a high pass it is still green
+	var low: ScenarioTuning = ScenarioCatalog.get_by_id("sonnenwald") if spec.has("snow_line") else scenario
+	_terrain_mat.set_shader_parameter("meadow_olive", low.meadow_olive)
+	_terrain_mat.set_shader_parameter("meadow_gold", low.meadow_gold)
+	_terrain_mat.set_shader_parameter("moss_deep", low.moss_deep)
+	_terrain_mat.set_shader_parameter("ridge_rock", low.ridge_rock)
+	_terrain_mat.set_shader_parameter("strata", 1.0 if scenario.id == "wueste" else 0.0)
+	if spec.has("snow_line"):
+		_terrain_mat.set_shader_parameter("snow_line", float(spec["snow_line"]))
+	if str(spec["kind"]) == "hill":
+		var top: float = points[-1].y
+		_terrain_mat.set_shader_parameter("tint_range", Vector2(top * 0.25, top * 0.7))
+		if scenario.id == "sonnenwald":
+			_terrain_mat.set_shader_parameter("bare_line", top * 0.75)
 
 ## Runs a builder and remembers the nodes it added in `slot`, replacing what was there before.
 func _build_replaceable(slot: Array[Node], builder: Callable) -> void:
@@ -252,17 +244,34 @@ func _build_replaceable(slot: Array[Node], builder: Callable) -> void:
 	for i in range(before, get_child_count()):
 		slot.append(get_child(i))
 
-func build_begin(p_rally_stage: bool = false, p_stage_index: int = 0, p_endurance_diff: int = 1, p_endurance_seed: int = 0, p_scenario: ScenarioTuning = null) -> void:
-	is_rally_stage = p_rally_stage
-	is_endurance_stage = (p_rally_stage and p_stage_index == ENDURANCE_STAGE_INDEX)
-	endurance_difficulty = clampi(p_endurance_diff, 0, ENDURANCE_DIFFICULTIES.size() - 1)
-	endurance_seed = p_endurance_seed if p_endurance_seed > 0 else randi_range(1000, 9999)
-	stage_index = 0 if is_endurance_stage else clampi(p_stage_index, 0, STAGES.size() - 1)
-	scenario = p_scenario if p_scenario != null else ScenarioCatalog.get_for_stage(stage_index)
+## Spec of a random track: same seed, difficulty and biome give the same track on every device.
+static func endurance_spec(p_seed: int, diff: int, biome: String) -> Dictionary:
+	var cfg: Dictionary = ENDURANCE_DIFFICULTIES[diff]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = p_seed * 53 + diff * 7 + 5
+	var codes: String = BIOME_GROUND[biome]["road"]
+	var surf: Array = [[0.0, codes[0]]]
+	var at := 0.0
+	var k := 0
+	while at < 0.86:
+		at += rng.randf_range(0.11, 0.20)
+		k += 1
+		surf.append([at, codes[k % codes.length()]])
+	return {
+		"id": "random_%d_%d_%s" % [p_seed, diff, biome], "name": "Zufallsstrecke", "kind": "endurance", "biome": biome,
+		"seed": p_seed, "diff": diff, "surf": surf, "max_slope": cfg["max_slope"], "crests": [], "streams": [],
+		"puddles": cfg["puddles"] if biome != "wueste" and biome != "schneenacht" else 0,
+		"boulders": cfg["boulders"], "props": cfg["props"], "patches": 2 + diff * 2,
+	}
+
+func build_begin(p_spec: Dictionary, p_scenario: ScenarioTuning = null) -> void:
+	spec = p_spec
+	is_rally_stage = str(spec["kind"]) != "cross"
+	is_endurance_stage = str(spec["kind"]) == "endurance"
+	endurance_difficulty = int(spec.get("diff", 1))
+	endurance_seed = int(spec.get("seed", 0))
+	scenario = p_scenario if p_scenario != null else ScenarioCatalog.get_by_id(str(spec["biome"]))
 	_arch_scene    = _load_cached_scene("res://assets/models/prop_arch.glb")
-	_ramp_scene    = _load_cached_scene("res://assets/models/prop_ramp.glb")
-	_pine_scene    = _load_cached_scene("res://assets/models/prop_pine.glb")
-	_birch_scene   = _load_cached_scene("res://assets/models/prop_birch.glb")
 	_rock_scene    = _load_cached_scene("res://assets/models/prop_boulder.glb")
 	_tent_scene    = _load_cached_scene("res://assets/models/prop_tent.glb")
 	_tribune_scene = _load_cached_scene("res://assets/models/prop_tribune.glb")
@@ -271,23 +280,26 @@ func build_step(step_idx: int) -> Dictionary:
 	const TOTAL_STEPS := 8
 	match step_idx:
 		0:
-			_create_boost_shader()
 			_create_water_shader()
 			_create_puddle_shader()
 			_sample_spline()
 			_prepare_stage_rivers()
 			_build_spline_chunks()
+			_read_surfaces()
+			_build_joker_line()
 			return { "label": "Streckengeometrie…", "progress": 0.14, "done": false }
 		1:
 			_build_replaceable(_terrain_nodes, _build_rolling_terrain)
 			return { "label": "Landschaft…", "progress": 0.34, "done": false }
 		2:
-			_build_gravel_shoulder()
-			_build_road_mesh()
+			for line: TrackBuilder in _roads():
+				line._build_gravel_shoulder()
+				line._build_road_mesh()
 			return { "label": "Fahrbahn & Belag…", "progress": 0.50, "done": false }
 		3:
-			_build_smooth_curbs()
-			_build_rally_guardrails()
+			for line: TrackBuilder in _roads():
+				line._build_smooth_curbs()
+				line._build_rally_guardrails()
 			return { "label": "Curbs & Leitplanken…", "progress": 0.64, "done": false }
 		4:
 			_build_start_finish_graphics()
@@ -298,23 +310,100 @@ func build_step(step_idx: int) -> Dictionary:
 		5:
 			if is_rally_stage:
 				_build_rally_checkpoints()
-				_build_rally_water_features()
+			_build_rally_water_features()
+			_build_patches()
 			return { "label": "Checkpoints & Bäche…", "progress": 0.84, "done": false }
 		6:
+			_build_rally_obstacles()
 			if is_rally_stage:
-				_build_rally_obstacles()
 				_build_fixed_pacenotes()
-			boost_pads.clear()
-			ramps.clear()
+			else:
+				_build_circuit_furniture()
 			return { "label": "Hindernisse & Co-Driver…", "progress": 0.91, "done": false }
 		_:
 			_build_replaceable(_scenic_nodes, _place_scenic_props)
 			return { "label": "Vegetation (MultiMesh)…", "progress": 1.0, "done": true }
 
-func build(p_rally_stage: bool = false, p_stage_index: int = 0, p_endurance_diff: int = 1, p_endurance_seed: int = 0, p_scenario: ScenarioTuning = null) -> void:
-	build_begin(p_rally_stage, p_stage_index, p_endurance_diff, p_endurance_seed, p_scenario)
+func build(p_spec: Dictionary, p_scenario: ScenarioTuning = null) -> void:
+	build_begin(p_spec, p_scenario)
 	for s in range(8):
 		build_step(s)
+
+func _roads() -> Array[TrackBuilder]:
+	var out: Array[TrackBuilder] = [self]
+	if joker != null:
+		out.append(joker)
+	return out
+
+func _read_surfaces() -> void:
+	_surf_id.clear()
+	_surf_s.clear()
+	for e: Array in spec["surf"]:
+		_surf_id.append(int(SURFACE_CODES[e[1]]))
+		_surf_s.append(float(e[0]) * total_length)
+
+func road_surface_at(s: float) -> int:
+	var id: int = _surf_id[0]
+	for i in range(1, _surf_s.size()):
+		if s >= _surf_s[i]:
+			id = _surf_id[i]
+	return id
+
+## Second road between two points of the lap. It meets the main road at the same height and direction.
+func _build_joker_line() -> void:
+	if not spec.has("joker"):
+		return
+	var cfg: Dictionary = spec["joker"]
+	joker_from = float(cfg["from"]) * total_length
+	joker_to = float(cfg["to"]) * total_length
+	joker = TrackBuilder.new()
+	joker._main = self
+	joker.is_rally_stage = true
+	joker.scenario = scenario
+	joker.spec = { "id": spec["id"], "kind": "joker", "biome": spec["biome"], "surf": [[0, cfg.get("surf", "K")]] }
+	joker._joker_ctrl = [sample_at_s(joker_from - 15.0)["pos"], sample_at_s(joker_from)["pos"]]
+	for p: Array in cfg["pts"]:
+		joker._joker_ctrl.append(Vector3(p[0], 0.0, p[1]))
+	joker._joker_ctrl.append_array([sample_at_s(joker_to)["pos"], sample_at_s(joker_to + 15.0)["pos"]])
+	add_child(joker)
+	joker._sample_spline()
+	var a: float = joker.points[0].y
+	var b: float = joker.points[-1].y
+	for i in range(joker.sample_n):
+		var p: Vector3 = joker.points[i]
+		var c := _line_closest(p.x, p.z)
+		p.y = lerpf(c.y, lerpf(a, b, float(i) / float(joker.sample_n - 1)), smoothstep(14.0, 32.0, sqrt(c.x)))
+		joker.points[i] = p
+	joker._prepare_stage_rivers()
+	joker._build_spline_chunks()
+	joker._read_surfaces()
+	_far_heights.append_array(joker._far_heights)
+	for p: Vector3 in joker.points:
+		_bounds = _bounds.expand(Vector2(p.x, p.z))
+
+## True where a wall, curb or shoulder of this road would stand in the middle of the other one.
+func _blocked_by_other_road(p: Vector3, reach: float) -> bool:
+	var other: TrackBuilder = _main if _main != null else joker
+	return other != null and other._line_closest(p.x, p.z).x < reach * reach
+
+## Road ahead of a car. Cars that want the joker get the detour from the split on.
+func sample_path(s: float, ahead: float, use_joker: bool, real_js: float = -1.0) -> Dictionary:
+	if joker == null or not use_joker:
+		return sample_at_s(s + ahead)
+	var stretch: float = joker.total_length / (joker_to - joker_from)
+	var rest: float = s
+	var go: float = ahead
+	if rest < joker_from:
+		if rest + go < joker_from:
+			return sample_at_s(rest + go)
+		go -= joker_from - rest
+		rest = joker_from
+	if rest >= joker_to:
+		return sample_at_s(rest + go)
+	var js: float = (real_js if real_js >= 0.0 and s >= joker_from else (rest - joker_from) * stretch) + go
+	if js >= joker.total_length:
+		return sample_at_s(joker_to + js - joker.total_length)
+	return joker.sample_at_s(js)
 
 ## Puts knocked-over barrels & tire stacks back in place when a built track is reused for a restart.
 func reset_knockables() -> void:
@@ -365,97 +454,58 @@ func _physics_process(delta: float) -> void:
 func _control_points() -> Array[Vector3]:
 	if is_endurance_stage:
 		return _generate_endurance_control_points()
+	if not _joker_ctrl.is_empty():
+		return _joker_ctrl
+	var out: Array[Vector3] = []
+	for p: Array in spec["pts"]:
+		out.append(Vector3(p[0], p[1], p[2]))
+	return out
+
+## Course from straights and bends ("path"), one point per metre, heights from the profile "h".
+func _trace_path() -> Array[Vector3]:
+	var flat: Array[Vector3] = [Vector3(0.0, 0.0, 80.0)]
+	var heading := 0.0 # 0 = north, positive = right
+	for m: Array in spec["path"]:
+		var is_bend: bool = str(m[0]) != "S"
+		var length: float = deg_to_rad(float(m[1])) * float(m[2]) if is_bend else float(m[1])
+		var bend: float = (1.0 if str(m[0]) == "R" else -1.0) / float(m[2]) if is_bend else 0.0
+		var n: int = maxi(int(roundf(length)), 1)
+		var d: float = length / float(n)
+		for _i in range(n):
+			heading += bend * d * 0.5
+			flat.append(flat[-1] + Vector3(sin(heading) * d, 0.0, -cos(heading) * d))
+			heading += bend * d * 0.5
+	var prof: Array = spec["h"]
+	var is_climb: bool = str(spec["kind"]) == "hill"
+	var k := 0
+	for i in range(flat.size()):
+		var u: float = float(i) / float(flat.size() - 1)
+		while k < prof.size() - 2 and u > float(prof[k + 1][0]):
+			k += 1
+		var t: float = clampf((u - float(prof[k][0])) / maxf(float(prof[k + 1][0]) - float(prof[k][0]), 0.0001), 0.0, 1.0)
+		flat[i].y = lerpf(float(prof[k][1]), float(prof[k + 1][1]), t if is_climb else smoothstep(0.0, 1.0, t))
+	return flat
+
+func _dense_course() -> Array[Vector3]:
+	if spec.has("path"):
+		return _trace_path()
+	var ctrl := _control_points()
+	var n_ctrl: int = ctrl.size()
+	var dense: Array[Vector3] = []
+	var steps_per_seg := 36
+	# The outer points of a joker road only set its direction at the split
+	var first: int = 1 if _main != null else 0
+	var last: int = (n_ctrl - 2 if _main != null else n_ctrl - 1) if is_rally_stage else n_ctrl
+	for i in range(first, last):
+		var p0: Vector3 = ctrl[maxi(i - 1, 0)] if is_rally_stage else ctrl[(i - 1 + n_ctrl) % n_ctrl]
+		var p1: Vector3 = ctrl[i]
+		var p2: Vector3 = ctrl[mini(i + 1, n_ctrl - 1)] if is_rally_stage else ctrl[(i + 1) % n_ctrl]
+		var p3: Vector3 = ctrl[mini(i + 2, n_ctrl - 1)] if is_rally_stage else ctrl[(i + 2) % n_ctrl]
+		for k in range(steps_per_seg):
+			dense.append(_catmull_rom(p0, p1, p2, p3, float(k) / float(steps_per_seg)))
 	if is_rally_stage:
-		match stage_index:
-			1: # PINE RIDGE (Mittel — unmistakable climbing forest ridge +32m & plunging descent!)
-				return [
-					Vector3( -4.0,  0.0,   78.0),
-					Vector3( -4.0,  4.0,   40.0),
-					Vector3( 24.0, 13.0,   12.0),
-					Vector3( 36.0, 23.0,  -22.0),
-					Vector3(  6.0, 30.0,  -42.0),
-					Vector3(-28.0, 32.0,  -68.0), # High ridge crest!
-					Vector3(-42.0, 21.0, -104.0),
-					Vector3(-12.0,  8.0, -128.0), # Steep downhill plunge to the stream!
-					Vector3( 28.0,  0.5, -148.0),
-					Vector3( 46.0,  6.0, -184.0), # Climbing out of the stream valley
-					Vector3( 14.0, 15.0, -214.0), # Second big climb
-					Vector3(-24.0, 25.0, -238.0),
-					Vector3(-30.0, 31.0, -278.0), # Second crest!
-					Vector3(  4.0, 19.0, -316.0),
-					Vector3( 22.0,  9.0, -346.0),
-				]
-			2: # AMBER CANYON (Schwer — epic roller-coaster sand crests & deep canyon dips!)
-				return [
-					Vector3(  0.0,  0.0,   84.0),
-					Vector3(  0.0,  6.0,   44.0),
-					Vector3( 34.0, 18.0,   16.0), # First steep ramp-up!
-					Vector3( 52.0, 27.0,  -20.0), # High crest!
-					Vector3( 22.0, 11.0,  -54.0), # Dramatic drop!
-					Vector3(-26.0, -6.0,  -72.0), # Deep canyon floor!
-					Vector3(-56.0,  4.0, -106.0),
-					Vector3(-36.0, 19.0, -146.0), # Climbing canyon wall!
-					Vector3( 18.0, 31.0, -162.0), # Mesa crest!
-					Vector3( 56.0, 36.0, -196.0), # High summit!
-					Vector3( 40.0, 20.0, -236.0), # Fast plunge!
-					Vector3(-16.0,  4.0, -256.0),
-					Vector3(-48.0, -6.0, -288.0), # Lower dip!
-					Vector3(-24.0,  7.0, -326.0),
-					Vector3( 18.0, 19.0, -360.0),
-					Vector3(  8.0, 15.0, -396.0),
-				]
-			3: # FJORD HAIRPINS (Experte — steep alpine switchback pass +50m!)
-				return [
-					Vector3(  0.0,  0.0,   88.0),
-					Vector3(  0.0,  5.0,   50.0),
-					Vector3( 34.0, 14.0,   28.0),
-					Vector3( 48.0, 23.0,   -4.0), # Switchback 1
-					Vector3(  2.0, 31.0,  -18.0),
-					Vector3(-44.0, 38.0,  -38.0), # Switchback 2
-					Vector3(-38.0, 44.0,  -78.0),
-					Vector3( 12.0, 48.0,  -92.0), # Summit approach
-					Vector3( 50.0, 50.0, -124.0), # Mountain Pass Summit!
-					Vector3( 18.0, 39.0, -152.0), # Steep descent
-					Vector3(-34.0, 27.0, -168.0),
-					Vector3(-54.0, 16.0, -206.0), # Switchback 3
-					Vector3(-10.0,  8.0, -226.0),
-					Vector3( 42.0,  1.5, -248.0),
-					Vector3( 48.0,  9.0, -288.0), # Final climb
-					Vector3(  4.0, 20.0, -312.0),
-					Vector3(-30.0, 30.0, -346.0),
-					Vector3(  2.0, 27.0, -384.0),
-				]
-			_: # NORDIC VALLEY (Leicht — gentle rolling hills, 2 sparkling streams!)
-				return [
-					Vector3( -6.0,  0.0,   72.0), # A: Start Service Village
-					Vector3( -6.0,  2.0,   38.0),
-					Vector3( 22.0,  7.0,   14.0),
-					Vector3(  6.0, 10.0,  -16.0),
-					Vector3(-34.0,  8.5,  -26.0),
-					Vector3(-42.0,  5.0,  -56.0),
-					Vector3(  4.0,  2.5,  -66.0),
-					Vector3( 42.0, -0.5,  -84.0), # Stream ford 1 (flat bed!)
-					Vector3( 36.0,  0.5, -122.0),
-					Vector3(-14.0,  7.0, -138.0),
-					Vector3(-48.0,  6.0, -168.0),
-					Vector3(-22.0, -2.0, -206.0), # Stream ford 2 (flat bed!)
-					Vector3( 28.0,  4.0, -222.0),
-					Vector3( 38.0,  9.5, -258.0),
-					Vector3(  4.0,  7.0, -296.0), # B: Mountain Finish Arch!
-				]
-	return [
-		Vector3(  0.0,  0.0,  29.0),
-		Vector3( 30.0,  0.0,  29.0),
-		Vector3( 54.0,  1.5,  16.0),
-		Vector3( 55.0,  4.5, -10.0),
-		Vector3( 35.0,  7.0, -28.0),
-		Vector3( 10.0,  4.0, -16.0),
-		Vector3(-18.0,  6.5, -29.0),
-		Vector3(-46.0,  8.0, -24.0),
-		Vector3(-56.0,  4.5,  -2.0),
-		Vector3(-46.0,  1.0,  22.0),
-		Vector3(-24.0,  0.0,  29.0),
-	]
+		dense.append(ctrl[last])
+	return dense
 
 func _catmull_rom(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) -> Vector3:
 	var t2: float = t * t
@@ -468,36 +518,30 @@ func _catmull_rom(p0: Vector3, p1: Vector3, p2: Vector3, p3: Vector3, t: float) 
 	)
 
 func _sample_spline() -> void:
-	var ctrl := _control_points()
-	var n_ctrl: int = ctrl.size()
-	var dense: Array[Vector3] = []
+	var dense := _dense_course()
 	var dense_len: Array[float] = [0.0]
-	var steps_per_seg := 36
-	var seg_count: int = (n_ctrl - 1) if is_rally_stage else n_ctrl
-	for i in range(seg_count):
-		var p0: Vector3 = ctrl[maxi(i - 1, 0)] if is_rally_stage else ctrl[(i - 1 + n_ctrl) % n_ctrl]
-		var p1: Vector3 = ctrl[i]
-		var p2: Vector3 = ctrl[mini(i + 1, n_ctrl - 1)] if is_rally_stage else ctrl[(i + 1) % n_ctrl]
-		var p3: Vector3 = ctrl[mini(i + 2, n_ctrl - 1)] if is_rally_stage else ctrl[(i + 2) % n_ctrl]
-		for k in range(steps_per_seg):
-			var t: float = float(k) / float(steps_per_seg)
-			var pt: Vector3 = _catmull_rom(p0, p1, p2, p3, t)
-			if not dense.is_empty():
-				dense_len.append(dense_len[-1] + dense[-1].distance_to(pt))
-			dense.append(pt)
-	if is_rally_stage:
-		var last_p: Vector3 = ctrl[n_ctrl - 1]
-		dense_len.append(dense_len[-1] + dense[-1].distance_to(last_p))
-		dense.append(last_p)
+	for i in range(1, dense.size()):
+		dense_len.append(dense_len[-1] + dense[i - 1].distance_to(dense[i]))
 	var span_len: float = dense_len[-1] if is_rally_stage else (dense_len[-1] + dense[-1].distance_to(dense[0]))
 	total_length = span_len
+	var passes := 6
+	if is_endurance_stage or spec.has("legacy"):
+		sample_n = CLASSIC_SAMPLES
+	elif _main != null:
+		sample_n = int(span_len / 2.0)
+		passes = 14
+	elif is_rally_stage:
+		sample_n = int(span_len / 2.8)
+	else:
+		sample_n = int(span_len / 6.0) * 4 # fine steps for jumps and waves, multiple of 4 for the curb pattern
+		passes = 24
 
 	points.clear()
 	cum_len.clear()
 	var dense_n: int = dense.size()
 	var di := 0
-	var denom: float = float(SAMPLE_COUNT - 1) if is_rally_stage else float(SAMPLE_COUNT)
-	for i in range(SAMPLE_COUNT):
+	var denom: float = float(sample_n - 1) if is_rally_stage else float(sample_n)
+	for i in range(sample_n):
 		var target: float = span_len * (float(i) / denom)
 		cum_len.append(target)
 		while di < dense_n - 1 and dense_len[di + 1] < target:
@@ -511,24 +555,29 @@ func _sample_spline() -> void:
 
 	# Generous Laplacian smoothing passes guarantee smooth corner radii & hill curves
 	# so offset walls, curbs & earth bands NEVER fold or flicker inside tight hairpins!
-	for _pass in range(6):
+	for _pass in range(passes):
 		var smoothed: Array[Vector3] = []
-		smoothed.resize(SAMPLE_COUNT)
-		for i in range(SAMPLE_COUNT):
-			if is_rally_stage and (i == 0 or i == SAMPLE_COUNT - 1):
+		smoothed.resize(sample_n)
+		for i in range(sample_n):
+			if is_rally_stage and (i == 0 or i == sample_n - 1):
 				smoothed[i] = points[i]
 				continue
-			var p_idx: int = maxi(i - 1, 0) if is_rally_stage else ((i - 1 + SAMPLE_COUNT) % SAMPLE_COUNT)
-			var n_idx: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
+			var p_idx: int = maxi(i - 1, 0) if is_rally_stage else ((i - 1 + sample_n) % sample_n)
+			var n_idx: int = mini(i + 1, sample_n - 1) if is_rally_stage else ((i + 1) % sample_n)
 			smoothed[i] = points[i] * 0.5 + (points[p_idx] + points[n_idx]) * 0.25
 		points = smoothed
 
+	banks.resize(sample_n)
+	banks.fill(0.0)
+	_bounds = Rect2(points[0].x, points[0].z, 0.0, 0.0)
+	for p: Vector3 in points:
+		_bounds = _bounds.expand(Vector2(p.x, p.z))
 	tangents.clear()
 	normals.clear()
 	curvatures.clear()
-	for i in range(SAMPLE_COUNT):
-		var prev_idx: int = maxi(i - 1, 0) if is_rally_stage else ((i - 1 + SAMPLE_COUNT) % SAMPLE_COUNT)
-		var next_idx: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
+	for i in range(sample_n):
+		var prev_idx: int = maxi(i - 1, 0) if is_rally_stage else ((i - 1 + sample_n) % sample_n)
+		var next_idx: int = mini(i + 1, sample_n - 1) if is_rally_stage else ((i + 1) % sample_n)
 		var prev: Vector3 = points[prev_idx]
 		var curr: Vector3 = points[i]
 		var next: Vector3 = points[next_idx]
@@ -549,19 +598,34 @@ func _sample_spline() -> void:
 
 func sample_at_s(s: float) -> Dictionary:
 	var sw: float = clampf(s, 0.0, total_length) if is_rally_stage else fposmod(s, total_length)
-	var max_i: float = float(SAMPLE_COUNT - 1) if is_rally_stage else float(SAMPLE_COUNT)
+	var max_i: float = float(sample_n - 1) if is_rally_stage else float(sample_n)
 	var fidx: float = (sw / total_length) * max_i
-	var i0: int = clampi(int(floorf(fidx)), 0, SAMPLE_COUNT - 1) if is_rally_stage else (int(floorf(fidx)) % SAMPLE_COUNT)
-	var i1: int = mini(i0 + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i0 + 1) % SAMPLE_COUNT)
+	var i0: int = clampi(int(floorf(fidx)), 0, sample_n - 1) if is_rally_stage else (int(floorf(fidx)) % sample_n)
+	var i1: int = mini(i0 + 1, sample_n - 1) if is_rally_stage else ((i0 + 1) % sample_n)
 	var u: float = fidx - floorf(fidx)
 	var p: Vector3 = points[i0].lerp(points[i1], u)
 	var t: Vector3 = tangents[i0].lerp(tangents[i1], u).normalized()
 	var n: Vector3 = Vector3(-t.z, 0.0, t.x)
 	var c: float = lerpf(curvatures[i0], curvatures[i1], u)
 	var slp: float = lerpf(slopes[i0], slopes[i1], u)
-	return { "pos": p, "tan": t, "normal": n, "curvature": c, "slope": slp, "vcurv": lerpf(vcurvs[i0], vcurvs[i1], u), "index": i0 }
+	return { "pos": p, "tan": t, "normal": n, "curvature": c, "slope": slp, "vcurv": lerpf(vcurvs[i0], vcurvs[i1], u) }
 
+## Closest road position; on a circuit that may be the joker road. Its s is mapped into the lap, so positions stay
+## comparable; "js" is then the real distance on the joker road.
 func query_closest(world_pos: Vector3) -> Dictionary:
+	var q := _query_line(world_pos)
+	if joker == null or joker._bounds.grow(12.0).has_point(Vector2(world_pos.x, world_pos.z)) == false:
+		return q
+	var jq := joker._query_line(world_pos)
+	var js: float = float(jq["s"])
+	if float(jq["d2"]) >= float(q["d2"]) or js < 0.5 or js > joker.total_length - 0.5:
+		return q
+	jq["js"] = js
+	jq["main_d2"] = q["d2"]
+	jq["s"] = lerpf(joker_from, joker_to, js / joker.total_length)
+	return jq
+
+func _query_line(world_pos: Vector3) -> Dictionary:
 	var px: float = world_pos.x
 	var pz: float = world_pos.z
 	var best_i := 0
@@ -572,7 +636,7 @@ func query_closest(world_pos: Vector3) -> Dictionary:
 		var c: int = (hint + k) % chunk_n
 		if _chunk_dist2(c, px, pz) >= best_d2:
 			continue
-		for i in range(c * CHUNK_SIZE, mini((c + 1) * CHUNK_SIZE, SAMPLE_COUNT)):
+		for i in range(c * CHUNK_SIZE, mini((c + 1) * CHUNK_SIZE, sample_n)):
 			var pt: Vector3 = points[i]
 			var dx: float = px - pt.x
 			var dz: float = pz - pt.z
@@ -581,8 +645,8 @@ func query_closest(world_pos: Vector3) -> Dictionary:
 				best_d2 = d2
 				best_i = i
 				_chunk_hint = c
-	var prev_i: int = maxi(best_i - 1, 0) if is_rally_stage else ((best_i - 1 + SAMPLE_COUNT) % SAMPLE_COUNT)
-	var next_i: int = mini(best_i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((best_i + 1) % SAMPLE_COUNT)
+	var prev_i: int = maxi(best_i - 1, 0) if is_rally_stage else ((best_i - 1 + sample_n) % sample_n)
+	var next_i: int = mini(best_i + 1, sample_n - 1) if is_rally_stage else ((best_i + 1) % sample_n)
 	var seg_a: Vector3 = points[best_i]
 	var seg_b: Vector3 = points[next_i]
 	var avx: float = seg_b.x - seg_a.x
@@ -598,75 +662,71 @@ func query_closest(world_pos: Vector3) -> Dictionary:
 	var c_prev: Vector3 = seg_p.lerp(seg_a, t_prev)
 	var d_prev: float = (px - c_prev.x) * (px - c_prev.x) + (pz - c_prev.z) * (pz - c_prev.z)
 
-	var seg_len: float = total_length / (float(SAMPLE_COUNT - 1) if is_rally_stage else float(SAMPLE_COUNT))
+	var seg_len: float = total_length / (float(sample_n - 1) if is_rally_stage else float(sample_n))
 	var s_val: float
 	var c_pos: Vector3
 	var tang: Vector3
 	var slp: float
 	var vcv: float
+	var bank: float
 	if d_prev < d_next and prev_i != best_i:
 		s_val = (float(prev_i) + t_prev) * seg_len
 		c_pos = c_prev
 		tang = tangents[prev_i].lerp(tangents[best_i], t_prev).normalized()
 		slp = lerpf(slopes[prev_i], slopes[best_i], t_prev)
 		vcv = lerpf(vcurvs[prev_i], vcurvs[best_i], t_prev)
+		bank = lerpf(banks[prev_i], banks[best_i], t_prev)
 	else:
 		s_val = (float(best_i) + t_next) * seg_len
 		c_pos = c_next
 		tang = tangents[best_i].lerp(tangents[next_i], t_next).normalized()
 		slp = lerpf(slopes[best_i], slopes[next_i], t_next)
 		vcv = lerpf(vcurvs[best_i], vcurvs[next_i], t_next)
+		bank = lerpf(banks[best_i], banks[next_i], t_next)
 	if not is_rally_stage:
 		s_val = fposmod(s_val, total_length)
 	else:
 		s_val = clampf(s_val, 0.0, total_length)
 	var n: Vector3 = Vector3(-tang.z, 0.0, tang.x)
 	var signed_lat: float = (px - c_pos.x) * n.x + (pz - c_pos.z) * n.z
+	c_pos.y += bank * clampf(signed_lat, -WALL_HALF_WIDTH, WALL_HALF_WIDTH) # road height right below the car
 	return {
-		"s": s_val, "pos": c_pos, "tan": tang, "normal": n,
+		"s": s_val, "pos": c_pos, "tan": tang, "normal": n, "d2": minf(d_prev, d_next), "bank": bank,
 		"lateral": signed_lat, "dist": absf(signed_lat), "slope": slp, "vcurv": vcv,
 	}
 
-## Returns road-surface type ID at world position:
-## 0 = ASPHALT, 1 = KIES, 2 = SAND, 3 = ERDE, 4 = PFÜTZE (puddle), 5 = BACH (stream)
+## Returns the surface ID at a world position, see SurfaceCatalog (4 = puddle, 5 = stream)
 func query_surface_at(world_pos: Vector3, q: Dictionary) -> int:
-	if is_rally_stage:
-		# Streams take highest priority — match the EXACT visible East-West meandering river sheet!
-		for rd: Dictionary in _river_defs:
-			var rcz: float = _river_center_z(rd, world_pos.x)
-			if absf(world_pos.z - rcz) <= float(rd["half_w"]) - 0.45 and absf(float(q["s"]) - float(rd["s"])) <= 28.0 and float(q["dist"]) <= WALL_HALF_WIDTH + 0.5:
-				return 5 # BACH
-		# Rainwater puddles on the road
-		for pd: Dictionary in puddles:
-			if _is_in_puddle(pd, world_pos):
-				return 4 # PFÜTZE
-
-	var lat: float = float(q["lateral"])
-	var lat_dist: float = absf(lat)
-	if lat_dist <= ROAD_HALF_WIDTH:
-		if not is_rally_stage:
-			return 0 # ASPHALT on GP circuit
-		var frac: float = float(q["s"]) / maxf(total_length, 1.0)
-		if frac < 0.16 or frac >= 0.87:
-			return 0 # ASPHALT
-		elif frac < 0.34 or (frac >= 0.74 and frac < 0.87):
-			return 1 # KIES
-		elif frac < 0.56:
-			return 3 # ERDE
-		else:
-			return 2 # SAND
+	var s: float = float(q["s"])
+	var lat_dist: float = absf(float(q["lateral"]))
+	# Streams take highest priority — match the EXACT visible East-West meandering river sheet!
+	for rd: Dictionary in _river_defs:
+		var rcz: float = _river_center_z(rd, world_pos.x)
+		if absf(world_pos.z - rcz) <= float(rd["half_w"]) - 0.45 and absf(s - float(rd["s"])) <= 28.0 and float(q["dist"]) <= WALL_HALF_WIDTH + 0.5:
+			return 5 # BACH
+	for pd: Dictionary in puddles:
+		if _is_in_puddle(pd, world_pos):
+			return 4 # PFÜTZE
+	for pt: Dictionary in patches:
+		if _is_in_puddle(pt, world_pos):
+			return int(pt["surface"])
+	if q.has("js"):
+		if lat_dist <= ROAD_HALF_WIDTH:
+			return joker.road_surface_at(float(q["js"]))
+	else:
+		for ds: float in ditches:
+			if absf(s - ds) < DITCH_HALF - 0.4:
+				return 5
+		if lat_dist <= ROAD_HALF_WIDTH:
+			return road_surface_at(s)
 	# Asymmetrical organic shoulder zone matching the world-space shader identically!
 	var wx: float = world_pos.x
 	var wz: float = world_pos.z
 	var zone_val: float = sin(wx * 0.048 + wz * 0.036) * 0.65 + cos(wx * 0.082 - wz * 0.071) * 0.45
-	# Gentle push toward earth right near the retaining wall, while allowing full sand/gravel/earth sweeps!
 	var bias: float = clampf((lat_dist - 6.6) / 4.2, 0.0, 1.0) * 0.35
 	var v: float = zone_val + bias
-	if v < -0.18:
-		return 1 # KIES
-	elif v < 0.42:
-		return 2 # SAND
-	return 3 # ERDE
+	var zones: Array = BIOME_GROUND[spec["biome"]]["shoulder"]
+	return int(zones[0 if v < -0.18 else (1 if v < 0.42 else 2)])
 
 func query_ramp_height(world_pos: Vector3) -> Dictionary:
 	for ramp in ramps:
@@ -734,7 +794,7 @@ func _generate_endurance_control_points() -> Array[Vector3]:
 	var along: Array[float] = [0.0]
 	for i in range(1, pts.size()):
 		along.append(along[-1] + pts[i].distance_to(pts[i - 1]))
-	var target_streams: int = int(cfg["streams"])
+	var target_streams: int = int(cfg["streams"]) if str(spec["biome"]) != "wueste" else 0
 	var fords: Array[int] = []
 	_endurance_stream_fracs.clear()
 	for k in range(target_streams):
@@ -773,22 +833,27 @@ func _generate_endurance_control_points() -> Array[Vector3]:
 func _prepare_stage_rivers() -> void:
 	_river_defs.clear()
 	crests.clear()
-	if is_rally_stage:
-		var cfg: Dictionary = ENDURANCE_DIFFICULTIES[endurance_difficulty] if is_endurance_stage else STAGES[stage_index]
+	ditches.clear()
+	blocks.clear()
+	if _main != null:
+		pass # follows the main road
+	elif not is_rally_stage:
+		_shape_circuit()
+	else:
 		var fords: Array[int] = []
 		var level: Array[bool] = []
-		level.resize(SAMPLE_COUNT)
+		level.resize(sample_n)
 		level.fill(false)
-		for sf in (_endurance_stream_fracs if is_endurance_stage else cfg["stream_fracs"]):
+		for sf in (_endurance_stream_fracs if is_endurance_stage else spec["streams"]):
 			var fi: int = _find_ford(float(sf))
 			fords.append(fi)
 			# The water is level, so the road is too, as far as the river touches it (longer on diagonal fords)
 			var sin_a: float = maxf(absf(tangents[fi].z), 0.5)
 			_flatten(fi, 7.0 / sin_a + WALL_HALF_WIDTH * sqrt(1.0 - sin_a * sin_a) / sin_a, level)
 		_flatten(0, 11.0, level)
-		_flatten(SAMPLE_COUNT - 1, 9.0, level)
-		_limit_slopes(float(cfg["max_slope"]), level)
-		_add_crests(cfg, fords)
+		_flatten(sample_n - 1, 9.0, level)
+		_limit_slopes(float(spec["max_slope"]), level)
+		_add_crests(fords)
 		for fi: int in fords:
 			var pos: Vector3 = points[fi]
 			_river_defs.append({
@@ -800,24 +865,82 @@ func _prepare_stage_rivers() -> void:
 				"phase_x": pos.x,
 				"river_y": pos.y + ROAD_Y + 0.046,
 				"half_w": 4.4,
-				"flow": 1.0 if (fi + stage_index) % 2 == 0 else -1.0, # +1 flows East, -1 West
+				"flow": 1.0 if fi % 2 == 0 else -1.0, # +1 flows East, -1 West
 			})
 	_update_slopes()
 	_far_heights.clear()
-	for i in range(0, SAMPLE_COUNT, 9):
+	for i in range(0, sample_n, maxi(9, sample_n / 50)):
 		_far_heights.append(points[i])
+	_update_envelope()
+
+const DITCH_HALF := 3.2
+
+func _lap_dist(a: float, b: float) -> float:
+	return absf(wrapf(a - b, -total_length * 0.5, total_length * 0.5))
+
+## Jumps, waves, banked bends and water ditches of a circuit. All of them are part of the road height itself,
+## so cars, wheels, shadows and walls follow them without special cases.
+func _shape_circuit() -> void:
+	# Level where the joker road leaves and joins, otherwise one road would stick out of the other
+	for key: String in ["from", "to"]:
+		var at: float = float(spec["joker"][key]) * total_length
+		var y: float = points[int(at / total_length * sample_n) % sample_n].y
+		for i in range(sample_n):
+			points[i].y = lerpf(y, points[i].y, smoothstep(26.0, 52.0, _lap_dist(cum_len[i], at)))
+	for b: Array in spec["bumps"]:
+		for i in range(sample_n):
+			var d: float = _lap_dist(cum_len[i], float(b[0]) * total_length)
+			if d < float(b[2]):
+				points[i].y += float(b[1]) * (0.5 + 0.5 * cos(PI * d / float(b[2])))
+	for d: float in spec["ditch"]:
+		ditches.append(d * total_length)
+		for i in range(sample_n):
+			var gap: float = _lap_dist(cum_len[i], ditches[-1])
+			if gap < 6.0:
+				points[i].y -= 0.45 * (0.5 + 0.5 * cos(PI * gap / 6.0))
+	for b: Array in spec["bank"]:
+		for i in range(sample_n):
+			var f: float = cum_len[i] / total_length
+			var w: float = smoothstep(float(b[0]), float(b[0]) + 0.045, f) * (1.0 - smoothstep(float(b[1]) - 0.045, float(b[1]), f))
+			banks[i] = -signf(curvatures[i]) * float(b[2]) * w # outside higher
+			points[i].y += float(b[2]) * WALL_HALF_WIDTH * 0.5 * w
+	for b: Array in spec["blocks"]:
+		blocks.append({ "s": float(b[0]) * total_length, "side": float(b[1]) })
+
+func _update_envelope() -> void:
+	var n: int = int(_bounds.size.y / 12.0) + 2
+	var lo: PackedFloat32Array = []
+	var hi: PackedFloat32Array = []
+	lo.resize(n)
+	hi.resize(n)
+	lo.fill(INF)
+	hi.fill(-INF)
+	for p: Vector3 in points:
+		var k: int = int((p.z - _bounds.position.y) / 12.0)
+		for j in range(maxi(k - 2, 0), mini(k + 3, n)):
+			lo[j] = minf(lo[j], p.x)
+			hi[j] = maxf(hi[j], p.x)
+	_env_lo = lo
+	_env_hi = hi
+
+## How far a point lies outside the road corridor: x = to the west, y = to the east (negative inside).
+func _outside(x: float, z: float) -> Vector2:
+	var f: float = clampf((z - _bounds.position.y) / 12.0 - 0.5, 0.0, float(_env_lo.size() - 1))
+	var i: int = int(f)
+	var j: int = mini(i + 1, _env_lo.size() - 1)
+	return Vector2(lerpf(_env_lo[i], _env_lo[j], f - i) - x, x - lerpf(_env_hi[i], _env_hi[j], f - i))
 
 ## Lowest nearby spot that the river can cross at a clean angle without touching another part of the road.
 func _find_ford(frac: float) -> int:
-	var mid: int = int(roundf(frac * (SAMPLE_COUNT - 1)))
-	var ds: float = total_length / float(SAMPLE_COUNT - 1)
+	var mid: int = int(roundf(frac * (sample_n - 1)))
+	var ds: float = total_length / float(sample_n - 1)
 	var reach: int = int(45.0 / ds)
 	var best: int = mid
 	var best_cost := INF
-	for i in range(maxi(mid - reach, 8), mini(mid + reach, SAMPLE_COUNT - 9) + 1):
+	for i in range(maxi(mid - reach, 8), mini(mid + reach, sample_n - 9) + 1):
 		var cost: float = points[i].y + maxf(0.78 - absf(tangents[i].z), 0.0) * 45.0
 		var rd := { "river_z": points[i].z, "phase_x": points[i].x }
-		for j in range(SAMPLE_COUNT):
+		for j in range(sample_n):
 			if absf(j - i) * ds > 36.0:
 				var gap: float = absf(points[j].z - _river_center_z(rd, points[j].x))
 				if gap < 18.0:
@@ -829,10 +952,10 @@ func _find_ford(frac: float) -> int:
 
 func _flatten(center: int, half_s: float, level: Array[bool]) -> void:
 	var y: float = points[center].y
-	for i in range(SAMPLE_COUNT):
+	for i in range(sample_n):
 		if absf(cum_len[i] - cum_len[center]) <= half_s:
 			y = minf(y, points[i].y)
-	for i in range(SAMPLE_COUNT):
+	for i in range(sample_n):
 		if absf(cum_len[i] - cum_len[center]) <= half_s:
 			points[i].y = y
 			level[i] = true
@@ -842,34 +965,35 @@ func _limit_slopes(max_slope: float, level: Array[bool]) -> void:
 	# First down to the level parts, then up again where a level part is higher than its surroundings
 	for raise: bool in [false, true]:
 		for dir: int in [1, -1]:
-			var i: int = 1 if dir == 1 else SAMPLE_COUNT - 2
-			while i >= 0 and i < SAMPLE_COUNT:
+			var i: int = 1 if dir == 1 else sample_n - 2
+			while i >= 0 and i < sample_n:
 				var run: float = Vector2(points[i].x - points[i - dir].x, points[i].z - points[i - dir].z).length() * max_slope
 				if not level[i]:
 					points[i].y = maxf(points[i].y, points[i - dir].y - run) if raise else minf(points[i].y, points[i - dir].y + run)
 				i += dir
 	for _pass in range(14):
 		var ys: PackedFloat32Array = []
-		ys.resize(SAMPLE_COUNT)
-		for i in range(SAMPLE_COUNT):
+		ys.resize(sample_n)
+		for i in range(sample_n):
 			ys[i] = points[i].y if level[i] else points[i].y * 0.5 + (points[i - 1].y + points[i + 1].y) * 0.25
-		for i in range(SAMPLE_COUNT):
+		for i in range(sample_n):
 			points[i].y = ys[i]
 
 ## Short crests on straight sections: cars get light there, fast ones take off.
-func _add_crests(cfg: Dictionary, fords: Array[int]) -> void:
-	var ds: float = total_length / float(SAMPLE_COUNT - 1)
+func _add_crests(fords: Array[int]) -> void:
+	var ds: float = total_length / float(sample_n - 1)
 	var wanted: Array = []
 	if is_endurance_stage:
-		for k in range(int(cfg["crests"])):
-			wanted.append([(float(k) + 0.9) / (float(cfg["crests"]) + 0.8), 1.6])
+		var n: int = int(ENDURANCE_DIFFICULTIES[endurance_difficulty]["crests"])
+		for k in range(n):
+			wanted.append([(float(k) + 0.9) / (float(n) + 0.8), 1.6])
 	else:
-		wanted = cfg["crests"]
+		wanted = spec["crests"]
 	for w: Array in wanted:
-		var mid: int = int(float(w[0]) * (SAMPLE_COUNT - 1))
+		var mid: int = int(float(w[0]) * (sample_n - 1))
 		var best := -1
 		var best_cost := INF
-		for i in range(maxi(mid - int(40.0 / ds), 12), mini(mid + int(40.0 / ds), SAMPLE_COUNT - 13)):
+		for i in range(maxi(mid - int(40.0 / ds), 12), mini(mid + int(40.0 / ds), sample_n - 13)):
 			var free := true
 			for fi: int in fords:
 				if absf(i - fi) * ds < 60.0:
@@ -879,7 +1003,7 @@ func _add_crests(cfg: Dictionary, fords: Array[int]) -> void:
 			# Straight from a bit before to well after the crest, so the landing is not inside a corner
 			var cost := 0.0
 			for j in range(-int(12.0 / ds), int(26.0 / ds) + 1):
-				cost = maxf(cost, absf(curvatures[clampi(i + j, 0, SAMPLE_COUNT - 1)]))
+				cost = maxf(cost, absf(curvatures[clampi(i + j, 0, sample_n - 1)]))
 			if cost > 0.05:
 				continue
 			cost += absf(points[i + 2].y - points[i - 2].y) / (ds * 4.0) * 0.12 # rather on top of a hill than on its side
@@ -890,7 +1014,7 @@ func _add_crests(cfg: Dictionary, fords: Array[int]) -> void:
 			continue
 		var half: float = maxf(13.0, ds * 3.0)
 		var h: float = float(w[1]) * pow(half / 13.0, 2.0)
-		for i in range(SAMPLE_COUNT):
+		for i in range(sample_n):
 			var d: float = absf(cum_len[i] - cum_len[best])
 			if d < half:
 				points[i].y += h * (0.5 + 0.5 * cos(PI * d / half))
@@ -899,14 +1023,14 @@ func _add_crests(cfg: Dictionary, fords: Array[int]) -> void:
 func _update_slopes() -> void:
 	slopes.clear()
 	vcurvs.clear()
-	var last: int = SAMPLE_COUNT - 1
-	for i in range(SAMPLE_COUNT):
-		var d: Vector3 = points[mini(i + 1, last) if is_rally_stage else (i + 1) % SAMPLE_COUNT] - points[maxi(i - 1, 0) if is_rally_stage else (i - 1 + SAMPLE_COUNT) % SAMPLE_COUNT]
+	var last: int = sample_n - 1
+	for i in range(sample_n):
+		var d: Vector3 = points[mini(i + 1, last) if is_rally_stage else (i + 1) % sample_n] - points[maxi(i - 1, 0) if is_rally_stage else (i - 1 + sample_n) % sample_n]
 		slopes.append(d.y / maxf(Vector2(d.x, d.z).length(), 0.001))
-	var step: float = total_length / float(last if is_rally_stage else SAMPLE_COUNT)
-	for i in range(SAMPLE_COUNT):
-		var a: float = slopes[maxi(i - 1, 0) if is_rally_stage else (i - 1 + SAMPLE_COUNT) % SAMPLE_COUNT]
-		var b: float = slopes[mini(i + 1, last) if is_rally_stage else (i + 1) % SAMPLE_COUNT]
+	var step: float = total_length / float(last if is_rally_stage else sample_n)
+	for i in range(sample_n):
+		var a: float = slopes[maxi(i - 1, 0) if is_rally_stage else (i - 1 + sample_n) % sample_n]
+		var b: float = slopes[mini(i + 1, last) if is_rally_stage else (i + 1) % sample_n]
 		vcurvs.append((b - a) / (2.0 * step))
 
 ## Water surface height: level at the ford, falling in flow direction away from the road.
@@ -917,11 +1041,11 @@ func _river_level(rd: Dictionary, x: float) -> float:
 func _river_center_z(rd: Dictionary, x: float) -> float:
 	return float(rd["river_z"]) + sin((x - float(rd["phase_x"])) * 0.022) * 5.5
 
-# Exact closest-segment projection; chunks that cannot beat the current best are skipped
-func _closest_track_dist_y(x: float, z: float) -> Dictionary:
+# Exact closest-segment projection; chunks that cannot beat the current best are skipped. x = squared distance, y = height
+func _line_closest(x: float, z: float) -> Vector2:
 	var best_d2 := INF
 	var best_y := 0.0
-	var seg_n: int = (SAMPLE_COUNT - 1) if is_rally_stage else SAMPLE_COUNT
+	var seg_n: int = (sample_n - 1) if is_rally_stage else sample_n
 	var chunk_n: int = _chunk_min.size()
 	var hint: int = _chunk_hint
 	for k in range(chunk_n):
@@ -931,7 +1055,7 @@ func _closest_track_dist_y(x: float, z: float) -> Dictionary:
 		var first: int = c * CHUNK_SIZE
 		var a: Vector3 = points[first]
 		for i in range(first, mini(first + CHUNK_SIZE, seg_n)):
-			var b: Vector3 = points[(i + 1) % SAMPLE_COUNT]
+			var b: Vector3 = points[(i + 1) % sample_n]
 			var vx: float = b.x - a.x
 			var vz: float = b.z - a.z
 			var t: float = clampf(((x - a.x) * vx + (z - a.z) * vz) / maxf(vx * vx + vz * vz, 0.0001), 0.0, 1.0)
@@ -943,21 +1067,48 @@ func _closest_track_dist_y(x: float, z: float) -> Dictionary:
 				best_y = lerpf(a.y, b.y, t)
 				_chunk_hint = c
 			a = b
+	return Vector2(best_d2, best_y)
+
+func _closest_track_dist_y(x: float, z: float) -> Dictionary:
+	var c := _line_closest(x, z)
+	if joker != null:
+		var j := joker._line_closest(x, z)
+		if j.x < c.x:
+			c = j
+	var best_d2: float = c.x
+	var best_y: float = c.y
 	var d: float = sqrt(best_d2)
 	# Away from the road the hill follows all nearby road sections, otherwise cliffs appear halfway between two of them
 	var far_w: float = smoothstep(13.5, 44.0, d)
 	if far_w > 0.0 and not _far_heights.is_empty():
-		var sum_y := 0.0
-		var sum_w := 0.0
-		for fp: Vector3 in _far_heights:
-			var fx: float = x - fp.x
-			var fz: float = z - fp.z
-			var w: float = 1.0 / (fx * fx + fz * fz + 60.0)
-			w *= w
-			sum_y += fp.y * w
-			sum_w += w
-		best_y = lerpf(best_y, sum_y / sum_w, far_w)
+		best_y = lerpf(best_y, _far_height(x, z), far_w)
 	return { "d": d, "y": best_y }
+
+## Average of all road heights weighted by distance. Too slow for every terrain vertex, so it is read from a coarse grid.
+func _far_height(x: float, z: float) -> float:
+	var origin: Vector2 = _bounds.position - Vector2(FAR_MARGIN, FAR_MARGIN)
+	if _far_grid.is_empty():
+		_far_nx = int((_bounds.size.x + FAR_MARGIN * 2.0) / FAR_CELL) + 2
+		var rows: int = int((_bounds.size.y + FAR_MARGIN * 2.0) / FAR_CELL) + 2
+		_far_grid.resize(_far_nx * rows)
+		for k in range(_far_grid.size()):
+			var gx: float = origin.x + float(k % _far_nx) * FAR_CELL
+			var gz: float = origin.y + floorf(float(k) / _far_nx) * FAR_CELL
+			var sum_y := 0.0
+			var sum_w := 0.0
+			for fp: Vector3 in _far_heights:
+				var fx: float = gx - fp.x
+				var fz: float = gz - fp.z
+				var w: float = 1.0 / (fx * fx + fz * fz + 60.0)
+				w *= w
+				sum_y += fp.y * w
+				sum_w += w
+			_far_grid[k] = sum_y / sum_w
+	var u: float = clampf((x - origin.x) / FAR_CELL, 0.0, float(_far_nx) - 1.01)
+	var v: float = clampf((z - origin.y) / FAR_CELL, 0.0, float(_far_grid.size()) / _far_nx - 1.01)
+	var a: int = int(v) * _far_nx + int(u)
+	var fu: float = u - floorf(u)
+	return lerpf(lerpf(_far_grid[a], _far_grid[a + 1], fu), lerpf(_far_grid[a + _far_nx], _far_grid[a + _far_nx + 1], fu), v - floorf(v))
 
 func _min_dist_to_track(x: float, z: float) -> float:
 	return float(_closest_track_dist_y(x, z)["d"])
@@ -969,92 +1120,125 @@ func terrain_height(x: float, z: float) -> float:
 func _terrain_height_from_info(x: float, z: float, d: float, base_y: float) -> float:
 	if d <= 13.5:
 		# Safely buried well underneath road, curbs & retaining walls!
-		return base_y - (2.2 if is_rally_stage else 0.45)
+		return base_y - 2.2
 	var blend: float = smoothstep(13.5, 36.0, d)
 	# Gentle harmonic rolling Scandinavian hills
 	var n1: float = sin(x * 0.032 + 0.6) * cos(z * 0.038 - 0.3)
 	var n2: float = sin((x * 0.055 - z * 0.042) + 1.4) * 0.52
 	var n3: float = cos(x * 0.095 + z * 0.075) * 0.24
-	var hills: float = (n1 + n2 + n3) * 5.6 + 2.6
-	if is_rally_stage:
-		# Scenic canyon valley walls flanking West & East + mountain backdrop past Finish B
-		var valley_wall: float = smoothstep(52.0, 118.0, absf(x)) * (18.0 + 7.0 * sin(z * 0.035))
-		var end_z: float = points[SAMPLE_COUNT - 1].z
-		var north_peak: float = (1.0 - smoothstep(end_z - 72.0, end_z - 8.0, z)) * (22.0 + 8.0 * cos(x * 0.045))
-		var h_out: float = base_y - 2.2 + (maxf(hills, 0.0) + valley_wall + north_peak + 2.0) * blend
-		# Carve continuous river valley channels cleanly all the way across the map (zero hills blocking the river!)
-		for rd: Dictionary in _river_defs:
-			var rcz: float = _river_center_z(rd, x)
-			var dz_r: float = absf(z - rcz)
-			if dz_r < 42.0:
-				var carve_t: float = 1.0 - smoothstep(8.0, 42.0, dz_r)
-				var bed_y: float = _river_level(rd, x) - 1.65
-				h_out = lerpf(h_out, bed_y, carve_t)
-		return h_out
-	# Dramatic scenic alpine ridge rising behind the north side of the GP track
-	var back_ridge: float = (1.0 - smoothstep(-108.0, -34.0, z)) * (16.5 + 7.5 * sin(x * 0.048 + 0.5))
-	var side_ridge: float = smoothstep(64.0, 128.0, absf(x)) * (9.5 + 4.0 * cos(z * 0.055))
-	var fg_clear: float = 1.0 - smoothstep(32.0, 74.0, z) * 0.92
-	return base_y - 0.45 * (1.0 - blend) + (maxf(hills, 0.0) + back_ridge + side_ridge) * blend * fg_clear
+	var hills: float = maxf((n1 + n2 + n3) * 5.6 + 2.6, 0.0)
+	var biome: String = spec["biome"]
+	if not is_rally_stage:
+		# Arena: low ground inside the circuit, a natural grandstand all around
+		var gap := Vector2(maxf(_bounds.position.x - x, x - _bounds.end.x), maxf(_bounds.position.y - z, z - _bounds.end.y))
+		var rim: float = smoothstep(16.0, 92.0, Vector2(maxf(gap.x, 0.0), maxf(gap.y, 0.0)).length()) * (ARENA_WALL + 7.0 * sin(x * 0.03) * cos(z * 0.035))
+		return base_y - 2.2 + (hills * 0.55 + _terrace(rim, biome) + 2.0) * blend
+
+	# Scenic canyon valley walls flanking West & East + mountain backdrop past Finish B
+	var side := _outside(x, z)
+	var out: float = maxf(side.x, side.y)
+	var tall: float = 1.5 if biome == "schneenacht" or biome == "wueste" else 1.0
+	var valley_wall: float = smoothstep(14.0, 80.0, out) * (18.0 + 7.0 * sin(z * 0.035)) * tall
+	var end_z: float = points[sample_n - 1].z
+	var north_peak: float = (1.0 - smoothstep(end_z - 72.0, end_z - 8.0, z)) * (22.0 + 8.0 * cos(x * 0.045))
+	var rise: float = hills + _terrace(valley_wall, biome) + north_peak + 2.0
+	if spec.has("cliff"):
+		# Mountain road: one side falls away into the valley, the other one climbs on
+		var down: float = side.y if float(spec["cliff"]) > 0.0 else side.x
+		var fall: float = smoothstep(6.0, 95.0, down)
+		rise = lerpf(rise * (1.0 + 0.9 * smoothstep(20.0, 90.0, -down)), -(62.0 + hills * 2.0), fall)
+	var h_out: float = base_y - 2.2 + rise * blend
+	# Carve continuous river valley channels cleanly all the way across the map (zero hills blocking the river!)
+	for rd: Dictionary in _river_defs:
+		var rcz: float = _river_center_z(rd, x)
+		var dz_r: float = absf(z - rcz)
+		if dz_r < 42.0:
+			var carve_t: float = 1.0 - smoothstep(8.0, 42.0, dz_r)
+			var bed_y: float = _river_level(rd, x) - 1.65
+			h_out = lerpf(h_out, bed_y, carve_t)
+	return h_out
+
+## Desert mountains rise in steps with flat tops, all others smoothly.
+func _terrace(h: float, biome: String) -> float:
+	if biome != "wueste":
+		return h
+	const STEP := 7.5
+	var k: float = floorf(h / STEP)
+	return (k + smoothstep(0.55, 0.95, h / STEP - k)) * STEP
 
 func _build_rolling_terrain() -> void:
-	var min_x := -130.0
-	var max_x := 130.0
-	var min_z := -160.0
-	var max_z := 130.0
-	if is_rally_stage:
-		min_x = INF; max_x = -INF; min_z = INF; max_z = -INF
-		for pt: Vector3 in points:
-			min_x = minf(min_x, pt.x)
-			max_x = maxf(max_x, pt.x)
-			min_z = minf(min_z, pt.z)
-			max_z = maxf(max_z, pt.z)
-		min_x -= 115.0; max_x += 115.0; min_z -= 115.0; max_z += 95.0
+	var is_circuit: bool = not is_rally_stage
+	var area := _bounds.grow(115.0)
 	var g_prof: Dictionary = GraphicsSettings.get_profile()
 	var t_scale: float = float(g_prof.get("terrain_scale", 1.0))
-	var nx := maxi(int(roundf((104 if is_rally_stage else 124) * t_scale)), 48)
-	var nz := maxi(int(roundf((156 if is_rally_stage else 96) * t_scale)), 48)
-	var w: float = (max_x - min_x) if is_rally_stage else 360.0
-	var d: float = (max_z - min_z) if is_rally_stage else 290.0
-	var x_off: float = ((min_x + max_x) * 0.5) if is_rally_stage else 0.0
-	var z_off: float = ((min_z + max_z) * 0.5) if is_rally_stage else -12.0
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-
-	var grid_p: Array[Vector3] = []
-	var grid_d: Array[float] = []
-	grid_p.resize((nx + 1) * (nz + 1))
-	grid_d.resize((nx + 1) * (nz + 1))
+	var nx := clampi(int(area.size.x / 3.25 * t_scale), 48, 150)
+	var nz := clampi(int(area.size.y / 4.3 * t_scale), 48, 330)
+	var stride: int = nx + 1
+	var grid_p: PackedVector3Array = []
+	var grid_d: PackedFloat32Array = []
+	grid_p.resize(stride * (nz + 1))
+	grid_d.resize(stride * (nz + 1))
+	# Every second vertex first; between four of them far off the road the average is good enough
+	for pass_i in range(2):
+		for j in range(nz + 1):
+			var vz: float = area.position.y + area.size.y * float(j) / float(nz)
+			for i in range(stride):
+				var coarse: bool = i % 2 == 0 and j % 2 == 0
+				if coarse != (pass_i == 0):
+					continue
+				var vx: float = area.position.x + area.size.x * float(i) / float(nx)
+				if pass_i == 1:
+					var i0: int = i - i % 2
+					var j0: int = j - j % 2
+					var i1: int = i + i % 2
+					var j1: int = j + j % 2
+					if i1 <= nx and j1 <= nz:
+						var c00: int = j0 * stride + i0
+						var c11: int = j1 * stride + i1
+						if grid_d[c00] > 42.0 and grid_d[c11] > 42.0:
+							var c10: int = j0 * stride + i1
+							var c01: int = j1 * stride + i0
+							grid_d[j * stride + i] = grid_d[c00]
+							grid_p[j * stride + i] = Vector3(vx, (grid_p[c00].y + grid_p[c10].y + grid_p[c01].y + grid_p[c11].y) * 0.25, vz)
+							continue
+				var info_g := _closest_track_dist_y(vx, vz)
+				var dg: float = float(info_g["d"])
+				grid_d[j * stride + i] = dg
+				grid_p[j * stride + i] = Vector3(vx, _terrain_height_from_info(vx, vz, dg, float(info_g["y"])), vz)
+	var grid_n: PackedVector3Array = []
+	grid_n.resize(grid_p.size())
 	for j in range(nz + 1):
-		var vz: float = (float(j) / float(nz) - 0.5) * d + z_off
-		for i in range(nx + 1):
-			var vx: float = (float(i) / float(nx) - 0.5) * w + x_off
-			var info_g := _closest_track_dist_y(vx, vz)
-			var dg: float = float(info_g["d"])
-			grid_d[j * (nx + 1) + i] = dg
-			grid_p[j * (nx + 1) + i] = Vector3(vx, _terrain_height_from_info(vx, vz, dg, float(info_g["y"])), vz)
+		for i in range(stride):
+			var dx: Vector3 = grid_p[j * stride + mini(i + 1, nx)] - grid_p[j * stride + maxi(i - 1, 0)]
+			var dz: Vector3 = grid_p[mini(j + 1, nz) * stride + i] - grid_p[maxi(j - 1, 0) * stride + i]
+			grid_n[j * stride + i] = dz.cross(dx).normalized()
 
-	for j in range(nz):
-		for i in range(nx):
-			var idx00: int = j * (nx + 1) + i
-			var idx10: int = idx00 + 1
-			var idx01: int = (j + 1) * (nx + 1) + i
-			var idx11: int = idx01 + 1
-			# Skip terrain quads completely inside the solid road+shoulder corridor (zero sand spikes!)
-			var behind_end: bool = is_rally_stage and ((grid_p[idx01] - points[0]).dot(tangents[0]) < 3.0 or (grid_p[idx00] - points[-1]).dot(tangents[-1]) > -3.0)
-			if not behind_end and grid_d[idx00] < 10.6 and grid_d[idx10] < 10.6 and grid_d[idx01] < 10.6 and grid_d[idx11] < 10.6:
-				continue
-			var p00: Vector3 = grid_p[idx00]
-			var p10: Vector3 = grid_p[idx10]
-			var p01: Vector3 = grid_p[idx01]
-			var p11: Vector3 = grid_p[idx11]
-			st.add_vertex(p00)
-			st.add_vertex(p10)
-			st.add_vertex(p11)
-			st.add_vertex(p00)
-			st.add_vertex(p11)
-			st.add_vertex(p01)
-	st.generate_normals()
+	# Slices from north to south, so that parts out of view are not drawn
+	const SLICE := 48
+	var slices: Array[ArrayMesh] = []
+	for j0 in range(0, nz, SLICE):
+		var j1: int = mini(j0 + SLICE, nz)
+		var idx: PackedInt32Array = []
+		for j in range(j0, j1):
+			for i in range(nx):
+				var a: int = j * stride + i
+				var b: int = a + stride
+				# Skip terrain quads completely inside the solid road+shoulder corridor (zero sand spikes!)
+				var behind_end: bool = not is_circuit and ((grid_p[b] - points[0]).dot(tangents[0]) < 3.0 or (grid_p[a] - points[-1]).dot(tangents[-1]) > -3.0)
+				if not behind_end and grid_d[a] < 10.6 and grid_d[a + 1] < 10.6 and grid_d[b] < 10.6 and grid_d[b + 1] < 10.6:
+					continue
+				var o: int = j0 * stride
+				idx.append_array([a - o, a + 1 - o, b + 1 - o, a - o, b + 1 - o, b - o])
+		if idx.is_empty():
+			continue
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = grid_p.slice(j0 * stride, (j1 + 1) * stride)
+		arrays[Mesh.ARRAY_NORMAL] = grid_n.slice(j0 * stride, (j1 + 1) * stride)
+		arrays[Mesh.ARRAY_INDEX] = idx
+		var am := ArrayMesh.new()
+		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		slices.append(am)
 
 	# Stylized Art of Rally golden-hour Nordic meadow / ochre moss / slate cliff shader!
 	var terrain_shader := Shader.new()
@@ -1066,6 +1250,11 @@ uniform vec3 meadow_olive : source_color = vec3(0.32, 0.40, 0.21);
 uniform vec3 meadow_gold  : source_color = vec3(0.55, 0.47, 0.23);
 uniform vec3 moss_deep    : source_color = vec3(0.20, 0.29, 0.17);
 uniform vec3 ridge_rock   : source_color = vec3(0.42, 0.39, 0.34);
+uniform vec3 snow_col     : source_color = vec3(0.80, 0.87, 0.95);
+uniform vec2 tint_range = vec2(4.0, 16.0); // height where the grass turns golden
+uniform float snow_line = 100000.0;
+uniform float bare_line = 100000.0; // above this only rock and dry grass
+uniform float strata = 0.0;         // colored sandstone layers
 
 varying vec3 wpos;
 varying vec3 wnor;
@@ -1100,11 +1289,17 @@ void fragment() {
 	col *= 0.92 + n_fine * 0.16;
 
 	// High sunlit golden grass tint on hilltops
-	col = mix(col, meadow_gold * 1.08, smoothstep(4.0, 16.0, wpos.y) * 0.38);
+	col = mix(col, meadow_gold * 1.08, smoothstep(tint_range.x, tint_range.y, wpos.y) * 0.38);
+	col = mix(col, mix(meadow_gold * 0.9, ridge_rock, 0.35 + n_med * 0.5), smoothstep(bare_line - 18.0, bare_line + 22.0, wpos.y + n_med * 14.0) * 0.8);
 
 	// Warm slate rock on steeper hillside faces
 	float steep = 1.0 - clamp(wnor.y, 0.0, 1.0);
-	col = mix(col, ridge_rock, smoothstep(0.14, 0.34, steep));
+	vec3 rock = ridge_rock;
+	float layer = sin(wpos.y * 1.15 + n_macro * 3.0) * 0.5 + 0.5;
+	rock = mix(rock, mix(ridge_rock * vec3(1.55, 1.25, 1.05), ridge_rock * vec3(2.1, 1.9, 1.6), layer), strata);
+	col = mix(col, rock, smoothstep(0.14, 0.34, steep));
+	float snow = smoothstep(snow_line - 9.0, snow_line + 9.0, wpos.y + (n_med - 0.5) * 16.0) * (1.0 - smoothstep(0.34, 0.60, steep));
+	col = mix(col, snow_col * (0.94 + n_fine * 0.08), snow);
 
 	ALBEDO = col;
 	ROUGHNESS = 0.92;
@@ -1115,45 +1310,48 @@ void fragment() {
 	tmat.shader = terrain_shader
 	_terrain_mat = tmat
 	_apply_terrain_colors()
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = tmat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if bool(g_prof.get("terrain_shadow", true)) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	for am: ArrayMesh in slices:
+		var mi := MeshInstance3D.new()
+		mi.mesh = am
+		mi.material_override = tmat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if bool(g_prof.get("terrain_shadow", true)) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
 
 func _build_gravel_shoulder() -> void:
 	# Airtight left & right shoulder ribbons starting AT THE ROAD EDGE (never under the asphalt!)
 	# -> Mathematically IMPOSSIBLE for grey gravel / yellow sand spikes to poke through the road!
 	var inner_w: float = ROAD_HALF_WIDTH - 0.02
 	var outer_w: float = WALL_HALF_WIDTH + 0.18
-	var sh_y := 0.045
+	var sh_y: float = 0.045 - (JOKER_ROAD_DROP if _main != null else 0.0)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var seg_n: int = (SAMPLE_COUNT - 1) if is_rally_stage else SAMPLE_COUNT
+	var seg_n: int = (sample_n - 1) if is_rally_stage else sample_n
 
 	for side: float in [-1.0, 1.0]:
 		var init_c: float = curvatures[0]
 		var init_ow: float = maxf(inner_w + 0.25, minf(outer_w, 0.88 / maxf(absf(init_c), 0.001))) if (side * init_c > 0.005) else outer_w
-		var last_out: Vector3 = points[0] + normals[0] * (side * init_ow) + Vector3(0, sh_y, 0)
+		var last_out: Vector3 = points[0] + normals[0] * (side * init_ow) + Vector3(0, sh_y + banks[0] * side * init_ow, 0)
 		for i in range(seg_n):
-			var j: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
-			var c0: Vector3 = points[i] + normals[i] * (side * inner_w) + Vector3(0, sh_y, 0)
-			var c1: Vector3 = points[j] + normals[j] * (side * inner_w) + Vector3(0, sh_y, 0)
+			var j: int = mini(i + 1, sample_n - 1) if is_rally_stage else ((i + 1) % sample_n)
+			var c0: Vector3 = points[i] + normals[i] * (side * inner_w) + Vector3(0, sh_y + banks[i] * side * inner_w, 0)
+			var c1: Vector3 = points[j] + normals[j] * (side * inner_w) + Vector3(0, sh_y + banks[j] * side * inner_w, 0)
 			var ci: float = curvatures[i]
 			var cj: float = curvatures[j]
 			var wi: float = maxf(inner_w + 0.25, minf(outer_w, 0.88 / maxf(absf(ci), 0.001))) if (side * ci > 0.005) else outer_w
 			var wj: float = maxf(inner_w + 0.25, minf(outer_w, 0.88 / maxf(absf(cj), 0.001))) if (side * cj > 0.005) else outer_w
-			var raw_o0: Vector3 = points[i] + normals[i] * (side * wi) + Vector3(0, sh_y, 0)
-			var raw_o1: Vector3 = points[j] + normals[j] * (side * wj) + Vector3(0, sh_y, 0)
+			var raw_o0: Vector3 = points[i] + normals[i] * (side * wi) + Vector3(0, sh_y + banks[i] * side * wi, 0)
+			var raw_o1: Vector3 = points[j] + normals[j] * (side * wj) + Vector3(0, sh_y + banks[j] * side * wj, 0)
 			var o0: Vector3 = last_out if i > 0 else raw_o0
 			var o1: Vector3 = raw_o1
 			# On tight inner apexes, clamp forward XZ cleanly while preserving true 3D elevation!
 			if (o1 - o0).dot(tangents[i]) < 0.02:
 				o1 = Vector3(o0.x, c1.y, o0.z)
 			last_out = o1
+			if _blocked_by_other_road((c0 + o1) * 0.5, ROAD_HALF_WIDTH + 0.4):
+				continue
 
-			var v0: float = float(i) / float(SAMPLE_COUNT) * 36.0
-			var v1: float = float(i + 1) / float(SAMPLE_COUNT) * 36.0
+			var v0: float = cum_len[i] / 20.0
+			var v1: float = cum_len[i] / 20.0 + total_length / float(sample_n) / 20.0
 			var ux_c := 0.5
 			var ux_o := 1.0 if side > 0.0 else 0.0
 			var seg_t: Vector3 = (c1 - c0).normalized()
@@ -1180,10 +1378,8 @@ func _build_gravel_shoulder() -> void:
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
-uniform vec3 meadow_olive : source_color = vec3(0.32, 0.40, 0.21);
-uniform vec3 meadow_gold  : source_color = vec3(0.55, 0.47, 0.23);
-uniform vec3 moss_deep    : source_color = vec3(0.20, 0.29, 0.17);
-uniform vec3 ridge_rock   : source_color = vec3(0.42, 0.39, 0.34);
+uniform vec3 zone_lo[3] : source_color; // ground tones of the biome, see BIOME_GROUND
+uniform vec3 zone_hi[3] : source_color;
 
 varying vec3 wpos;
 
@@ -1206,66 +1402,66 @@ void fragment() {
 	float pebble  = step(0.66, vnoise(wp * 2.9));
 	float ripple  = sin(wp.x * 2.4 + wp.y * 1.9 + n_clump * 5.0) * 0.5 + 0.5;
 
-	// KIES: cool grey-beige crushed stone with bright pebble flecks
-	vec3 gravel_lo = vec3(0.45, 0.43, 0.40);
-	vec3 gravel_hi = vec3(0.66, 0.63, 0.58);
-	vec3 gravel_col = mix(gravel_lo, gravel_hi, n_med * 0.6 + n_fine * 0.4);
-	gravel_col = mix(gravel_col, vec3(0.78, 0.76, 0.71), pebble * 0.48);
-
-	// SAND: warm golden-yellow sunlit sand with soft wind ripples
-	vec3 sand_lo = vec3(0.76, 0.61, 0.33);
-	vec3 sand_hi = vec3(0.94, 0.81, 0.49);
-	vec3 sand_col = mix(sand_lo, sand_hi, ripple * 0.45 + n_fine * 0.55);
-
-	// ERDE: rich dark brown forest soil/loam with organic clumps
-	vec3 earth_lo = vec3(0.20, 0.12, 0.068);
-	vec3 earth_hi = vec3(0.39, 0.24, 0.135);
-	vec3 earth_col = mix(earth_lo, earth_hi, n_clump * 0.62 + n_fine * 0.38);
+	vec3 col_a = mix(zone_lo[0], zone_hi[0], n_med * 0.6 + n_fine * 0.4);
+	col_a = mix(col_a, zone_hi[0] * 1.15, pebble * 0.48);
+	vec3 col_b = mix(zone_lo[1], zone_hi[1], ripple * 0.45 + n_fine * 0.55);
+	vec3 col_c = mix(zone_lo[2], zone_hi[2], n_clump * 0.62 + n_fine * 0.38);
 
 	// World-space asymmetrical flow EXACTLY matching query_surface_at()!
 	float zone_val = sin(wp.x * 0.048 + wp.y * 0.036) * 0.65 + cos(wp.x * 0.082 - wp.y * 0.071) * 0.45;
 	float bias = clamp((dist_m - 6.6) / 4.2, 0.0, 1.0) * 0.35;
 	float v = zone_val + bias + (n_clump - 0.5) * 0.22;
 
-	float to_sand  = smoothstep(-0.28, -0.06, v);
-	float to_earth = smoothstep( 0.28,  0.54, v);
+	float to_b  = smoothstep(-0.28, -0.06, v);
+	float to_c = smoothstep( 0.28,  0.54, v);
 
-	vec3 c = mix(gravel_col, sand_col, to_sand);
-	c = mix(c, earth_col, to_earth);
+	vec3 c = mix(col_a, col_b, to_b);
+	c = mix(c, col_c, to_c);
 
 	// Gentle shadow directly along the base of the retaining wall
 	c *= mix(1.0, 0.78, smoothstep(10.1, 10.95, dist_m));
 
 	ALBEDO = c;
-	ROUGHNESS = mix(0.90, 0.98, to_earth);
+	ROUGHNESS = mix(0.90, 0.98, to_c);
 	SPECULAR = 0.06;
 }
 """
 	var gmat := ShaderMaterial.new()
 	gmat.shader = gsh
+	var zone_lo: PackedColorArray = []
+	var zone_hi: PackedColorArray = []
+	for id: int in BIOME_GROUND[spec["biome"]]["shoulder"]:
+		zone_lo.append(SURFACE_TONES[id][0])
+		zone_hi.append(SURFACE_TONES[id][1])
+	gmat.set_shader_parameter("zone_lo", zone_lo)
+	gmat.set_shader_parameter("zone_hi", zone_hi)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = gmat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
+const ROAD_UV_LENGTH := 600.0 # metres per 1.0 of UV.y
+const MAX_SURF := 12
+
 func _build_road_mesh() -> void:
+	var road_y: float = ROAD_Y + 0.02 - (JOKER_ROAD_DROP if _main != null else 0.0)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var seg_n: int = (SAMPLE_COUNT - 1) if is_rally_stage else SAMPLE_COUNT
+	var seg_n: int = (sample_n - 1) if is_rally_stage else sample_n
 	for i in range(seg_n):
-		var j: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
+		var j: int = mini(i + 1, sample_n - 1) if is_rally_stage else ((i + 1) % sample_n)
 		var p0: Vector3 = points[i]
 		var p1: Vector3 = points[j]
 		var n0: Vector3 = normals[i]
 		var n1: Vector3 = normals[j]
-		var v0: float = float(i) / float(SAMPLE_COUNT)
-		var v1: float = float(i + 1) / float(SAMPLE_COUNT)
+		var v0: float = cum_len[i] / ROAD_UV_LENGTH
+		var v1: float = (cum_len[i] + total_length / float(seg_n)) / ROAD_UV_LENGTH
 
-		var l0: Vector3 = p0 - n0 * ROAD_HALF_WIDTH + Vector3(0, ROAD_Y + 0.02, 0)
-		var r0: Vector3 = p0 + n0 * ROAD_HALF_WIDTH + Vector3(0, ROAD_Y + 0.02, 0)
-		var l1: Vector3 = p1 - n1 * ROAD_HALF_WIDTH + Vector3(0, ROAD_Y + 0.02, 0)
-		var r1: Vector3 = p1 + n1 * ROAD_HALF_WIDTH + Vector3(0, ROAD_Y + 0.02, 0)
+		var l0: Vector3 = p0 - n0 * ROAD_HALF_WIDTH + Vector3(0, road_y - banks[i] * ROAD_HALF_WIDTH, 0)
+		var r0: Vector3 = p0 + n0 * ROAD_HALF_WIDTH + Vector3(0, road_y + banks[i] * ROAD_HALF_WIDTH, 0)
+		var l1: Vector3 = p1 - n1 * ROAD_HALF_WIDTH + Vector3(0, road_y - banks[j] * ROAD_HALF_WIDTH, 0)
+		var r1: Vector3 = p1 + n1 * ROAD_HALF_WIDTH + Vector3(0, road_y + banks[j] * ROAD_HALF_WIDTH, 0)
 
 		# CW front-face winding visible from +Y + TRUE 3D slope normal so climbs & drops pop visually!
 		var road_t3: Vector3 = (p1 - p0).normalized()
@@ -1285,12 +1481,71 @@ func _build_road_mesh() -> void:
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
-uniform float is_rally = 0.0;
+uniform int sec_count = 1;
+uniform int sec_id[12];   // surface of each road section
+uniform float sec_at[12]; // where it begins (m)
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
+}
+
+// rgb = color, a = roughness
+vec4 ground(int id, vec2 uv, float grain, float patch_n, float clump_n, float pebble, float ripple, float groove, float edge) {
+	if (id == 1) { // KIES
+		vec3 c = mix(vec3(0.46, 0.44, 0.41), vec3(0.66, 0.63, 0.58), clump_n * 0.6 + grain * 0.4);
+		c = mix(c, vec3(0.78, 0.76, 0.71), pebble * 0.45);
+		return vec4(mix(c, c * 0.84, groove * 0.35), 0.9);
+	}
+	if (id == 2) { // SAND
+		vec3 c = mix(vec3(0.78, 0.63, 0.34), vec3(0.94, 0.82, 0.50), ripple * 0.5 + grain * 0.5);
+		return vec4(mix(c, c * 0.86, groove * 0.35), 0.95);
+	}
+	if (id == 3) { // ERDE
+		vec3 c = mix(vec3(0.20, 0.12, 0.07), vec3(0.36, 0.22, 0.13), clump_n * 0.65 + grain * 0.35);
+		return vec4(mix(c, vec3(0.14, 0.08, 0.045), groove * 0.45), 0.72);
+	}
+	if (id == 6) { // MATSCH: wet ruts, water standing in the hollows
+		vec3 c = mix(vec3(0.15, 0.10, 0.062), vec3(0.29, 0.20, 0.125), clump_n * 0.7 + grain * 0.3);
+		float wet = clamp(groove * 0.8 + smoothstep(0.55, 0.8, patch_n) * 0.7, 0.0, 1.0);
+		c = mix(c, vec3(0.20, 0.19, 0.18), wet * 0.45);
+		return vec4(c, mix(0.8, 0.16, wet));
+	}
+	if (id == 7) { // SCHNEE: packed tracks, loose edge
+		vec3 c = mix(vec3(0.74, 0.81, 0.90), vec3(0.90, 0.94, 0.99), clump_n * 0.5 + grain * 0.5);
+		c = mix(c, vec3(0.57, 0.64, 0.74), groove * 0.55);
+		return vec4(c, 0.85);
+	}
+	if (id == 8) { // EIS: glossy with white cracks
+		vec3 c = mix(vec3(0.36, 0.62, 0.78), vec3(0.62, 0.84, 0.94), patch_n * 0.7 + grain * 0.15);
+		float crack = 1.0 - smoothstep(0.0, 0.035, abs(vnoise(vec2(uv.x * 9.0, uv.y * 210.0)) - 0.5));
+		crack = max(crack, 1.0 - smoothstep(0.0, 0.025, abs(clump_n - 0.45)));
+		c = mix(c, vec3(0.93, 0.98, 1.0), crack * 0.75);
+		return vec4(c, 0.08);
+	}
+	// ASPHALT, dry (0) or wet (9)
+	vec3 tarmac_base = vec3(0.115, 0.125, 0.145);
+	vec3 tarmac_worn = vec3(0.082, 0.088, 0.104);
+	vec3 paint_cream = vec3(0.96, 0.94, 0.88);
+	vec3 c = mix(tarmac_base, tarmac_worn, patch_n * 0.42);
+	c *= 0.90 + grain * 0.20;
+	c = mix(c, tarmac_worn * 0.82, groove * 0.46);
+	float rough = mix(0.76, 0.62, groove * 0.4);
+	if (id == 9) {
+		float wet = smoothstep(0.35, 0.75, patch_n * 0.7 + groove * 0.35);
+		c = mix(c * 0.72, vec3(0.16, 0.20, 0.25), wet * 0.5);
+		rough = mix(0.45, 0.10, wet);
+	} else {
+		float dust_mask = smoothstep(0.89, 1.0, edge + (patch_n - 0.5) * 0.08);
+		c = mix(c, vec3(0.62, 0.52, 0.36), dust_mask * 0.26);
+		rough += dust_mask * 0.16;
+	}
+	float edge_line = smoothstep(0.845, 0.858, edge) * (1.0 - smoothstep(0.905, 0.918, edge));
+	c = mix(c, paint_cream, edge_line * 0.98);
+	float dash_v = step(0.42, fract(uv.y * 44.0));
+	float center_line = (1.0 - smoothstep(0.015, 0.026, abs(uv.x - 0.5))) * dash_v;
+	return vec4(mix(c, paint_cream, center_line * 0.88), rough);
 }
 
 void fragment() {
@@ -1302,77 +1557,51 @@ void fragment() {
 	float pebble = step(0.68, vnoise(vec2(uv.x * 64.0, uv.y * 360.0)));
 	float ripple = sin(uv.y * 900.0 + clump_n * 4.0) * 0.5 + 0.5;
 
-	// ASPHALT
-	vec3 tarmac_base = vec3(0.115, 0.125, 0.145);
-	vec3 tarmac_worn = vec3(0.082, 0.088, 0.104);
-	vec3 dust_col    = vec3(0.62, 0.52, 0.36);
-	vec3 paint_cream = vec3(0.96, 0.94, 0.88);
-
-	vec3 tarmac = mix(tarmac_base, tarmac_worn, patch_n * 0.42);
-	tarmac *= 0.90 + grain * 0.20;
 	float groove = exp(-pow((uv.x - 0.34) * 9.5, 2.0)) + exp(-pow((uv.x - 0.66) * 9.5, 2.0));
-	tarmac = mix(tarmac, tarmac_worn * 0.82, groove * 0.46);
-	float dust_mask = smoothstep(0.89, 1.0, edge + (patch_n - 0.5) * 0.08);
-	tarmac = mix(tarmac, dust_col, dust_mask * 0.26);
-	float edge_line = smoothstep(0.845, 0.858, edge) * (1.0 - smoothstep(0.905, 0.918, edge));
-	tarmac = mix(tarmac, paint_cream, edge_line * 0.98);
-	float dash_v = step(0.42, fract(uv.y * 44.0));
-	float center_line = (1.0 - smoothstep(0.015, 0.026, abs(uv.x - 0.5))) * dash_v;
-	tarmac = mix(tarmac, paint_cream, center_line * 0.88);
-
-	vec3 col = tarmac;
-	float rough = mix(0.76, 0.62, groove * 0.4) + dust_mask * 0.16;
-
-	if (is_rally > 0.5) {
-		float f = uv.y + (patch_n - 0.5) * 0.018;
-		// Distinct KIES / ERDE / SAND surface colors
-		vec3 kies = mix(vec3(0.46, 0.44, 0.41), vec3(0.66, 0.63, 0.58), clump_n * 0.6 + grain * 0.4);
-		kies = mix(kies, vec3(0.78, 0.76, 0.71), pebble * 0.45);
-		kies = mix(kies, kies * 0.84, groove * 0.35);
-
-		vec3 erde = mix(vec3(0.20, 0.12, 0.07), vec3(0.36, 0.22, 0.13), clump_n * 0.65 + grain * 0.35);
-		erde = mix(erde, vec3(0.14, 0.08, 0.045), groove * 0.45); // dark wet mud tracks!
-
-		vec3 sand = mix(vec3(0.78, 0.63, 0.34), vec3(0.94, 0.82, 0.50), ripple * 0.5 + grain * 0.5);
-		sand = mix(sand, sand * 0.86, groove * 0.35);
-
-		// 0.00..0.16 ASPHALT | 0.16..0.34 KIES | 0.34..0.56 ERDE | 0.56..0.74 SAND | 0.74..0.87 KIES | 0.87..1.00 ASPHALT
-		float m_kies1 = smoothstep(0.14, 0.18, f) * (1.0 - smoothstep(0.32, 0.36, f));
-		float m_erde  = smoothstep(0.32, 0.36, f) * (1.0 - smoothstep(0.54, 0.58, f));
-		float m_sand  = smoothstep(0.54, 0.58, f) * (1.0 - smoothstep(0.72, 0.76, f));
-		float m_kies2 = smoothstep(0.72, 0.76, f) * (1.0 - smoothstep(0.85, 0.89, f));
-
-		col = mix(col, kies, max(m_kies1, m_kies2));
-		col = mix(col, erde, m_erde);
-		col = mix(col, sand, m_sand);
-		// Slight wet gloss on forest mud/earth near puddles & streams
-		rough = mix(rough, 0.48, m_erde * 0.45);
+	float at = uv.y * 600.0 + (patch_n - 0.5) * 11.0;
+	vec4 g = ground(sec_id[0], uv, grain, patch_n, clump_n, pebble, ripple, groove, edge);
+	for (int i = 1; i < sec_count; i++) {
+		float m = smoothstep(sec_at[i] - 11.0, sec_at[i] + 11.0, at);
+		if (m > 0.0) {
+			g = mix(g, ground(sec_id[i], uv, grain, patch_n, clump_n, pebble, ripple, groove, edge), m);
+		}
 	}
-
-	ALBEDO = col;
-	ROUGHNESS = rough;
+	ALBEDO = g.rgb;
+	ROUGHNESS = g.a;
 	SPECULAR = 0.22;
 }
 """
 	var rmat := ShaderMaterial.new()
 	rmat.shader = rsh
-	rmat.set_shader_parameter("is_rally", 1.0 if is_rally_stage else 0.0)
+	var ids := _surf_id.duplicate()
+	var starts := _surf_s.duplicate()
+	rmat.set_shader_parameter("sec_count", ids.size())
+	ids.resize(MAX_SURF)
+	starts.resize(MAX_SURF)
+	rmat.set_shader_parameter("sec_id", ids)
+	rmat.set_shader_parameter("sec_at", starts)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = rmat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
+## Curbs belong to asphalt and gravel. On mud, snow and ice they would look out of place.
+func _has_curb(surface: int) -> bool:
+	return surface == 0 or surface == 1 or surface == 9 or surface == 2 or surface == 3
+
 func _build_smooth_curbs() -> void:
 	# Smooth continuous extruded corner rumble strips (ZERO boxy stair-stepping!)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var seg_n: int = (SAMPLE_COUNT - 1) if is_rally_stage else SAMPLE_COUNT
+	var seg_n: int = (sample_n - 1) if is_rally_stage else sample_n
 	for side: float in [-1.0, 1.0]:
 		var inner_off: float = side * (ROAD_HALF_WIDTH - 0.08)
 		var outer_off: float = side * (ROAD_HALF_WIDTH + CURB_WIDTH)
 		for i in range(seg_n):
-			var j: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
+			if not _has_curb(road_surface_at(cum_len[i])):
+				continue
+			var j: int = mini(i + 1, sample_n - 1) if is_rally_stage else ((i + 1) % sample_n)
 			var c_val: float = maxf(absf(curvatures[i]), absf(curvatures[j]))
 			if c_val < 0.014:
 				continue
@@ -1382,10 +1611,10 @@ func _build_smooth_curbs() -> void:
 			var n1: Vector3 = normals[j]
 			var stripe_col: Color = Color("#D93D26") if (i % 2 == 0) else Color("#F5EFE0")
 
-			var a: Vector3 = p0 + n0 * inner_off + Vector3(0, ROAD_Y + 0.045, 0)
-			var b: Vector3 = p0 + n0 * outer_off + Vector3(0, ROAD_Y + 0.19, 0)
-			var c: Vector3 = p1 + n1 * outer_off + Vector3(0, ROAD_Y + 0.19, 0)
-			var d: Vector3 = p1 + n1 * inner_off + Vector3(0, ROAD_Y + 0.045, 0)
+			var a: Vector3 = p0 + n0 * inner_off + Vector3(0, ROAD_Y + 0.045 + banks[i] * inner_off, 0)
+			var b: Vector3 = p0 + n0 * outer_off + Vector3(0, ROAD_Y + 0.19 + banks[i] * outer_off, 0)
+			var c: Vector3 = p1 + n1 * outer_off + Vector3(0, ROAD_Y + 0.19 + banks[j] * outer_off, 0)
+			var d: Vector3 = p1 + n1 * inner_off + Vector3(0, ROAD_Y + 0.045 + banks[j] * inner_off, 0)
 			# Skip cramped folded inner-apex curb segments
 			if (d - a).dot(tangents[i]) <= 0.08 or (c - b).dot(tangents[i]) <= 0.08:
 				continue
@@ -1396,7 +1625,7 @@ func _build_smooth_curbs() -> void:
 				if absf(mid_curb.z - _river_center_z(rd, mid_curb.x)) < float(rd["half_w"]) + 0.65:
 					in_river = true
 					break
-			if in_river:
+			if in_river or _blocked_by_other_road(mid_curb, WALL_HALF_WIDTH):
 				continue
 			st.set_color(stripe_col)
 			_add_quad_up(st, a, b, c, d)
@@ -1432,14 +1661,14 @@ func _build_rally_guardrails() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var seg_n: int = (SAMPLE_COUNT - 1) if is_rally_stage else SAMPLE_COUNT
+	var seg_n: int = (sample_n - 1) if is_rally_stage else sample_n
 	for side: float in [-1.0, 1.0]:
 		var inner_off: float = side * WALL_HALF_WIDTH
 		var outer_off: float = side * (WALL_HALF_WIDTH + wall_thick)
-		var last_i_b: Vector3 = points[0] + normals[0] * inner_off + Vector3(0, -2.6, 0)
-		var last_o_b: Vector3 = points[0] + normals[0] * outer_off + Vector3(0, -2.6, 0)
+		var last_i_b: Vector3 = points[0] + normals[0] * inner_off + Vector3(0, -2.6 + banks[0] * inner_off, 0)
+		var last_o_b: Vector3 = points[0] + normals[0] * outer_off + Vector3(0, -2.6 + banks[0] * outer_off, 0)
 		for i in range(seg_n):
-			var j: int = mini(i + 1, SAMPLE_COUNT - 1) if is_rally_stage else ((i + 1) % SAMPLE_COUNT)
+			var j: int = mini(i + 1, sample_n - 1) if is_rally_stage else ((i + 1) % sample_n)
 			var p0: Vector3 = points[i]
 			var p1: Vector3 = points[j]
 			var n0: Vector3 = normals[i]
@@ -1452,18 +1681,20 @@ func _build_rally_guardrails() -> void:
 			else:
 				wall_col = Color("#C9C0B0") if (i % 4 < 2) else Color("#B3AA9B")
 
-			var i0_b: Vector3 = last_i_b if i > 0 else (p0 + n0 * inner_off + Vector3(0, -2.6, 0))
-			var o0_b: Vector3 = last_o_b if i > 0 else (p0 + n0 * outer_off + Vector3(0, -2.6, 0))
-			var i1_b: Vector3 = p1 + n1 * inner_off + Vector3(0, -2.6, 0)
-			var o1_b: Vector3 = p1 + n1 * outer_off + Vector3(0, -2.6, 0)
+			var i0_b: Vector3 = last_i_b if i > 0 else (p0 + n0 * inner_off + Vector3(0, -2.6 + banks[i] * inner_off, 0))
+			var o0_b: Vector3 = last_o_b if i > 0 else (p0 + n0 * outer_off + Vector3(0, -2.6 + banks[i] * outer_off, 0))
+			var i1_b: Vector3 = p1 + n1 * inner_off + Vector3(0, -2.6 + banks[j] * inner_off, 0)
+			var o1_b: Vector3 = p1 + n1 * outer_off + Vector3(0, -2.6 + banks[j] * outer_off, 0)
 
 			# Seamlessly chain vertices on tight inner bends while keeping smooth elevation!
 			if (i1_b - i0_b).dot(tangents[i]) < 0.04:
-				i1_b = Vector3(i0_b.x, p1.y - 2.6, i0_b.z)
+				i1_b = Vector3(i0_b.x, p1.y - 2.6 + banks[j] * inner_off, i0_b.z)
 			if (o1_b - o0_b).dot(tangents[i]) < 0.04:
-				o1_b = Vector3(o0_b.x, p1.y - 2.6, o0_b.z)
+				o1_b = Vector3(o0_b.x, p1.y - 2.6 + banks[j] * outer_off, o0_b.z)
 			last_i_b = i1_b
 			last_o_b = o1_b
+			if _blocked_by_other_road((i0_b + i1_b) * 0.5, WALL_HALF_WIDTH - 0.3):
+				continue
 
 			var i0_t: Vector3 = Vector3(i0_b.x, i0_b.y + 2.6 + wall_h, i0_b.z)
 			var i1_t: Vector3 = Vector3(i1_b.x, i1_b.y + 2.6 + wall_h, i1_b.z)
@@ -1508,7 +1739,7 @@ func _build_rally_guardrails() -> void:
 	var boards: Array[Transform3D] = []
 	var bcols: Array[Color] = []
 
-	for i in range(0, SAMPLE_COUNT, 5):
+	for i in range(0, sample_n, 5):
 		var yaw: float = atan2(tangents[i].x, tangents[i].z)
 		var c: float = curvatures[i]
 		for side: float in [-1.0, 1.0]:
@@ -1516,10 +1747,16 @@ func _build_rally_guardrails() -> void:
 			if side * c > 0.032:
 				continue
 			var p_pos: Vector3 = points[i] + normals[i] * (side * (WALL_HALF_WIDTH + wall_thick * 0.5))
+			if _blocked_by_other_road(p_pos, WALL_HALF_WIDTH + 0.4):
+				continue
+			p_pos.y += banks[i] * side * WALL_HALF_WIDTH
 			posts.append(Transform3D(Basis(Vector3.UP, yaw), p_pos + Vector3(0, 0.66, 0)))
 		if absf(c) > 0.028:
 			var outer_side: float = -1.0 if c > 0.0 else 1.0
 			var b_pos: Vector3 = points[i] + normals[i] * (outer_side * (WALL_HALF_WIDTH + wall_thick + 0.35))
+			if _blocked_by_other_road(b_pos, WALL_HALF_WIDTH + 1.4):
+				continue
+			b_pos.y += banks[i] * outer_side * WALL_HALF_WIDTH
 			boards.append(Transform3D(Basis(Vector3.UP, yaw), b_pos + Vector3(0, 1.48, 0)))
 			bcols.append(BauhausPalette.YELLOW if (i % 10 == 0) else BauhausPalette.INK)
 
@@ -1572,7 +1809,8 @@ func _add_flat_shape(mesh: Mesh, mat: Material, pos: Vector3, rot_y: float = 0.0
 	add_child(mi)
 
 func _build_start_finish_graphics() -> void:
-	var sf := sample_at_s(0.0)
+	# On stages the arch stands in front of the waiting car, above it the beam would hide the car
+	var sf := sample_at_s(13.0 if is_rally_stage else 0.0)
 	var p: Vector3 = sf["pos"]
 	var t: Vector3 = sf["tan"]
 	var n: Vector3 = sf["normal"]
@@ -1850,6 +2088,8 @@ func set_sky_look(sky_top: Color, sky_horizon: Color, rain: float) -> void:
 		pm.set_shader_parameter("sky_horizon", sky_horizon)
 		pm.set_shader_parameter("rain", rain)
 
+const SLOW_GROUND := { 6: 1.2, 7: 1.11, 8: 1.2 } # mud, snow & ice take longer than the ground the formula was fitted to
+
 ## Seconds granted for every section: [0] = start until checkpoint 1, [i] = bonus at checkpoint i, which has to last
 ## until the next one (or the finish). Based on how fast this car can take the corners & hills of exactly this section.
 func compute_endurance_times(car: CarTuning) -> Array[float]:
@@ -1876,7 +2116,7 @@ func compute_endurance_times(car: CarTuning) -> Array[float]:
 	for k in range(sections):
 		var end_s: float = float(checkpoints[k]["s"]) if k < checkpoints.size() else total_length
 		while i < n and float(i) * ds <= end_s:
-			t += 2.0 * ds / maxf(v[i] + v[i - 1], 0.5)
+			t += 2.0 * ds / maxf(v[i] + v[i - 1], 0.5) * float(SLOW_GROUND.get(road_surface_at(float(i) * ds), 1.0))
 			i += 1
 		var pace: float = lerpf(float(cfg["pace_start"]), float(cfg["pace_end"]), float(k) / float(maxi(sections - 1, 1)))
 		out.append(snappedf(t * pace + (float(cfg["start_pad"]) if k == 0 else 0.0), 0.1))
@@ -1975,12 +2215,14 @@ func _build_rally_checkpoints() -> void:
 		strip_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var curb_out_x: float = ROAD_HALF_WIDTH + CURB_WIDTH
 		var curb_in_x: float = ROAD_HALF_WIDTH - 0.08
-		var curb_y: float = ROAD_Y + 0.18 if has_curb else ROAD_Y + 0.052
-		var flat_y: float = ROAD_Y + 0.052
-		var xs: Array[float] = [-WALL_HALF_WIDTH, -curb_out_x, -curb_in_x, curb_in_x, curb_out_x, WALL_HALF_WIDTH]
-		var ys: Array[float] = [flat_y, curb_y, flat_y, flat_y, curb_y, flat_y]
+		var flat_y: float = ROAD_Y + 0.13 # road triangles of a climbing bend are not perfectly even
+		var curb_y: float = ROAD_Y + 0.22 if has_curb else flat_y
+		var xs: Array[float] = [-WALL_HALF_WIDTH, -curb_out_x, -curb_in_x, -curb_in_x * 0.5, 0.0, curb_in_x * 0.5, curb_in_x, curb_out_x, WALL_HALF_WIDTH]
+		var ys: Array[float] = [flat_y, curb_y, flat_y, flat_y, flat_y, flat_y, flat_y, curb_y, flat_y]
 		var hd := 0.62
-		var cp_slope: float = float(sp.get("slope", 0.0))
+		# In a climbing bend the inside is steeper than the outside, so every corner takes the real road height
+		var lift := func(x: float, z: float) -> float:
+			return (query_closest(gate.position + Basis(Vector3.UP, yaw) * Vector3(x, 0.0, z))["pos"] as Vector3).y - gate.position.y
 		for bi in range(xs.size() - 1):
 			var xa: float = xs[bi]
 			var xb: float = xs[bi + 1]
@@ -1988,10 +2230,10 @@ func _build_rally_checkpoints() -> void:
 			var yb: float = ys[bi + 1]
 			_add_quad_up(
 				strip_st,
-				Vector3(xa, ya - hd * cp_slope, -hd),
-				Vector3(xa, ya + hd * cp_slope,  hd),
-				Vector3(xb, yb + hd * cp_slope,  hd),
-				Vector3(xb, yb - hd * cp_slope, -hd)
+				Vector3(xa, ya + lift.call(xa, -hd), -hd),
+				Vector3(xa, ya + lift.call(xa, hd), hd),
+				Vector3(xb, yb + lift.call(xb, hd), hd),
+				Vector3(xb, yb + lift.call(xb, -hd), -hd)
 			)
 		strip_st.set_material(mat_bar)
 		var sm := MeshInstance3D.new()
@@ -2030,12 +2272,6 @@ func _build_rally_water_features() -> void:
 	puddles.clear()
 	_puddle_mats.clear()
 
-	# Stage-specific flowing streams cutting perpendicular across the road & valley!
-	var stage_cfg: Dictionary = STAGES[stage_index]
-	var stream_fracs_raw: Array = stage_cfg.get("stream_fracs", [0.47, 0.74])
-	var stream_fracs: Array[float] = []
-	for sf in stream_fracs_raw:
-		stream_fracs.append(float(sf))
 	var stream_mat := ShaderMaterial.new()
 	stream_mat.shader = _water_shader
 
@@ -2057,8 +2293,8 @@ func _build_rally_water_features() -> void:
 		var rst := SurfaceTool.new()
 		rst.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var segs := 140
-		var x_start := -280.0
-		var x_end := 280.0
+		var x_start: float = pos.x - 280.0
+		var x_end: float = pos.x + 280.0
 		for si in range(segs):
 			var u0: float = float(si) / float(segs)
 			var u1: float = float(si + 1) / float(segs)
@@ -2124,7 +2360,7 @@ func _build_rally_water_features() -> void:
 		{ "f": 0.81, "lat":  1.5, "r": 3.5, "sx": 0.95, "sz": 1.40, "rot":  0.30, "seed": 17.9 },
 		{ "f": 0.89, "lat": -1.8, "r": 2.0, "sx": 1.20, "sz": 1.10, "rot": -0.22, "seed": 21.3 },
 	]
-	var p_count: int = mini(int(ENDURANCE_DIFFICULTIES[endurance_difficulty]["puddles"]), all_puddles.size()) if is_endurance_stage else mini(int(stage_cfg.get("puddle_count", 6)), all_puddles.size())
+	var p_count: int = mini(int(spec["puddles"]), all_puddles.size())
 	var puddle_specs: Array[Dictionary] = []
 	for pi in range(p_count):
 		puddle_specs.append(all_puddles[pi])
@@ -2139,7 +2375,7 @@ func _build_rally_water_features() -> void:
 			if absf(ps_s - float(rd["s"])) < 28.0 or absf(ppos.z - _river_center_z(rd, ppos.x)) < 20.0:
 				near_river = true
 				break
-		if near_river:
+		if near_river or _near_split(ps_s) or ditches.any(func(d: float) -> bool: return _lap_dist(d, ps_s) < 16.0):
 			continue
 		var rad: float = float(ps["r"])
 		var sx: float = float(ps.get("sx", 1.0))
@@ -2169,37 +2405,109 @@ func _build_rally_water_features() -> void:
 		add_child(pmi)
 		puddles.append({ "pos": ppos, "radius": maxf(half.x, half.y), "half": half, "ax": pmi.basis.x, "az": pmi.basis.z, "blobs": blobs })
 
-func _build_rally_obstacles() -> void:
-	# Deterministic stage-specific STATIC boulders + KNOCKABLE tire stacks & rally barrels!
-	var stage_cfg: Dictionary = STAGES[stage_index]
-	var boulder_n: int = int(ENDURANCE_DIFFICULTIES[endurance_difficulty]["boulders"]) if is_endurance_stage else int(stage_cfg.get("boulder_count", 2))
-	var prop_n: int = int(ENDURANCE_DIFFICULTIES[endurance_difficulty]["props"]) if is_endurance_stage else int(stage_cfg.get("prop_count", 10))
+## Close to where the joker road leaves or joins: nothing may stand there.
+func _near_split(s: float) -> bool:
+	return joker != null and (_lap_dist(s, joker_from) < 30.0 or _lap_dist(s, joker_to) < 30.0)
+
+## Tilts a flat decal so that it lies on the road.
+func _road_basis(sp: Dictionary) -> Basis:
+	var t: Vector3 = sp["tan"]
+	var n: Vector3 = sp["normal"]
+	var t3 := Vector3(t.x, float(sp["slope"]), t.z).normalized()
+	var up := n.cross(t3).normalized()
+	if up.y < 0.0:
+		up = -up
+	return Basis(t3, up, n)
+
+## Soft spots on the road: mud holes, sand drifts, ice plates and snow drifts cost grip and speed.
+func _build_patches() -> void:
+	patches.clear()
+	var count: int = int(spec["patches"])
+	if count == 0:
+		return
+	var kinds: Array = BIOME_GROUND[spec["biome"]]["soft"]
+	var sh := Shader.new()
+	sh.code = """
+shader_type spatial;
+render_mode cull_disabled, shadows_disabled;
+uniform vec3 blobs[4];
+uniform vec2 half_size = vec2(3.0);
+uniform vec3 lo : source_color;
+uniform vec3 hi : source_color;
+uniform float gloss = 0.0;
+varying vec3 wpos;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float smin(float a, float b, float k) {
+	float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+	return mix(b, a, h) - k * h * (1.0 - h);
+}
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	vec2 d = (UV - vec2(0.5)) * 2.0;
+	float edge = 10.0;
+	for (int i = 0; i < 4; i++) { edge = smin(edge, length(d - blobs[i].xy) - blobs[i].z, 0.16); }
+	float m = edge * min(half_size.x, half_size.y) + (vnoise(wpos.xz * 1.8) - 0.5) * 0.5;
+	float body = 1.0 - smoothstep(-0.25, 0.12, m);
+	float ripple = sin(wpos.x * 2.6 + wpos.z * 3.1 + vnoise(wpos.xz * 0.6) * 5.0) * 0.5 + 0.5;
+	vec3 c = mix(lo, hi, clamp(ripple * 0.45 + vnoise(wpos.xz * 2.2) * 0.45 + smoothstep(0.0, 1.6, -m) * 0.25, 0.0, 1.0));
+	float rim = smoothstep(-0.55, -0.1, m) * body;
+	ALBEDO = mix(c, mix(hi * 1.1, lo * 0.55, step(0.5, gloss)), rim * 0.7);
+	ALPHA = body * 0.97;
+	ROUGHNESS = mix(0.95, 0.10, gloss);
+}
+"""
 	var rng := RandomNumberGenerator.new()
-	rng.seed = (4201 + endurance_seed * 37 + endurance_difficulty * 777) if is_endurance_stage else (4201 + stage_index * 777)
+	rng.seed = hash(str(spec["id"])) + 11
+	for i in range(count):
+		var s: float = lerpf(0.10, 0.90, (float(i) + rng.randf_range(0.3, 0.7)) / float(count)) * total_length
+		if _near_split(s) or _river_defs.any(func(rd: Dictionary) -> bool: return absf(float(rd["s"]) - s) < 30.0) or ditches.any(func(d: float) -> bool: return _lap_dist(d, s) < 18.0):
+			continue
+		var sp := sample_at_s(s)
+		var side: float = -1.0 if rng.randf() < 0.5 else 1.0
+		var pos: Vector3 = (sp["pos"] as Vector3) + (sp["normal"] as Vector3) * side * rng.randf_range(2.2, 3.4)
+		if _is_near_puddle(pos, 2.0):
+			continue
+		var surface: int = int(kinds[i % kinds.size()])
+		var half := Vector2(rng.randf_range(5.5, 7.5), rng.randf_range(3.6, 4.6)) # along x across
+		var blobs := _make_puddle_blobs(rng.randf() * 50.0)
+		var mat := ShaderMaterial.new()
+		mat.shader = sh
+		mat.set_shader_parameter("blobs", blobs)
+		mat.set_shader_parameter("half_size", half)
+		mat.set_shader_parameter("lo", SURFACE_TONES[surface][0])
+		mat.set_shader_parameter("hi", SURFACE_TONES[surface][1])
+		mat.set_shader_parameter("gloss", 1.0 if surface == 8 or surface == 6 else 0.0)
+		var pm := PlaneMesh.new()
+		pm.size = half * 2.0
+		var mi := MeshInstance3D.new()
+		mi.mesh = pm
+		mi.material_override = mat
+		mi.basis = _road_basis(sp)
+		mi.position = pos + Vector3(0, ROAD_Y + 0.05, 0)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		patches.append({ "pos": pos, "radius": half.x, "half": half, "ax": mi.basis.x, "az": mi.basis.z, "blobs": blobs, "surface": surface, "s": s, "side": side })
 
-	# Materials for knockable rally barrels & stacked tires
-	var mat_boulder := HazardLook.make_material(HazardLook.LIGHT, HazardLook.SIGNAL_YELLOW, -0.30, 0.52, 0.13, 8)
-	var mat_barrel_a := HazardLook.make_material(HazardLook.SIGNAL, HazardLook.LIGHT, -0.17, 0.17)
-	var mat_barrel_b := HazardLook.make_material(HazardLook.SIGNAL_YELLOW, HazardLook.LIGHT, -0.17, 0.17)
-	var mat_tire_low := HazardLook.make_material(HazardLook.SIGNAL, HazardLook.SIGNAL, 0.0, 0.0)
-	var mat_tire_top := HazardLook.make_material(HazardLook.LIGHT, HazardLook.LIGHT, 0.0, 0.0)
-
-	var barrel_m := CylinderMesh.new()
-	barrel_m.top_radius = 0.44
-	barrel_m.bottom_radius = 0.44
-	barrel_m.height = 1.12
-	barrel_m.radial_segments = 14
-	var tire_m := TorusMesh.new()
-	tire_m.inner_radius = 0.26
-	tire_m.outer_radius = 0.66
-	tire_m.rings = 14
-	tire_m.ring_segments = 8
+## Solid obstacles at the road edge (collision_posts) and things that fly away when hit (knockables), per biome.
+func _build_rally_obstacles() -> void:
+	var biome: String = spec["biome"]
+	var boulder_n: int = int(spec["boulders"])
+	var prop_n: int = int(spec["props"])
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (4201 + endurance_seed * 37 + endurance_difficulty * 777) if is_endurance_stage else (4201 + int(spec["legacy"]) * 777 if spec.has("legacy") else hash(str(spec["id"])))
 
 	var rock_parts := _get_mesh_parts("res://assets/models/prop_boulder.glb")
-	# 1. Static solid boulders sitting along outer/shoulder hazards (registered in collision_posts!)
+	var solid := "log" if biome == "sonnenwald" or biome == "regenwald" else ("ice" if biome == "schneenacht" else "rock")
+	var mat_rock := HazardLook.make_material(HazardLook.LIGHT, HazardLook.SIGNAL_YELLOW, -0.30, 0.52, 0.13, 8)
+	var mat_log := HazardLook.make_material(Color("#E2BE8C"), HazardLook.SIGNAL, -0.42, 0.42)
+	var mat_ice := HazardLook.make_material(Color("#BFE8FF"), HazardLook.SIGNAL, -0.22, 0.20, 0.12)
+	# 1. Static solid obstacles sitting along outer/shoulder hazards (registered in collision_posts!)
 	for bi in range(boulder_n):
-		var frac: float = lerpf(0.14, 0.86, float(bi + 0.5) / float(maxi(boulder_n, 1)))
-		var s: float = frac * total_length
+		var s: float = lerpf(0.14, 0.86, float(bi + 0.5) / float(maxi(boulder_n, 1))) * total_length
 		# Avoid blocking stream crossings or checkpoints directly
 		var too_close := false
 		for st_d: Dictionary in streams:
@@ -2207,6 +2515,9 @@ func _build_rally_obstacles() -> void:
 				too_close = true
 		for cp_d: Dictionary in checkpoints:
 			if absf(s - float(cp_d["s"])) < 11.0:
+				too_close = true
+		for pt: Dictionary in patches:
+			if absf(s - float(pt["s"])) < 16.0:
 				too_close = true
 		if too_close:
 			continue
@@ -2220,67 +2531,218 @@ func _build_rally_obstacles() -> void:
 			side = -side # never half inside a puddle
 			bpos = pos - nor * lat
 		var scale_f: float = rng.randf_range(0.95, 1.40)
-
 		var rot: float = rng.randf() * TAU
-		if not rock_parts.is_empty():
+		var info := { "pos": bpos, "radius": 1.05 * scale_f, "height": 1.9 * scale_f, "kind": "BOULDER", "side": 1 if side > 0.0 else -1, "s": s }
+		var rk := MeshInstance3D.new()
+		if solid == "log":
+			# Fallen trunk, slanted across the edge of the road: three round posts match its length
+			bpos = pos + nor * side * 7.3
+			var dir: Vector3 = nor.rotated(Vector3.UP, rng.randf_range(-0.45, 0.45))
+			rk.mesh = SceneryKit.mesh("log")
+			rk.material_override = mat_log
+			rk.basis = Basis(Vector3.UP.cross(dir).normalized(), dir, Vector3.UP) * Basis.from_scale(Vector3(1.15, 1.0, 1.15))
+			rk.position = bpos + Vector3(0, ROAD_Y + 0.46, 0)
+			for k: float in [-1.15, 1.15]:
+				collision_posts.append({ "pos": bpos + dir * k, "radius": 0.52, "height": 1.0 })
+			info["pos"] = bpos
+			info["radius"] = 0.55
+			info["height"] = 1.0
+		elif solid == "ice":
+			rk.mesh = SceneryKit.mesh("ice")
+			rk.material_override = mat_ice
+			rk.rotation.y = rot
+			rk.scale = Vector3(1.0, 1.05, 1.0) * scale_f
+			rk.position = bpos + Vector3(0.0, ROAD_Y + 0.66 * scale_f, 0.0)
+		elif not rock_parts.is_empty():
 			# Main rock only, squeezed to a round shape so that it looks as wide as it collides
-			var rk := MeshInstance3D.new()
 			rk.mesh = rock_parts[0]["mesh"] as Mesh
-			rk.material_override = mat_boulder
+			rk.material_override = mat_rock
 			rk.position = bpos + Vector3(0.0, ROAD_Y + 0.50 * scale_f, 0.0)
 			rk.rotation.y = rot
 			rk.scale = Vector3(0.52, 0.95, 0.80) * scale_f
-			add_child(rk)
+		add_child(rk)
+		collision_posts.append(info)
 
-		collision_posts.append({
-			"pos": bpos,
-			"radius": 1.05 * scale_f,
-			"height": 1.9 * scale_f,
-			"kind": "BOULDER",
-			"side": 1 if side > 0.0 else -1,
-			"s": s,
-		})
-
-	# 2. Knockable tire stacks & oil drums (scatter dramatically when hit!)
+	# 2. Knockable things (scatter dramatically when hit!)
+	var loose: Array = { "sonnenwald": ["hay", "tires"], "regenwald": ["crate", "tires"], "wueste": ["barrel", "barrel"], "schneenacht": ["cone", "barrel"] }[biome]
+	if not is_rally_stage:
+		loose = ["tires", "cone"]
 	for pi in range(prop_n):
-		var frac_p: float = lerpf(0.10, 0.92, float(pi + 0.35) / float(maxi(prop_n, 1)))
-		var sp_p := sample_at_s(frac_p * total_length)
-		var pos_p: Vector3 = sp_p["pos"]
-		var nor_p: Vector3 = sp_p["normal"]
+		var s: float = lerpf(0.10, 0.92, float(pi + 0.35) / float(maxi(prop_n, 1))) * total_length
+		var near_step: bool = is_rally_stage == false and (spec["bumps"] as Array).any(func(b: Array) -> bool: return _lap_dist(float(b[0]) * total_length, s) < 16.0)
+		var sp_p := sample_at_s(s)
 		var side_p: float = -1.0 if (pi % 2 == 0) else 1.0
-		var lat_p: float = side_p * rng.randf_range(4.2, 8.2)
-		var ppos: Vector3 = pos_p + nor_p * lat_p
+		# On circuits they line the track limits, rivals would clear them away otherwise
+		var lat_p: float = side_p * (rng.randf_range(4.2, 8.2) if is_rally_stage else rng.randf_range(7.9, 9.4))
+		if _near_split(s) or near_step:
+			continue
+		_add_knockable(str(loose[pi % loose.size()]), (sp_p["pos"] as Vector3) + (sp_p["normal"] as Vector3) * lat_p, atan2((sp_p["tan"] as Vector3).x, (sp_p["tan"] as Vector3).z), pi)
 
-		var root := Node3D.new()
-		var base_y: float = pos_p.y + ROAD_Y
-		var is_barrel: bool = (pi % 2 == 0)
-		if is_barrel:
-			root.position = Vector3(ppos.x, base_y + 0.56, ppos.z)
+var _loose_meshes: Dictionary = {}
+
+func _add_knockable(kind: String, pos: Vector3, yaw: float, variant: int) -> void:
+	if _loose_meshes.is_empty():
+		var barrel := CylinderMesh.new()
+		barrel.top_radius = 0.44
+		barrel.bottom_radius = 0.44
+		barrel.height = 1.12
+		barrel.radial_segments = 14
+		var tire := TorusMesh.new()
+		tire.inner_radius = 0.26
+		tire.outer_radius = 0.66
+		tire.rings = 14
+		tire.ring_segments = 8
+		_loose_meshes = {
+			"barrel": barrel, "tires": tire,
+			"barrel_a": HazardLook.make_material(HazardLook.SIGNAL, HazardLook.LIGHT, -0.17, 0.17),
+			"barrel_b": HazardLook.make_material(HazardLook.SIGNAL_YELLOW, HazardLook.LIGHT, -0.17, 0.17),
+			"tire_low": HazardLook.make_material(HazardLook.SIGNAL, HazardLook.SIGNAL, 0.0, 0.0),
+			"tire_top": HazardLook.make_material(HazardLook.LIGHT, HazardLook.LIGHT, 0.0, 0.0),
+			"hay": HazardLook.make_material(Color("#F0C860"), HazardLook.SIGNAL, 0.66, 0.90, 0.09),
+			"crate": HazardLook.make_material(Color("#E8C79A"), HazardLook.SIGNAL, -0.16, 0.16, 0.10),
+			"cone": HazardLook.make_material(HazardLook.SIGNAL, HazardLook.LIGHT, -0.08, 0.14, 0.07),
+		}
+	var base_y: float = pos.y + ROAD_Y
+	var root := Node3D.new()
+	var lift := 0.56 # center above the road when standing
+	var rest := 0.44 # center above the road when lying
+	var radius := 0.62
+	if kind == "tires":
+		lift = 0.24
+		rest = 0.24
+		radius = 0.68
+		for tk in range(3):
+			var tm := MeshInstance3D.new()
+			tm.mesh = _loose_meshes["tires"]
+			tm.material_override = _loose_meshes["tire_top" if tk == 1 else "tire_low"]
+			tm.position = Vector3(0.0, float(tk) * 0.30, 0.0)
+			root.add_child(tm)
+	else:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _loose_meshes["barrel"] if kind == "barrel" else SceneryKit.mesh(kind)
+		mi.material_override = _loose_meshes[("barrel_a" if variant % 4 == 0 else "barrel_b") if kind == "barrel" else kind]
+		if kind == "hay":
+			mi.position.y = -0.78 # the model stands on the ground, the node is its center
+			lift = 0.78
+			rest = 0.72
+			radius = 0.85
+		elif kind == "cone":
+			lift = 0.50
+			rest = 0.30
+			radius = 0.42
+		root.add_child(mi)
+	root.position = Vector3(pos.x, base_y + lift, pos.z)
+	root.rotation.y = yaw + float(variant % 5) * 0.35
+	add_child(root)
+	knockables.append({
+		"node": root, "home": root.transform, "pos": pos, "floor_y": base_y + rest, "radius": radius,
+		"hit": false, "settled": false, "vel": Vector3.ZERO, "ang_vel": Vector3.ZERO,
+	})
+
+## Painted jumps, water ditch, concrete chicanes and the joker sign of a circuit.
+func _build_circuit_furniture() -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for b: Array in spec["bumps"]:
+		var mid: float = float(b[0]) * total_length
+		for row: Array in [[-float(b[2]), 1.3], [-0.6, 1.2]]: # foot of the jump and its edge
+			for c in range(12):
+				st.set_color(HazardLook.SIGNAL_YELLOW if c % 2 == 0 else HazardLook.BLACK)
+				var lat0: float = (float(c) - 6.0) * 1.1
+				_add_road_quad(st, mid + float(row[0]), mid + float(row[0]) + float(row[1]), lat0, lat0 + 1.1, ROAD_Y + 0.05)
+	var paint := StandardMaterial3D.new()
+	paint.vertex_color_use_as_albedo = true
+	paint.vertex_color_is_srgb = true
+	paint.roughness = 0.7
+	if not (spec["bumps"] as Array).is_empty():
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = paint
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+
+	for d: float in ditches:
+		# Level water across the lowered road
+		var sp := sample_at_s(d)
+		var y: float = (sp["pos"] as Vector3).y + ROAD_Y + 0.13
+		var t: Vector3 = sp["tan"]
+		var n: Vector3 = sp["normal"]
+		var o := Vector3((sp["pos"] as Vector3).x, y, (sp["pos"] as Vector3).z)
+		var w := SurfaceTool.new()
+		w.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for v: Array in [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]:
+			w.set_normal(Vector3.UP)
+			w.set_uv(Vector2(0.5 + 0.5 * v[0], 0.5 + 0.5 * v[1]))
+			w.add_vertex(o + t * (float(v[0]) * DITCH_HALF * 1.1) + n * (float(v[1]) * WALL_HALF_WIDTH))
+		var wm := ShaderMaterial.new()
+		wm.shader = _water_shader
+		var wi := MeshInstance3D.new()
+		wi.mesh = w.commit()
+		wi.material_override = wm
+		wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(wi)
+
+	var mat_block := HazardLook.make_material(HazardLook.LIGHT, HazardLook.SIGNAL, 0.30, 0.72, 0.09)
+	for b: Dictionary in blocks:
+		var sp := sample_at_s(float(b["s"]))
+		for k in range(3):
+			var pos: Vector3 = (sp["pos"] as Vector3) + (sp["normal"] as Vector3) * (float(b["side"]) * (4.4 + float(k) * 2.35))
 			var bm := MeshInstance3D.new()
-			bm.mesh = barrel_m
-			bm.material_override = mat_barrel_a if (pi % 4 == 0) else mat_barrel_b
-			root.add_child(bm)
-		else:
-			root.position = Vector3(ppos.x, base_y + 0.24, ppos.z)
-			for tk in range(3):
-				var tm := MeshInstance3D.new()
-				tm.mesh = tire_m
-				tm.material_override = mat_tire_top if tk == 1 else mat_tire_low
-				tm.position = Vector3(0.0, float(tk) * 0.30, 0.0)
-				root.add_child(tm)
-		add_child(root)
+			bm.mesh = SceneryKit.mesh("block")
+			bm.material_override = mat_block
+			bm.position = pos + Vector3(0, ROAD_Y, 0)
+			bm.rotation.y = atan2((sp["tan"] as Vector3).x, (sp["tan"] as Vector3).z)
+			add_child(bm)
+			for e: float in [-0.62, 0.62]:
+				collision_posts.append({ "pos": pos + (sp["normal"] as Vector3) * e, "radius": 0.58, "height": 1.15 })
 
-		knockables.append({
-			"node": root,
-			"home": root.transform,
-			"pos": ppos,
-			"floor_y": base_y + (0.44 if is_barrel else 0.24),
-			"radius": 0.62 if is_barrel else 0.68,
-			"hit": false,
-			"settled": false,
-			"vel": Vector3.ZERO,
-			"ang_vel": Vector3.ZERO,
-		})
+	if joker != null:
+		# Sign in the wedge where both roads have separated
+		var js := 10.0
+		while js < joker.total_length * 0.5:
+			var p: Vector3 = joker.sample_at_s(js)["pos"]
+			if _line_closest(p.x, p.z).x > 26.0 * 26.0:
+				break
+			js += 1.0
+		var jp: Vector3 = joker.sample_at_s(js)["pos"]
+		var mq := _query_line(jp)
+		var mid: Vector3 = (jp + (mq["pos"] as Vector3)) * 0.5
+		var back: Vector3 = -(joker.sample_at_s(js)["tan"] as Vector3) - (mq["tan"] as Vector3)
+		var sign_node := Node3D.new()
+		sign_node.position = mid + Vector3(0, 0.0, 0)
+		sign_node.rotation.y = atan2(back.x, back.z)
+		add_child(sign_node)
+		var board := BoxMesh.new()
+		board.size = Vector3(6.2, 2.0, 0.25)
+		var bi := MeshInstance3D.new()
+		bi.mesh = board
+		bi.material_override = BauhausPalette.make_emissive(HazardLook.SIGNAL_YELLOW, 0.5, 0.6)
+		bi.position = Vector3(0, 3.6, 0)
+		sign_node.add_child(bi)
+		for x: float in [-2.5, 2.5]:
+			var leg := MeshInstance3D.new()
+			var lm := BoxMesh.new()
+			lm.size = Vector3(0.25, 4.6, 0.25)
+			leg.mesh = lm
+			leg.material_override = BauhausPalette.make_matte(HazardLook.BLACK, 0.8, 0.0)
+			leg.position = Vector3(x, 1.0, 0)
+			sign_node.add_child(leg)
+		var txt := Label3D.new()
+		txt.text = "JOKER"
+		txt.font_size = 240
+		txt.pixel_size = 0.0072
+		txt.modulate = HazardLook.BLACK
+		txt.outline_size = 0
+		txt.position = Vector3(0, 3.6, 0.16)
+		sign_node.add_child(txt)
+
+## Flat piece of paint following the road surface (height, slope and banking).
+func _add_road_quad(st: SurfaceTool, s0: float, s1: float, lat0: float, lat1: float, y: float) -> void:
+	var c: Array[Vector3] = []
+	for e: Array in [[s0, lat0], [s0, lat1], [s1, lat1], [s1, lat0]]:
+		var sp := sample_at_s(float(e[0]))
+		c.append((sp["pos"] as Vector3) + (sp["normal"] as Vector3) * float(e[1]) + Vector3(0, y, 0))
+	_add_quad_up(st, c[0], c[1], c[2], c[3])
 
 func _build_fixed_pacenotes() -> void:
 	# Precompute FIXED, IMMUTABLE co-driver notes directly from track geometry ONCE!
@@ -2291,7 +2753,7 @@ func _build_fixed_pacenotes() -> void:
 
 	# 1. Fixed corner segments grouped by contiguous turn sign
 	var i := 4
-	while i < SAMPLE_COUNT - 4:
+	while i < sample_n - 4:
 		var c: float = curvatures[i]
 		if absf(c) < 0.020:
 			i += 1
@@ -2299,7 +2761,7 @@ func _build_fixed_pacenotes() -> void:
 		var dir_sign: int = 1 if c > 0.0 else -1
 		var start_i: int = i
 		var peak_abs: float = absf(c)
-		while i < SAMPLE_COUNT - 4 and signf(curvatures[i]) == float(dir_sign) and absf(curvatures[i]) >= 0.016:
+		while i < sample_n - 4 and signf(curvatures[i]) == float(dir_sign) and absf(curvatures[i]) >= 0.016:
 			peak_abs = maxf(peak_abs, absf(curvatures[i]))
 			i += 1
 		var end_i: int = i
@@ -2326,7 +2788,7 @@ func _build_fixed_pacenotes() -> void:
 			"grade": grade,
 			"label": fixed_txt,
 			"s": cum_len[start_i],
-			"s_end": cum_len[mini(end_i, SAMPLE_COUNT - 1)],
+			"s_end": cum_len[mini(end_i, sample_n - 1)],
 		})
 
 	# 2. Fixed stream ford warnings
@@ -2348,13 +2810,17 @@ func _build_fixed_pacenotes() -> void:
 				"s": sb, "s_end": sb + 5.0,
 			})
 
+	for pt: Dictionary in patches:
+		var sp: float = float(pt["s"])
+		pacenotes.append({ "kind": "ROCK", "dir": int(pt["side"]), "grade": 0, "label": SOFT_NAMES[pt["surface"]], "s": sp, "s_end": sp + 5.0 })
+
 	# 4. Crests & steep descents
 	for cs: float in crests:
 		pacenotes.append({ "kind": "CREST", "dir": 0, "grade": 0, "label": "KUPPE", "s": cs - 8.0, "s_end": cs + 4.0 })
 	var k := 4
-	while k < SAMPLE_COUNT - 4:
+	while k < sample_n - 4:
 		var k0: int = k
-		while k < SAMPLE_COUNT - 4 and slopes[k] < -0.17:
+		while k < sample_n - 4 and slopes[k] < -0.17:
 			k += 1
 		if k > k0 and cum_len[k] - cum_len[k0] > 28.0:
 			pacenotes.append({ "kind": "DOWN", "dir": 0, "grade": 0, "label": "STEIL BERGAB", "s": cum_len[k0], "s_end": cum_len[k0] + 6.0 })
@@ -2366,7 +2832,7 @@ func _build_fixed_pacenotes() -> void:
 
 ## Returns the FIXED immutable upcoming co-driver note (ONLY distance counts down; type/label NEVER changes!)
 func query_upcoming_pacenote(s: float, _speed: float) -> Dictionary:
-	if not is_rally_stage or pacenotes.is_empty():
+	if pacenotes.is_empty():
 		return { "active": false }
 	const LOOK_AHEAD := 110.0
 	for pn: Dictionary in pacenotes:
@@ -2384,290 +2850,202 @@ func query_upcoming_pacenote(s: float, _speed: float) -> Dictionary:
 			}
 	return { "active": false }
 
-func _create_boost_shader() -> void:
-	_boost_shader = Shader.new()
-	_boost_shader.code = """
-shader_type spatial;
-render_mode unshaded, cull_disabled;
-
-uniform vec3 col_bg : source_color = vec3(0.11, 0.14, 0.17);
-uniform vec3 col_a  : source_color = vec3(0.95, 0.68, 0.16);
-uniform vec3 col_b  : source_color = vec3(0.22, 0.84, 0.96);
-
-void fragment() {
-	vec2 uv = UV;
-	float arrow = abs(uv.x - 0.5) * 1.9;
-	float pattern = fract((uv.y * 3.0 - TIME * 2.6) + arrow * 0.9);
-	float stripe_a = smoothstep(0.08, 0.14, pattern) * (1.0 - smoothstep(0.36, 0.42, pattern));
-	float stripe_b = smoothstep(0.56, 0.62, pattern) * (1.0 - smoothstep(0.76, 0.82, pattern));
-	vec3 c = mix(col_bg, col_a * 1.35, stripe_a);
-	c = mix(c, col_b * 1.25, stripe_b);
-	float border = step(uv.x, 0.06) + step(0.94, uv.x);
-	c = mix(c, vec3(0.92, 0.88, 0.78), clamp(border, 0.0, 1.0));
-	ALBEDO = c;
-}
-"""
-
-func _place_boost_pads() -> void:
-	var fracs: Array[float] = [0.095, 0.34, 0.785]
-	var offsets: Array[float] = [0.0, -1.6, 1.2]
-	if is_rally_stage:
-		fracs = [0.11, 0.59, 0.92]
-		offsets = [0.0, 0.0, 0.0]
-	var mat := ShaderMaterial.new()
-	mat.shader = _boost_shader
-
-	for idx in range(fracs.size()):
-		var s: float = fracs[idx] * total_length
-		var sp := sample_at_s(s)
-		var pos: Vector3 = (sp["pos"] as Vector3) + (sp["normal"] as Vector3) * offsets[idx]
-		var tang: Vector3 = sp["tan"]
-		var nor: Vector3 = sp["normal"]
-		var yaw: float = atan2(tang.x, tang.z)
-
-		var pad_mesh := PlaneMesh.new()
-		pad_mesh.size = Vector2(4.2, 6.0)
-		var mi := MeshInstance3D.new()
-		mi.mesh = pad_mesh
-		mi.material_override = mat
-		mi.position = pos + Vector3(0, ROAD_Y + 0.025, 0)
-		mi.rotation.y = yaw
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
-
-		var frame := BoxMesh.new()
-		frame.size = Vector3(4.5, 0.03, 6.3)
-		_add_flat_shape(frame, BauhausPalette.make_matte(BauhausPalette.INK, 0.7, 0.0), pos + Vector3(0, ROAD_Y + 0.005, 0), yaw)
-
-		boost_pads.append({ "pos": pos, "tan": tang, "normal": nor, "s": s })
-
-func _place_ramps() -> void:
-	var fracs: Array[float] = [0.225, 0.565]
-	if is_rally_stage:
-		fracs = [0.29, 0.69]
-	for f: float in fracs:
-		var s: float = f * total_length
-		var sp := sample_at_s(s)
-		var pos: Vector3 = sp["pos"]
-		var tang: Vector3 = sp["tan"]
-		var nor: Vector3 = sp["normal"]
-		var yaw: float = atan2(-tang.x, -tang.z)
-
-		var ramp_root := Node3D.new()
-		ramp_root.position = pos + Vector3(0, ROAD_Y, 0)
-		ramp_root.rotation.y = yaw
-		add_child(ramp_root)
-
-		if _ramp_scene:
-			var rnode := _ramp_scene.instantiate() as Node3D
-			ramp_root.add_child(rnode)
-
-		# Real Jolt 3D StaticBody3D collider on Physics Layer 2 matching prop_ramp.glb millimeter-exact!
-		# Concave curved kicker h(u) = 1.28 * u^2 (len 8.4m, width 6.8m, solid vertical side & rear walls!)
-		var body := StaticBody3D.new()
-		body.collision_layer = 2
-		body.collision_mask = 0
-		ramp_root.add_child(body)
-
-		var ramp_len := 8.4
-		var ramp_hw := 3.4
-		var ramp_max_h := 1.28
-		var segs := 18
-		var faces := PackedVector3Array()
-
-		for si in range(segs):
-			var u0: float = float(si) / float(segs)
-			var u1: float = float(si + 1) / float(segs)
-			var z0: float = ramp_len * 0.5 - u0 * ramp_len # entry +4.2 -> exit lip -4.2
-			var z1: float = ramp_len * 0.5 - u1 * ramp_len
-			var h0: float = ramp_max_h * u0 * u0
-			var h1: float = ramp_max_h * u1 * u1
-
-			var l0 := Vector3(-ramp_hw, h0, z0)
-			var r0 := Vector3( ramp_hw, h0, z0)
-			var l1 := Vector3(-ramp_hw, h1, z1)
-			var r1 := Vector3( ramp_hw, h1, z1)
-			var lb0 := Vector3(-ramp_hw, 0.0, z0)
-			var rb0 := Vector3( ramp_hw, 0.0, z0)
-			var lb1 := Vector3(-ramp_hw, 0.0, z1)
-			var rb1 := Vector3( ramp_hw, 0.0, z1)
-
-			# Main curved deck
-			faces.append(l0); faces.append(l1); faces.append(r1)
-			faces.append(l0); faces.append(r1); faces.append(r0)
-			# Solid vertical left wall
-			faces.append(lb0); faces.append(lb1); faces.append(l1)
-			faces.append(lb0); faces.append(l1); faces.append(l0)
-			# Solid vertical right wall
-			faces.append(rb1); faces.append(rb0); faces.append(r0)
-			faces.append(rb1); faces.append(r0); faces.append(r1)
-
-		# Solid vertical rear cliff wall (under launch lip at z = -4.2)
-		var rl_b := Vector3(-ramp_hw, 0.0, -ramp_len * 0.5)
-		var rr_b := Vector3( ramp_hw, 0.0, -ramp_len * 0.5)
-		var rl_t := Vector3(-ramp_hw, ramp_max_h, -ramp_len * 0.5)
-		var rr_t := Vector3( ramp_hw, ramp_max_h, -ramp_len * 0.5)
-		faces.append(rl_b); faces.append(rr_b); faces.append(rr_t)
-		faces.append(rl_b); faces.append(rr_t); faces.append(rl_t)
-
-		var col_shape := CollisionShape3D.new()
-		var concave := ConcavePolygonShape3D.new()
-		concave.backface_collision = true
-		concave.set_faces(faces)
-		col_shape.shape = concave
-		body.add_child(col_shape)
-
-		ramps.append({
-			"pos": pos, "tan": tang, "normal": nor, "s": s,
-			"width": 6.8, "length": 8.4, "height": 1.28, "body": body,
-		})
-
 func _place_scenic_props() -> void:
-	# Grandstands: GP north edge OR Start A / Finish B village in Rallye mode
-	if _tribune_scene and not is_rally_stage:
-		var t1_pos := Vector3(-16.0, terrain_height(-16.0, -43.5) - 0.15, -43.5)
-		var t1 := _tribune_scene.instantiate() as Node3D
-		t1.position = t1_pos
-		t1.rotation.y = 0.0
-		t1.scale = Vector3(1.18, 1.15, 1.15)
-		add_child(t1)
-
-		var t2_pos := Vector3(32.0, terrain_height(32.0, -42.5) - 0.15, -42.5)
-		var t2 := _tribune_scene.instantiate() as Node3D
-		t2.position = t2_pos
-		t2.rotation.y = deg_to_rad(-8.0)
-		t2.scale = Vector3(0.95, 1.0, 0.95)
-		add_child(t2)
-	elif _tribune_scene and is_rally_stage:
-		# Dynamically anchored past the actual Finish line of EACH stage (NEVER on the road!)
-		var fin_sp := sample_at_s(total_length)
-		var fin_p: Vector3 = fin_sp["pos"]
-		var fin_t: Vector3 = fin_sp["tan"]
-		var fin_n: Vector3 = fin_sp["normal"]
-		var tfin_pos: Vector3 = fin_p + fin_t * 10.0 - fin_n * 21.0
-		if _min_dist_to_track(tfin_pos.x, tfin_pos.z) >= 15.0:
-			var t_fin := _tribune_scene.instantiate() as Node3D
-			t_fin.position = Vector3(tfin_pos.x, terrain_height(tfin_pos.x, tfin_pos.z) - 0.15, tfin_pos.z)
-			t_fin.rotation.y = atan2(fin_n.x, fin_n.z)
-			t_fin.scale = Vector3(1.1, 1.1, 1.1)
-			add_child(t_fin)
-
-	# Cozy rally spectator & service tents (anchored safely outside the actual road corridor!)
-	if _tent_scene:
-		var tent_spots := [
-			{ "p": Vector2(-8.0, 13.5), "r": 12.0 },
-			{ "p": Vector2(-1.0, 14.0), "r": -8.0 },
-			{ "p": Vector2(6.0, 13.5), "r": 5.0 },
-			{ "p": Vector2(72.0, -18.0), "r": -65.0 },
-			{ "p": Vector2(-73.0, 12.0), "r": 72.0 },
-			{ "p": Vector2(-36.0, -44.0), "r": 10.0 },
-		]
-		if is_rally_stage:
-			tent_spots = []
-			var s_start := sample_at_s(0.0)
-			var s_mid := sample_at_s(total_length * 0.5)
-			var s_end := sample_at_s(total_length)
-			var anchors := [
-				{ "p": (s_start["pos"] as Vector3) - (s_start["normal"] as Vector3) * 19.5 - (s_start["tan"] as Vector3) * 2.0, "r": 80.0 },
-				{ "p": (s_start["pos"] as Vector3) + (s_start["normal"] as Vector3) * 19.5 - (s_start["tan"] as Vector3) * 4.0, "r": -85.0 },
-				{ "p": (s_start["pos"] as Vector3) + (s_start["normal"] as Vector3) * 20.5 + (s_start["tan"] as Vector3) * 8.0, "r": -92.0 },
-				{ "p": (s_end["pos"] as Vector3) - (s_end["normal"] as Vector3) * 19.5 + (s_end["tan"] as Vector3) * 2.0, "r": 45.0 },
-				{ "p": (s_end["pos"] as Vector3) + (s_end["normal"] as Vector3) * 19.5 + (s_end["tan"] as Vector3) * 3.0, "r": -40.0 },
-				{ "p": (s_mid["pos"] as Vector3) + (s_mid["normal"] as Vector3) * 21.0, "r": -85.0 },
-			]
-			for an: Dictionary in anchors:
-				var ap: Vector3 = an["p"]
-				tent_spots.append({ "p": Vector2(ap.x, ap.z), "r": float(an["r"]) })
-		for ts: Dictionary in tent_spots:
-			var xy: Vector2 = ts["p"]
-			if _min_dist_to_track(xy.x, xy.y) < 15.0:
-				continue
-			var tent := _tent_scene.instantiate() as Node3D
-			tent.position = Vector3(xy.x, terrain_height(xy.x, xy.y) - 0.05, xy.y)
-			tent.rotation.y = deg_to_rad(float(ts["r"]))
-			add_child(tent)
-
-	# Compute dynamic bounds across ALL 4 Rallye stages so distant ends never lack trees/rocks!
-	var b_min_x := -108.0
-	var b_max_x := 108.0
-	var b_min_z := -88.0
-	var b_max_z := 56.0
-	if is_rally_stage:
-		b_min_x = INF; b_max_x = -INF; b_min_z = INF; b_max_z = -INF
-		for pt: Vector3 in points:
-			b_min_x = minf(b_min_x, pt.x)
-			b_max_x = maxf(b_max_x, pt.x)
-			b_min_z = minf(b_min_z, pt.z)
-			b_max_z = maxf(b_max_z, pt.z)
-		b_min_x -= 68.0; b_max_x += 68.0; b_min_z -= 55.0; b_max_z += 35.0
-
-	# Lush Scandinavian Pine & Autumn Birch forest groves grounded onto rolling terrain!
-	# ALL vegetation batched into MultiMeshInstance3D (collapses ~1,400 nodes into ~6 draw calls!)
-	var g_prof_v: Dictionary = GraphicsSettings.get_profile()
-	var veg_shadow: bool = bool(g_prof_v.get("veg_shadow", false))
-	var tree_mult: float = float(g_prof_v.get("tree_scale", 1.0)) * (scenario.tree_density_mult if scenario != null else 1.0)
-	var rock_mult: float = float(g_prof_v.get("rock_scale", 1.0)) * (scenario.rock_density_mult if scenario != null else 1.0)
-	var birch_prob: float = scenario.birch_ratio if scenario != null else 0.32
+	var g_prof: Dictionary = GraphicsSettings.get_profile()
+	var veg_shadow: bool = bool(g_prof.get("veg_shadow", false))
+	var tree_scale: float = float(g_prof.get("tree_scale", 1.0))
+	var biome: String = scenario.id # the menu shows its circuit in every biome
+	var is_climb: bool = str(spec["kind"]) == "hill"
+	var snow_from: float = float(spec.get("snow_line", -INF if biome == "schneenacht" else INF))
+	_place_village()
 
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 2026 + stage_index * 31
-	var placed_trees := 0
-	var attempts := 0
-	var base_trees := 220 if is_rally_stage else 112
-	var target_trees := maxi(int(roundf(float(base_trees) * tree_mult)), 36)
-	var max_attempts := 1500 if is_rally_stage else 600
-	var pine_xfs: Array[Transform3D] = []
-	var birch_xfs: Array[Transform3D] = []
-	while placed_trees < target_trees and attempts < max_attempts:
-		attempts += 1
-		var x: float = rng.randf_range(b_min_x, b_max_x)
-		var z: float = rng.randf_range(b_min_z, b_max_z)
-		if not is_rally_stage and z > 42.0 and absf(x) < 42.0:
+	rng.seed = 2026 + hash(str(spec["id"])) % 10000
+	var area := _bounds.grow_individual(68.0, 55.0, 68.0, 35.0)
+	var size_f: float = clampf(area.get_area() / 105000.0, 0.8, 2.6)
+	var sets: Dictionary = {} # kind -> Array[Transform3D]
+
+	# 1. Forest (or cacti & rock towers in the desert)
+	var birch_prob: float = scenario.birch_ratio
+	var density: float = scenario.tree_density_mult if biome != "wueste" else 0.42
+	var target: int = maxi(int(220.0 * tree_scale * density * size_f), 30)
+	var placed := 0
+	for _attempt in range(target * 6):
+		if placed >= target:
+			break
+		var x: float = rng.randf_range(area.position.x, area.end.x)
+		var z: float = rng.randf_range(area.position.y, area.end.y)
+		var info := _closest_track_dist_y(x, z)
+		var d: float = float(info["d"])
+		if d < 15.5 or (sin(x * 0.075 + 0.5) * cos(z * 0.085 - 0.2) < -0.25 and d < 30.0):
 			continue
-		var info_t := _closest_track_dist_y(x, z)
-		var d: float = float(info_t["d"])
-		if d < 14.8:
+		var y: float = _terrain_height_from_info(x, z, d, float(info["y"])) - 0.12
+		# The forest gets thinner towards the top of a mountain
+		if is_climb and biome != "regenwald" and rng.randf() < smoothstep(points[-1].y * 0.35, points[-1].y * 0.95, y) * 0.85:
 			continue
-		if not is_rally_stage and absf(z - (-43.0)) < 9.5 and x > -30.0 and x < 44.0:
-			continue
-		var grove: float = sin(x * 0.075 + 0.5) * cos(z * 0.085 - 0.2)
-		if grove < -0.25 and d < 30.0:
-			continue
-		var y: float = _terrain_height_from_info(x, z, d, float(info_t["y"])) - 0.12
-		var use_birch: bool = rng.randf() < birch_prob
+		var roll: float = rng.randf()
+		var kind := "pine"
 		var sc: float = rng.randf_range(0.80, 1.52)
-		var basis_t := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc * rng.randf_range(0.92, 1.18), sc))
-		var xf_t := Transform3D(basis_t, Vector3(x, y, z))
-		if use_birch:
-			birch_xfs.append(xf_t)
-		else:
-			pine_xfs.append(xf_t)
-		placed_trees += 1
+		match biome:
+			"wueste":
+				kind = "cactus"
+				sc = rng.randf_range(0.8, 1.5)
+			"regenwald":
+				kind = "jungle" if roll < 0.55 else ("birch" if roll < 0.62 else "pine")
+				if kind == "jungle":
+					sc = rng.randf_range(0.75, 1.25)
+			_:
+				kind = "birch" if roll < birch_prob else "pine"
+		if y > snow_from:
+			kind += "_snow"
+		_put(sets, kind, Vector3(x, y, z), rng.randf() * TAU, Vector3(sc, sc * rng.randf_range(0.92, 1.18), sc))
+		placed += 1
 
-	_add_multimesh_batch(_get_mesh_parts("res://assets/models/prop_pine.glb"), pine_xfs, veg_shadow)
-	_add_multimesh_batch(_get_mesh_parts("res://assets/models/prop_birch.glb"), birch_xfs, veg_shadow)
-
-	# Sculpted granite hillside boulders batched via MultiMeshInstance3D
-	var placed_rocks := 0
-	attempts = 0
-	var base_rocks := 56 if is_rally_stage else 28
-	var target_rocks := maxi(int(roundf(float(base_rocks) * rock_mult)), 10)
-	var rock_xfs: Array[Transform3D] = []
-	while placed_rocks < target_rocks and attempts < 450:
-		attempts += 1
-		var x: float = rng.randf_range(b_min_x, b_max_x)
-		var z: float = rng.randf_range(b_min_z, b_max_z)
-		var info_r := _closest_track_dist_y(x, z)
-		var d: float = float(info_r["d"])
-		if d < 13.8 or d > 58.0:
+	# 2. Rocks
+	var rocks: int = maxi(int(56.0 * float(g_prof.get("rock_scale", 1.0)) * scenario.rock_density_mult * size_f), 10)
+	placed = 0
+	for _attempt in range(rocks * 7):
+		if placed >= rocks:
+			break
+		var x: float = rng.randf_range(area.position.x, area.end.x)
+		var z: float = rng.randf_range(area.position.y, area.end.y)
+		var info := _closest_track_dist_y(x, z)
+		var d: float = float(info["d"])
+		if d < 14.5 or d > 58.0:
 			continue
-		var y_r: float = _terrain_height_from_info(x, z, d, float(info_r["y"])) - 0.22
 		var sc: float = rng.randf_range(0.75, 1.75)
-		var basis_r := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3(sc, sc * rng.randf_range(0.75, 1.15), sc))
-		rock_xfs.append(Transform3D(basis_r, Vector3(x, y_r, z)))
-		placed_rocks += 1
+		var y: float = _terrain_height_from_info(x, z, d, float(info["y"])) - 0.22
+		_put(sets, "rock_snow" if y > snow_from else "rock", Vector3(x, y, z), rng.randf() * TAU, Vector3(sc, sc * rng.randf_range(0.75, 1.15), sc))
+		placed += 1
 
-	_add_multimesh_batch(_get_mesh_parts("res://assets/models/prop_boulder.glb"), rock_xfs, veg_shadow)
+	# 3. What makes the biome unmistakable
+	var per_km: float = total_length / 1000.0
+	match biome:
+		"sonnenwald":
+			_scatter(sets, rng, "farm", int(5.0 * per_km) + 1, 30.0, 46.0, 1.0, 1.25)
+			_scatter(sets, rng, "hay", int(34.0 * per_km), 17.0, 40.0, 0.95, 1.2)
+			if not is_climb:
+				_fences(sets, 0.5)
+			else:
+				_fences(sets, 0.25)
+		"regenwald":
+			_scatter(sets, rng, "fern", int(230.0 * per_km * tree_scale), 13.2, 24.0, 0.8, 1.7)
+			for rd: Dictionary in _river_defs:
+				var side: float = 1.0 if int(float(rd["s"])) % 2 == 0 else -1.0
+				var p: Vector3 = (rd["pos"] as Vector3) + (rd["normal"] as Vector3) * (side * 19.0)
+				var z_mid: float = _river_center_z(rd, p.x)
+				if _min_dist_to_track(p.x, z_mid) > 13.5:
+					_put(sets, "bridge", Vector3(p.x, _river_level(rd, p.x) - 0.1, z_mid), 0.0, Vector3.ONE)
+		"wueste":
+			_scatter(sets, rng, "mesa", int(15.0 * per_km), 26.0, 60.0, 0.8, 1.9)
+			_scatter(sets, rng, "arch", int(4.0 * per_km) + 1, 21.0, 34.0, 0.9, 1.3)
+		"schneenacht":
+			_scatter(sets, rng, "hut", int(6.0 * per_km) + 1, 22.0, 40.0, 1.0, 1.25)
+			_line_up(sets, "lantern", 46.0, 13.0)
+	if not is_rally_stage:
+		_line_up(sets, "floodlight", 62.0 if biome == "schneenacht" else 125.0, 15.5)
+
+	for kind: String in sets:
+		_add_in_slices(_scenery_parts(kind), sets[kind], veg_shadow or kind in ["mesa", "arch", "farm", "hut"])
+
+func _scenery_parts(kind: String) -> Array[Dictionary]:
+	var files := { "pine": "prop_pine", "birch": "prop_birch", "rock": "prop_boulder" }
+	var base: String = kind.trim_suffix("_snow")
+	if not files.has(base):
+		return SceneryKit.parts(kind)
+	var parts := _get_mesh_parts("res://assets/models/%s.glb" % files[base])
+	return SceneryKit.snowy(parts, kind) if kind != base else parts
+
+func _put(sets: Dictionary, kind: String, pos: Vector3, yaw: float, size: Vector3) -> void:
+	if not sets.has(kind):
+		sets[kind] = [] as Array[Transform3D]
+	(sets[kind] as Array[Transform3D]).append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(size), pos))
+
+## Random spots beside the road, turned towards it.
+func _scatter(sets: Dictionary, rng: RandomNumberGenerator, kind: String, count: int, near: float, far: float, sc_min: float, sc_max: float) -> void:
+	for i in range(count):
+		for _try in range(4):
+			var sp := sample_at_s(total_length * (float(i) + rng.randf()) / float(count))
+			var side: float = -1.0 if rng.randf() < 0.5 else 1.0
+			var lat: float = rng.randf_range(near, far)
+			var p: Vector3 = (sp["pos"] as Vector3) + (sp["normal"] as Vector3) * side * lat
+			if _min_dist_to_track(p.x, p.z) < minf(near, 20.0) - 0.3 or _river_defs.any(func(rd: Dictionary) -> bool: return absf(p.z - _river_center_z(rd, p.x)) < 11.0):
+				continue
+			var nor: Vector3 = (sp["normal"] as Vector3) * -side
+			var big: bool = kind in ["farm", "hut", "mesa", "arch"]
+			var sink: float = 0.9 if kind == "mesa" or kind == "arch" else (0.35 if big else 0.1)
+			_put(sets, kind, Vector3(p.x, terrain_height(p.x, p.z) - sink, p.z), atan2(nor.x, nor.z) + rng.randf_range(-0.5, 0.5) * (1.0 if big else 6.0), Vector3.ONE * rng.randf_range(sc_min, sc_max))
+			break
+
+## Evenly spaced along the road on alternating sides.
+func _line_up(sets: Dictionary, kind: String, step: float, lat: float) -> void:
+	var n: int = int(total_length / step)
+	for i in range(n):
+		var sp := sample_at_s((float(i) + 0.5) * total_length / float(n))
+		var side: float = -1.0 if i % 2 == 0 else 1.0
+		var p: Vector3 = (sp["pos"] as Vector3) + (sp["normal"] as Vector3) * side * lat
+		if _min_dist_to_track(p.x, p.z) < lat - 0.6:
+			continue
+		var nor: Vector3 = (sp["normal"] as Vector3) * -side
+		_put(sets, kind, Vector3(p.x, maxf(terrain_height(p.x, p.z), (sp["pos"] as Vector3).y - 2.0) - 0.1, p.z), atan2(nor.x, nor.z), Vector3.ONE)
+
+func _fences(sets: Dictionary, share: float) -> void:
+	for side: float in [-1.0, 1.0]:
+		var s := 20.0
+		while s < total_length - 20.0:
+			s += 3.0
+			if sin(s * 0.021 + side * 1.9) < 1.0 - share * 2.0:
+				continue
+			var sp := sample_at_s(s)
+			var p: Vector3 = (sp["pos"] as Vector3) + (sp["normal"] as Vector3) * side * 15.0
+			if _min_dist_to_track(p.x, p.z) < 14.6 or _river_defs.any(func(rd: Dictionary) -> bool: return absf(p.z - _river_center_z(rd, p.x)) < 9.0):
+				continue
+			var t: Vector3 = sp["tan"]
+			_put(sets, "fence", Vector3(p.x, terrain_height(p.x, p.z), p.z), atan2(-t.z, t.x), Vector3.ONE)
+
+## Batches per 220 m of map, so that what is out of view is not drawn.
+func _add_in_slices(parts: Array[Dictionary], all: Array[Transform3D], cast_shadow: bool) -> void:
+	var slices: Dictionary = {}
+	for xf: Transform3D in all:
+		var k: int = int(floorf(xf.origin.z / 220.0))
+		if not slices.has(k):
+			slices[k] = [] as Array[Transform3D]
+		(slices[k] as Array[Transform3D]).append(xf)
+	for k: int in slices:
+		_add_multimesh_batch(parts, slices[k], cast_shadow)
+
+## Tents and grandstands at start and finish, always outside the road corridor.
+func _place_village() -> void:
+	var a := sample_at_s(0.0)
+	var b := sample_at_s(total_length)
+	var c := sample_at_s(total_length * 0.5)
+	var spots: Array = [[a, -19.5, -2.0, 80.0], [a, 19.5, -4.0, -85.0], [a, 20.5, 8.0, -92.0], [b, -19.5, 2.0, 45.0], [b, 19.5, 3.0, -40.0], [c, 21.0, 0.0, -85.0]]
+	var stands: Array = [[b, -21.0, 10.0]]
+	if not is_rally_stage:
+		spots = [[a, -24.0, -34.0, 80.0], [a, -24.0, -44.0, 92.0], [a, -25.0, 34.0, 84.0], [c, 24.0, 0.0, -85.0], [c, -24.0, 12.0, 70.0]]
+		stands = [[a, 23.0, 0.0], [a, 23.0, 24.0], [a, 23.0, -24.0]]
+	for sp: Array in spots:
+		var p := _beside(sp[0], sp[1], sp[2])
+		if _tent_scene == null or _min_dist_to_track(p.x, p.z) < 15.0:
+			continue
+		var tent := _tent_scene.instantiate() as Node3D
+		tent.position = Vector3(p.x, terrain_height(p.x, p.z) - 0.05, p.z)
+		tent.rotation.y = deg_to_rad(float(sp[3]))
+		add_child(tent)
+	for sp: Array in stands:
+		var p := _beside(sp[0], sp[1], sp[2])
+		if _tribune_scene == null or _min_dist_to_track(p.x, p.z) < 15.0:
+			continue
+		var n: Vector3 = sp[0]["normal"]
+		var facing: Vector3 = n if float(sp[1]) < 0.0 else -n
+		var stand := _tribune_scene.instantiate() as Node3D
+		stand.position = Vector3(p.x, terrain_height(p.x, p.z) - 0.15, p.z)
+		stand.rotation.y = atan2(facing.x, facing.z)
+		stand.scale = Vector3(1.1, 1.1, 1.1)
+		add_child(stand)
+
+func _beside(sp: Dictionary, lat: float, along: float) -> Vector3:
+	return (sp["pos"] as Vector3) + (sp["normal"] as Vector3) * lat + (sp["tan"] as Vector3) * along
 
 func _add_multimesh_batch(parts: Array[Dictionary], transforms: Array[Transform3D], cast_shadow: bool) -> void:
 	if parts.is_empty() or transforms.is_empty():

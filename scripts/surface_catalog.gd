@@ -1,7 +1,7 @@
 class_name SurfaceCatalog
 extends RefCounted
 
-## Loads SurfaceTuning .tres resources once and provides fast lookup by surface ID (0..5).
+## Loads SurfaceTuning .tres resources once and provides fast lookup by surface ID (0..11).
 
 const PATHS: Array[String] = [
 	"res://resources/surfaces/asphalt.tres",
@@ -10,6 +10,12 @@ const PATHS: Array[String] = [
 	"res://resources/surfaces/erde.tres",
 	"res://resources/surfaces/pfuetze.tres",
 	"res://resources/surfaces/bach.tres",
+	"res://resources/surfaces/matsch.tres",
+	"res://resources/surfaces/schnee.tres",
+	"res://resources/surfaces/eis.tres",
+	"res://resources/surfaces/nass.tres",
+	"res://resources/surfaces/tiefsand.tres",
+	"res://resources/surfaces/tiefschnee.tres",
 ]
 
 static var _cache: Array[SurfaceTuning] = []

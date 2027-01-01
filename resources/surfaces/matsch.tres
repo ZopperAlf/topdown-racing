@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="SurfaceTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/surface_tuning.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+surface_id = 6
+display_name = "MATSCH"
+hud_color = Color(0.66, 0.44, 0.27, 1)
+dust_color = Color(0.24, 0.15, 0.08, 0.8)
+skid_color = Color(0.10, 0.06, 0.03, 0.75)
+skid_width = 0.36
+speed_mult = 0.86
+drag_add = 0.36
+grip_mult = 0.17
+accel_mult = 0.84
+wheelspin_mult = 1.5
+is_water = false

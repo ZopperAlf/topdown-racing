@@ -3,9 +3,10 @@
 Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-Hour-Stil** — mit eigenen 3D-Modellen aus Blender, prozeduralem Sound und Multi-Touch-Steuerung für Web & Android.
 
 ## Spielmodi
-- **Rennen · 3 KI** — 3 Runden gegen 3 KI-Fahrer auf dem GP-Rundkurs.
-- **Zeitfahren** — Fahre gegen deinen gespeicherten **Ghost**.
-- **Rallye · A → B** — Lange, scrollende Spezialetappe mit 6 Checkpoints, Co-Driver-Pace-Notes, wechselnden Oberflächen (**Asphalt, Kies, Sand, Erde**), **Pfützen und fließenden Bächen**.
+- **Rallye** — vier Biome (Sonnenwald, Regenwald, Wüste, Schneeberge) mit je fünf Etappen von A nach B gegen die Uhr und den eigenen Geist, mit Co-Driver-Ansagen, Medaillen und einer Meisterschaft pro Biom.
+- **Rallye-Cross** — vier Rundkurse gegen 3 KI-Fahrer, mit Sprüngen, Steilkurve, Schikanen und einer Pflicht-**Joker-Runde**.
+- **Bergrennen** — vier Pässe, nur bergauf, gegen die Uhr.
+- **Zufallsmodus** — neue Strecke bei jedem Start, von Checkpoint zu Checkpoint auf Zeit. Die **Tagesstrecke** ist an einem Datum für alle dieselbe.
 
 ## Steuerung
 **PC:**

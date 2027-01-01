@@ -5,12 +5,9 @@ extends CanvasLayer
 ## Frosted dark charcoal / warm linen surfaces, hairline borders, soft drop shadows,
 ## clean typography and unobstructed vista over the golden-hour circuit.
 
-signal start_race_pressed
-signal start_time_trial_pressed
-signal start_rally_pressed
-signal start_endurance_pressed
+signal start_pressed
 signal endurance_diff_selected(diff_idx: int)
-signal scenario_cycle_requested
+signal biome_selected(index: int)
 signal weather_cycle_requested
 signal night_toggled
 signal stage_selected(index: int)
@@ -83,23 +80,25 @@ var _menu_back_btn: Button
 
 ## Menu step 1 picks the mode, step 2 shows only the options of that mode. "mode" = Main.GameMode value.
 const MENU_MODES: Array[Dictionary] = [
-	{ "mode": 2, "title": "RALLYE", "desc": "4 Etappen und Meisterschaft", "options": "ETAPPE & BEDINGUNGEN", "col": BauhausPalette.YELLOW, "fg": BauhausPalette.INK },
-	{ "mode": 0, "title": "RENNEN", "desc": "3 Runden, 3 KI-Gegner", "options": "GEGNER & BEDINGUNGEN", "col": BauhausPalette.RED, "fg": BauhausPalette.CREAM },
-	{ "mode": 1, "title": "ZEITFAHREN", "desc": "Gegen deinen Geist", "options": "BEDINGUNGEN", "col": Color("#2F5878"), "fg": BauhausPalette.CREAM },
-	{ "mode": 3, "title": "AUSDAUER", "desc": "Zufallsstrecke auf Zeit", "options": "SCHWIERIGKEIT & BEDINGUNGEN", "col": Color("#2E755C"), "fg": BauhausPalette.CREAM },
+	{ "mode": 0, "title": "RALLYE", "desc": "4 Biome, 20 Etappen, 4 Meisterschaften", "options": "BIOM & ETAPPE", "col": BauhausPalette.YELLOW, "fg": BauhausPalette.INK },
+	{ "mode": 1, "title": "RALLYE-CROSS", "desc": "4 Rundkurse, 3 Gegner, eine Joker-Runde", "options": "RUNDKURS & GEGNER", "col": BauhausPalette.RED, "fg": BauhausPalette.CREAM },
+	{ "mode": 2, "title": "BERGRENNEN", "desc": "4 Pässe, nur bergauf", "options": "PASS", "col": Color("#2F5878"), "fg": BauhausPalette.CREAM },
+	{ "mode": 3, "title": "ZUFALLSMODUS", "desc": "Auf Zeit, mit Tagesstrecke", "options": "STRECKE", "col": Color("#2E755C"), "fg": BauhausPalette.CREAM },
 ]
+const BIOME_COLORS: Array[Color] = [Color("#3D5836"), Color("#1F4F48"), Color("#7A5226"), Color("#24395E")]
 var _mode_page: GridContainer
 var _mode_tiles: Array[Button] = []
 var _mode_titles: Array[Label] = []
 var _mode_descs: Array[Label] = []
 var _menu_sel: int = 0 # index into MENU_MODES
 var _menu_setup_open: bool = false
-var _tt_best: float = INF
-var _stage_best: float = INF
-var _endurance_best_m: float = 0.0
+var _card: Dictionary = {} # track shown in the menu, see Main._sync_menu_track()
+var _record_text: String = ""
+var _biome_row: GridContainer
+var _biome_btns: Array[Button] = []
+var _random_note: Label
 var _endurance_diff_btns: Array[Button] = []
 var _endurance_diff_idx: int = 1
-var _scenario_btn: Button
 var _weather_btn: Button
 var _night_btn: Button
 var _endurance_row: HBoxContainer
@@ -664,6 +663,18 @@ func _build_menu() -> void:
 	_stage_best_lbl = _make_label("BEST --:--.--", 11, Color(0.95, 0.88, 0.68, 0.90), HORIZONTAL_ALIGNMENT_RIGHT)
 	st_top_hdr.add_child(_stage_best_lbl)
 
+	_biome_row = GridContainer.new()
+	_biome_row.columns = 4
+	_biome_row.add_theme_constant_override("h_separation", 6)
+	_biome_row.add_theme_constant_override("v_separation", 6)
+	st_card_vb.add_child(_biome_row)
+	for bi in range(ScenarioCatalog.count()):
+		var bb := _make_button(ScenarioCatalog.get_scenario(bi).display_name.to_upper(), BIOME_COLORS[bi], BauhausPalette.CREAM, 12)
+		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bb.pressed.connect(func(): biome_selected.emit(bi))
+		_biome_row.add_child(bb)
+		_biome_btns.append(bb)
+
 	var st_row := BoxContainer.new()
 	_stage_row = st_row
 	st_row.add_theme_constant_override("separation", 10)
@@ -701,6 +712,7 @@ func _build_menu() -> void:
 	st_name_row.add_child(_stage_name_lbl)
 
 	_stage_desc_lbl = _make_label("Weites Tal · Sanfte Hügel · 2 Bäche", 11, Color(0.94, 0.90, 0.82, 0.78))
+	_stage_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	st_mid_vb.add_child(_stage_desc_lbl)
 
 	# Target times; reached medals are bright, missing ones dimmed
@@ -725,17 +737,19 @@ func _build_menu() -> void:
 	_endurance_row.add_theme_constant_override("separation", 6)
 	st_card_vb.add_child(_endurance_row)
 	_endurance_diff_btns.clear()
-	for di in range(TrackBuilder.ENDURANCE_DIFFICULTIES.size()):
+	for di in range(TrackBuilder.ENDURANCE_DIFFICULTIES.size() + 1):
 		var d_cap: int = di
-		var db := _make_button(str(TrackBuilder.ENDURANCE_DIFFICULTIES[di]["label"]), Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 14)
+		var db := _make_button("", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 14)
 		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		db.pressed.connect(func():
-			set_endurance_difficulty(d_cap)
 			endurance_diff_selected.emit(d_cap)
 		)
 		_endurance_row.add_child(db)
 		_endurance_diff_btns.append(db)
 	set_endurance_difficulty(_endurance_diff_idx)
+	_random_note = _make_label("", 12, Color(0.94, 0.90, 0.82, 0.85), HORIZONTAL_ALIGNMENT_CENTER)
+	_random_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	st_card_vb.add_child(_random_note)
 
 	_ai_panel = PanelContainer.new()
 	_ai_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -770,13 +784,6 @@ func _build_menu() -> void:
 	_env_row.add_theme_constant_override("separation", 6)
 	st_card_vb.add_child(_env_row)
 
-	_scenario_btn = _make_button("BIOM: SONNENWALD", Color(0.18, 0.24, 0.30, 0.92), BauhausPalette.CREAM, 12)
-	_scenario_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scenario_btn.size_flags_stretch_ratio = 1.18
-	_scenario_btn.custom_minimum_size = Vector2(0, 38)
-	_scenario_btn.pressed.connect(func(): scenario_cycle_requested.emit())
-	_env_row.add_child(_scenario_btn)
-
 	_weather_btn = _make_button("WETTER: KLAR", Color(0.16, 0.26, 0.30, 0.92), BauhausPalette.YELLOW, 12)
 	_weather_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_weather_btn.size_flags_stretch_ratio = 0.95
@@ -809,7 +816,6 @@ func _build_menu() -> void:
 	_start_btn.pressed.connect(_emit_start)
 	cta_row.add_child(_start_btn)
 
-	set_selected_stage(0, INF)
 
 	# --- RIGHT COLUMN: COMPACT 3D VEHICLE SHOWCASE CARD ---
 	_car_panel = PanelContainer.new()
@@ -962,7 +968,7 @@ func _is_car_locked() -> bool:
 	return _sel_car_idx < _car_locks.size() and _car_locks[_sel_car_idx] != ""
 
 func _is_champ_shown() -> bool:
-	return int(MENU_MODES[_menu_sel]["mode"]) == 2 and _sel_stage_idx == TrackBuilder.STAGES.size()
+	return int(MENU_MODES[_menu_sel]["mode"]) == 0 and bool(_card.get("champ", false))
 
 func set_car_locks(locks: Array[String]) -> void:
 	_car_locks = locks
@@ -990,33 +996,20 @@ func _refresh_menu_step() -> void:
 	_menu_kicker.text = "BAUHAUS GP" if _menu_setup_open else "MODUS WÄHLEN"
 	_menu_title.text = str(cfg["title"]) if _menu_setup_open else "BAUHAUS GP"
 	_stage_hdr_lbl.text = str(cfg["options"])
-	_stage_row.visible = mode == 2
-	_ai_panel.visible = mode == 0
+	var is_daily: bool = mode == 3 and _endurance_diff_idx == TrackBuilder.ENDURANCE_DIFFICULTIES.size()
+	_stage_row.visible = mode != 3
+	_biome_row.visible = mode == 0 or (mode == 3 and not is_daily)
+	_ai_panel.visible = mode == 1
 	_endurance_row.visible = mode == 3
-	_env_row.visible = not _is_champ_shown() # the championship has fixed conditions
+	_random_note.visible = mode == 3 and _random_note.text != ""
+	_env_row.visible = not _is_champ_shown() and not is_daily # both have fixed conditions
+	_stage_best_lbl.text = _record_text
 	_refresh_start_btn()
-	_refresh_menu_record()
-
-func _refresh_menu_record() -> void:
-	match int(MENU_MODES[_menu_sel]["mode"]):
-		0: _stage_best_lbl.text = ""
-		1: _stage_best_lbl.text = "BEST " + format_time(_tt_best)
-		2: _stage_best_lbl.text = "BEST " + format_time(_stage_best)
-		3: _stage_best_lbl.text = "REKORD %d m" % int(roundf(_endurance_best_m))
-
-func set_menu_records(tt_best: float, endurance_best_m: float) -> void:
-	_tt_best = tt_best
-	_endurance_best_m = endurance_best_m
-	_refresh_menu_record()
 
 func _emit_start() -> void:
 	if _is_car_locked():
 		return
-	match int(MENU_MODES[_menu_sel]["mode"]):
-		0: start_race_pressed.emit()
-		1: start_time_trial_pressed.emit()
-		2: start_rally_pressed.emit()
-		3: start_endurance_pressed.emit()
+	start_pressed.emit()
 
 func _build_hud() -> void:
 	_hud_root = Control.new()
@@ -1562,7 +1555,8 @@ func _get_active_nav_buttons() -> Array[Button]:
 	elif _menu_root and _menu_root.visible:
 		var menu_btns: Array[Button] = []
 		if _menu_setup_open:
-			menu_btns.append_array([_start_btn, _menu_back_btn, _stage_prev_btn, _stage_next_btn, _scenario_btn, _weather_btn, _night_btn, _ai_rand_btn, _car_prev_btn, _car_next_btn])
+			menu_btns.append_array([_start_btn, _menu_back_btn, _stage_prev_btn, _stage_next_btn, _weather_btn, _night_btn, _ai_rand_btn, _car_prev_btn, _car_next_btn])
+			menu_btns.append_array(_biome_btns)
 			menu_btns.append_array(_endurance_diff_btns)
 			menu_btns.append_array(_ai_car_btns)
 		else:
@@ -1922,6 +1916,10 @@ func update_pacenote(note: Dictionary) -> void:
 		bg = Color(0.46, 0.24, 0.12, 0.92)
 		accent = Color("#FFCF82")
 		label_txt = str(note.get("label", "HINDERNIS"))
+	elif kind == "JOKER":
+		bg = Color(0.55, 0.13, 0.10, 0.94) if grade <= 1 else Color(0.48, 0.34, 0.02, 0.94)
+		accent = BauhausPalette.YELLOW
+		label_txt = str(note["label"])
 	elif kind == "JUMP" or kind == "CREST" or kind == "DOWN":
 		bg = Color(0.46, 0.30, 0.06, 0.90)
 		accent = BauhausPalette.YELLOW
@@ -1950,7 +1948,8 @@ func update_pacenote(note: Dictionary) -> void:
 	_pacenote_grade.add_theme_color_override("font_color", accent)
 	_pacenote_panel.visible = true
 
-func show_hud(is_time_trial: bool) -> void:
+func show_hud(is_time_trial: bool, laps: int = 1) -> void:
+	_lap_lbl.text = "RUNDE  1 / %d" % laps if not is_time_trial else "START"
 	_menu_root.visible = false
 	_hud_root.visible = true
 	_finish_root.visible = false
@@ -2002,15 +2001,7 @@ func fade_out_countdown() -> void:
 	if _countdown_panel and _countdown_panel.visible:
 		_countdown_fading = true
 
-func set_scenario_weather_ui(scn_name: String, wx_key: String, scn_id: String = "", is_night: bool = false) -> void:
-	if _scenario_btn:
-		_scenario_btn.text = scn_name.to_upper()
-		var bg := Color("#3D5836")
-		match scn_id:
-			"regenwald": bg = Color("#1F4F48")
-			"wueste": bg = Color("#7A5226")
-			"schneenacht": bg = Color("#24395E")
-		_scenario_btn.add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(bg, Color(1, 1, 1, 0.24), 1, Vector2(0, 3), 6))
+func set_conditions_ui(wx_key: String, is_night: bool) -> void:
 	if _weather_btn:
 		var wx_label := "KLAR"
 		match wx_key:
@@ -2018,6 +2009,7 @@ func set_scenario_weather_ui(scn_name: String, wx_key: String, scn_id: String = 
 			"rain": wx_label = "REGEN"
 			"storm": wx_label = "UNWETTER"
 			"snow": wx_label = "SCHNEE"
+			"sand": wx_label = "SANDSTURM"
 		_weather_btn.text = wx_label
 	if _night_btn:
 		_night_btn.text = "NACHT" if is_night else "TAG"
@@ -2027,10 +2019,10 @@ func set_scenario_weather_ui(scn_name: String, wx_key: String, scn_id: String = 
 		_night_btn.add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(nbg, nfg, 2 if is_night else 1, Vector2(0, 3), 6))
 
 func set_endurance_difficulty(diff_idx: int) -> void:
-	_endurance_diff_idx = clampi(diff_idx, 0, TrackBuilder.ENDURANCE_DIFFICULTIES.size() - 1)
+	_endurance_diff_idx = clampi(diff_idx, 0, TrackBuilder.ENDURANCE_DIFFICULTIES.size())
 	for i in range(_endurance_diff_btns.size()):
 		var db := _endurance_diff_btns[i]
-		var cfg: Dictionary = TrackBuilder.ENDURANCE_DIFFICULTIES[i]
+		var cfg: Dictionary = TrackBuilder.ENDURANCE_DIFFICULTIES[i] if i < TrackBuilder.ENDURANCE_DIFFICULTIES.size() else { "label": "TAGESSTRECKE", "col": Color("#4A85B5") }
 		var active: bool = (i == _endurance_diff_idx)
 		var col: Color = cfg["col"] as Color
 		var bg: Color = col if active else Color(0.14, 0.17, 0.21, 0.90)
@@ -2088,26 +2080,11 @@ func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_ti
 	_time_lbl.text = format_time(race_time)
 	_time_lbl.add_theme_color_override("font_color", BauhausPalette.CREAM)
 	_best_lbl.text = "BEST  " + format_time(best_lap if not is_inf(best_lap) else (tt_record if (is_tt or is_rally) else INF))
-	_delta_lbl.text = goal_text if is_rally else ("ZIEL " + format_time(tt_record)) if (is_tt and not is_inf(tt_record)) else ""
+	_delta_lbl.text = goal_text
 	_speed_lbl.text = "%03d" % speed_kmh
-	if surface_level == 1:
-		_surface_lbl.text = "KIES"
-		_surface_lbl.add_theme_color_override("font_color", Color("#CFC8B8"))
-	elif surface_level == 2:
-		_surface_lbl.text = "SAND"
-		_surface_lbl.add_theme_color_override("font_color", Color("#F0CE74"))
-	elif surface_level == 3:
-		_surface_lbl.text = "ERDE"
-		_surface_lbl.add_theme_color_override("font_color", Color("#B87B50"))
-	elif surface_level == 4:
-		_surface_lbl.text = "PFÜTZE"
-		_surface_lbl.add_theme_color_override("font_color", Color("#7BDDF5"))
-	elif surface_level == 5:
-		_surface_lbl.text = "BACH"
-		_surface_lbl.add_theme_color_override("font_color", Color("#3EE8FF"))
-	else:
-		_surface_lbl.text = "ASPHALT"
-		_surface_lbl.add_theme_color_override("font_color", Color(0.76, 0.80, 0.86, 0.88))
+	var surf: SurfaceTuning = SurfaceCatalog.get_surface(surface_level)
+	_surface_lbl.text = surf.display_name
+	_surface_lbl.add_theme_color_override("font_color", surf.hud_color)
 	if absf(grade) >= 0.06:
 		_surface_lbl.text += "  %+d%%" % int(roundf(grade * 100.0))
 	_wrong_way_panel.visible = wrong_way
@@ -2228,31 +2205,33 @@ func set_selected_car(idx: int) -> void:
 	_rebuild_preview_car(spec)
 	_refresh_car_lock()
 
-func set_selected_stage(idx: int, stage_best: float) -> void:
-	var n: int = TrackBuilder.STAGES.size()
-	_sel_stage_idx = posmod(idx, n + 1)
-	var is_champ: bool = _sel_stage_idx == n
-	var targets: Array = RallyProgress.champ_targets() if is_champ else RallyProgress.STAGE_TARGETS[_sel_stage_idx]
-	var cfg: Dictionary = {
-		"name": "Meisterschaft", "difficulty": "ALLE 4", "col": BauhausPalette.RED,
-		"desc": "Alle Etappen nacheinander, die Gesamtzeit zählt",
-	} if is_champ else TrackBuilder.STAGES[_sel_stage_idx]
-	var reached: int = RallyProgress.medal_for(stage_best, targets)
+func show_track_card(card: Dictionary) -> void:
+	_card = card
+	_sel_stage_idx = int(card["index"])
 	for mi in range(3):
-		_medal_lbls[mi].text = format_time(float(targets[mi]))
+		_medal_lbls[mi].text = str(card["goals"][mi])
 		for c: Control in [_medal_discs[mi], _medal_lbls[mi]]:
-			c.modulate.a = 1.0 if mi < reached else 0.42
-	var col: Color = cfg.get("col", BauhausPalette.TEAL) as Color
-	if _stage_badge_lbl:
-		_stage_badge_lbl.text = str(cfg.get("difficulty", "LEICHT"))
-	if _stage_badge_panel:
-		_stage_badge_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(col, Color(1, 1, 1, 0.26), 1, Vector2.ZERO, 6))
-	if _stage_name_lbl:
-		_stage_name_lbl.text = str(cfg["name"]) if is_champ else "%d/%d · %s" % [_sel_stage_idx + 1, n, str(cfg["name"])]
-	if _stage_desc_lbl:
-		_stage_desc_lbl.text = str(cfg.get("desc", ""))
-	_stage_best = stage_best
+			c.modulate.a = 1.0 if mi < int(card["medal"]) else 0.42
+	_stage_badge_lbl.text = str(card["badge"])
+	_stage_badge_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(card["col"], Color(1, 1, 1, 0.26), 1, Vector2.ZERO, 6))
+	_stage_name_lbl.text = str(card["name"]) if card["champ"] else "%d/%d · %s" % [_sel_stage_idx + 1, int(card["count"]), str(card["name"])]
+	_stage_desc_lbl.text = str(card["desc"])
+	_record_text = str(card["record"])
 	_refresh_menu_step()
+
+## choice: 0-2 = difficulty, 3 = track of the day
+func show_random_options(choice: int, record: String, note: String) -> void:
+	set_endurance_difficulty(choice)
+	_record_text = record
+	_random_note.text = note
+	_refresh_menu_step()
+
+func set_biome(idx: int) -> void:
+	for i in range(_biome_btns.size()):
+		var on: bool = i == idx
+		var col: Color = BIOME_COLORS[i].lightened(0.16) if on else Color(0.14, 0.17, 0.21, 0.90)
+		_biome_btns[i].add_theme_color_override("font_color", BauhausPalette.CREAM if on else Color(0.86, 0.84, 0.78, 0.78))
+		_biome_btns[i].add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(col, BauhausPalette.CREAM if on else Color(1, 1, 1, 0.14), 2 if on else 1, Vector2(0, 3), 6))
 
 func set_ai_cars(indices: Array[int]) -> void:
 	_ai_car_indices = indices.duplicate()
@@ -2453,9 +2432,11 @@ func _apply_responsive_layout() -> void:
 	_start_btn.custom_minimum_size = Vector2(0.0, 52.0 * unit if is_port else 58.0)
 	_set_css(_menu_back_btn, 14, 14.0, unit)
 	_menu_back_btn.custom_minimum_size = Vector2(0.0, 58.0)
-	if _scenario_btn:
-		_set_css(_scenario_btn, 13, 13.0, unit)
-		_scenario_btn.custom_minimum_size = Vector2(0.0, 82.0 if is_port else (54.0 if is_mob else 38.0))
+	_biome_row.columns = 2 if is_port else 4
+	_set_css(_random_note, 12, 12.0, unit)
+	for bb: Button in _biome_btns:
+		_set_css(bb, 13, 13.0, unit)
+		bb.custom_minimum_size = Vector2(0.0, 82.0 if is_port else (54.0 if is_mob else 38.0))
 	if _weather_btn:
 		_set_css(_weather_btn, 13, 13.0, unit)
 		_weather_btn.custom_minimum_size = Vector2(0.0, 82.0 if is_port else (54.0 if is_mob else 38.0))
@@ -2535,6 +2516,8 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_pacenote_dist, 32 if is_port else (22 if is_mob else 13))
 	if _countdown_center:
 		_countdown_center.offset_top = 430.0 if is_port else (142.0 if is_mob else 128.0)
+		# Landscape: beside the road, in the middle it would cover the own car
+		_countdown_center.offset_right = 0.0 if is_port else -vp.x * 0.46
 	_set_fs(_countdown_lbl, 40 if is_port else (30 if is_mob else 20))
 	if _countdown_lights:
 		_countdown_lights.custom_minimum_size = Vector2(600.0, 248.0) if is_port else (Vector2(380.0, 158.0) if is_mob else Vector2(288.0, 128.0))

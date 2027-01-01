@@ -197,13 +197,13 @@ func _build_ui() -> void:
 	body.add_child(_make_section_label("SZENARIO · ZEIT · WETTER"))
 	var scen_row := HBoxContainer.new()
 	scen_row.add_theme_constant_override("separation", 6)
-	var gp_btn := _make_chip("GP-KURS", Color("#2D4A68"), func():
-		if game: game.dev_switch_scenario(false, 0)
+	var gp_btn := _make_chip("RUNDKURS", Color("#2D4A68"), func():
+		if game: game.dev_start_track("waldarena")
 		_refresh_all_sliders()
 	)
 	gp_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var ral_btn := _make_chip("RALLYE", Color("#7C561E"), func():
-		if game: game.dev_switch_scenario(true, int(game.selected_stage_index))
+		if game: game.dev_start_track(game.track_id)
 		_refresh_all_sliders()
 	)
 	ral_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -274,14 +274,14 @@ func _build_ui() -> void:
 		_gfx_btns.append(gbtn)
 
 	# --- Section 5: Teleport (Stages & Checkpoints) ---
-	body.add_child(_make_section_label("SPRUNG · ETAPPEN & CHECKPOINTS"))
+	body.add_child(_make_section_label("SPRUNG · STRECKEN & CHECKPOINTS"))
 	var stage_row := GridContainer.new()
-	stage_row.columns = 4
+	stage_row.columns = 3
 	stage_row.add_theme_constant_override("h_separation", 4)
 	body.add_child(stage_row)
-	for s_idx in range(TrackBuilder.STAGES.size()):
-		var sb := _make_chip("E%d" % (s_idx + 1), Color("#36454F"), func():
-			if game: game.dev_switch_scenario(true, s_idx)
+	for t: Dictionary in TrackCatalog.all():
+		var sb := _make_chip(str(t["name"]), Color("#36454F"), func():
+			if game: game.dev_start_track(t["id"])
 			_refresh_all_sliders()
 		)
 		sb.size_flags_horizontal = Control.SIZE_EXPAND_FILL

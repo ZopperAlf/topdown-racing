@@ -25,7 +25,11 @@ var _engine_profile: Dictionary = EngineSound.profile("")
 var _gear: int = 0
 var _shift_t: float = 0.0
 var _clip_blowoff: AudioStreamWAV
-var _clips_bang: Array[AudioStreamWAV] = []
+const CLIPS_BANG: Array[AudioStreamWAV] = [ # 0-2 loud, 3-5 small, made by tools/make_backfire.mjs
+	preload("res://assets/sfx/backfire_0.wav"), preload("res://assets/sfx/backfire_1.wav"), preload("res://assets/sfx/backfire_2.wav"),
+	preload("res://assets/sfx/backfire_3.wav"), preload("res://assets/sfx/backfire_4.wav"), preload("res://assets/sfx/backfire_5.wav"),
+]
+var _last_bang: int = -1
 
 var _engine_player: AudioStreamPlayer
 var _drift_player: AudioStreamPlayer
@@ -114,8 +118,6 @@ func _ready() -> void:
 	_clip_thunder     = _make_thunder_rumble()
 	_clip_checkpoint  = _make_arpeggio([587.33, 880.0], 0.065, 0.28)
 	_clip_blowoff    = _make_blowoff()
-	for i in range(3):
-		_clips_bang.append(_make_bang(21 + i))
 	_clip_click      = _make_tone(880.0, 0.045, "square", 0.15, -180.0)
 
 	print("[AUDIO INIT] driver=%s mix_rate=%d output_latency=%.3f bus_count=%d master_mute=%s master_db=%.1f players=3+8" % [
@@ -394,7 +396,11 @@ func play_thunder(intensity: float = 1.0) -> void:
 	var iv: float = clampf(intensity, 0.25, 1.0)
 	_play(_clip_thunder, -11.5 + iv * 5.5 + randf_range(-1.5, 1.0), 0.84 + randf() * 0.28)
 func play_checkpoint() -> void: _play(_clip_checkpoint, -4.5)
-func play_backfire(strength: float) -> void: _play(_clips_bang[randi() % 3], -15.0 + strength * 6.0, randf_range(0.9, 1.15))
+## Strong ones boom, weak ones only pop; never the same clip twice in a row.
+func play_backfire(strength: float) -> void:
+	var first: int = 0 if strength > 0.82 else 3
+	_last_bang = first + (_last_bang - first + randi_range(1, 2)) % 3 if _last_bang >= first and _last_bang < first + 3 else first + randi() % 3
+	_play(CLIPS_BANG[_last_bang], lerpf(-17.0, -9.5, clampf((strength - 0.65) / 0.35, 0.0, 1.0)), randf_range(0.92, 1.10))
 func play_click() -> void: _play(_clip_click, -10.0)
 
 func _play(clip: AudioStreamWAV, vol_db: float = 0.0, pitch: float = 1.0) -> void:
@@ -446,26 +452,6 @@ func _pack_wav(samples: PackedFloat32Array, loop: bool = false) -> AudioStreamWA
 		wav.loop_begin = 0
 		wav.loop_end = n
 	return wav
-
-func _make_bang(rng_seed: int) -> AudioStreamWAV:
-	# Backfire: hard crack, short low thump and a little crackle behind it
-	var n := int(SAMPLE_RATE * 0.16)
-	var s := PackedFloat32Array()
-	s.resize(n)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = rng_seed
-	var f := rng.randf_range(105.0, 150.0)
-	var lp := 0.0
-	var crackle := 0.0
-	for i in range(n):
-		var t := float(i) / SAMPLE_RATE
-		lp += (rng.randf_range(-1.0, 1.0) - lp) * lerpf(0.8, 0.2, minf(t * 18.0, 1.0))
-		if rng.randf() < 0.004:
-			crackle = rng.randf_range(0.3, 0.7)
-		crackle *= 0.985
-		var v := lp * exp(-55.0 * t) * 1.5 + sin(TAU * f * t * (1.0 - t * 2.0)) * exp(-32.0 * t) * 0.8 + lp * crackle * exp(-14.0 * t) * 0.6
-		s[i] = tanh(v * 1.4) * 0.8 * minf(i / 6.0, 1.0) * minf((n - i) / 200.0, 1.0)
-	return _pack_wav(s)
 
 func _make_blowoff() -> AudioStreamWAV:
 	# Short turbo "pssh" on upshifts

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="SurfaceTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/surface_tuning.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+surface_id = 7
+display_name = "SCHNEE"
+hud_color = Color(0.87, 0.94, 1.0, 1)
+dust_color = Color(0.93, 0.96, 1.0, 0.7)
+skid_color = Color(0.60, 0.68, 0.78, 0.6)
+skid_width = 0.36
+speed_mult = 0.92
+drag_add = 0.18
+grip_mult = 0.2
+accel_mult = 0.9
+wheelspin_mult = 1.5
+is_water = false

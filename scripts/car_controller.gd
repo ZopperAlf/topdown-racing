@@ -8,6 +8,7 @@ extends Node3D
 signal lap_completed(car: CarController, lap: int, lap_time: float)
 signal finished_race(car: CarController, total_time: float)
 signal boosted(car: CarController, strength: float)
+signal joker_taken(car: CarController)
 signal jumped(car: CarController)
 signal landed(car: CarController, strength: float)
 signal drift_tier_reached(car: CarController, tier: int)
@@ -117,6 +118,7 @@ var rivals: Array[CarController] = []
 var lane_lat: float = 0.0 # sideways position on the road, kept for the other drivers
 var _ai_pass_side: float = 0.0
 var _ai_mistake_t: float = 0.0
+var _ai_lost_t: float = 0.0
 var _ai_in_corner: bool = false
 
 # Visual nodes
@@ -145,7 +147,12 @@ var _exhaust: ExhaustFx
 var _prev_rear_l := Vector3.ZERO
 var _prev_rear_r := Vector3.ZERO
 var _has_prev_rear := false
-var offtrack_level: int = 0 # 0 = tarmac, 1 = gravel shoulder, 2 = grass verge
+var offtrack_level: int = 0 # surface id, see SurfaceCatalog
+var on_joker: bool = false # on the detour of a rallycross circuit
+var joker_s: float = -1.0 # distance on that detour, -1 on the main road
+var joker_count: int = 0
+var ai_joker_lap: int = 1 # lap in which a rival takes the joker
+var _joker_counted: bool = false
 
 # Crash & rollover physics state
 var crashing: bool = false
@@ -593,6 +600,9 @@ func reset_to_grid(slot_index: int) -> void:
 	current_s = float(slot["s"])
 	prev_s = current_s
 	lap = 1
+	on_joker = false
+	joker_count = 0
+	_joker_counted = false
 	max_sector_reached = 0
 	total_progress = current_s - track.total_length
 	race_time = 0.0
@@ -630,7 +640,7 @@ func reset_to_grid(slot_index: int) -> void:
 func reset_to_track(silent: bool = false) -> void:
 	if _exhaust != null:
 		_exhaust.clear()
-	var sp := track.sample_at_s(current_s)
+	var sp := track.sample_path(current_s, 0.0, on_joker)
 	var pos: Vector3 = sp["pos"]
 	global_position = Vector3(pos.x, pos.y + ROAD_SURFACE_OFFSET, pos.z)
 	heading = atan2(-(sp["tan"] as Vector3).x, -(sp["tan"] as Vector3).z)
@@ -797,8 +807,12 @@ func _compute_ai_input(delta: float) -> Dictionary:
 		ai_lane_target = randf_range(-1.0, 1.0) * float(ai_style["wander"])
 
 	var look_dist := clampf(9.0 + speed * 0.32, 9.0, 22.0)
-	var ahead := track.sample_at_s(current_s + look_dist)
-	var far_ahead := track.sample_at_s(current_s + look_dist * 1.65)
+	var js: float = joker_s if joker_s >= 0.0 else maxf(current_s - track.joker_from, 0.0)
+	var take_joker := on_joker
+	if not on_joker and joker_count == 0 and lap >= ai_joker_lap and track.joker != null and current_s < track.joker_to:
+		take_joker = current_s < track.joker_from or track.joker.sample_at_s(js)["pos"].distance_to(global_position) < 11.0
+	var ahead := track.sample_path(current_s, look_dist, take_joker, js)
+	var far_ahead := track.sample_path(current_s, look_dist * 1.65, take_joker, js)
 	var curv := maxf(absf(float(ahead["curvature"])), absf(float(far_ahead["curvature"])))
 
 	# Closest rivals in front and behind
@@ -808,7 +822,7 @@ func _compute_ai_input(delta: float) -> Dictionary:
 	var chaser_gap := INF
 	var make_room := 0.0
 	for r: CarController in rivals:
-		if r == self or r.crashing or r.airborne:
+		if r == self or r.crashing or r.airborne or r.on_joker != on_joker:
 			continue
 		var gap := wrapf(r.current_s - current_s, -track.total_length * 0.5, track.total_length * 0.5)
 		if gap > 0.0 and gap < front_gap:
@@ -855,6 +869,11 @@ func _compute_ai_input(delta: float) -> Dictionary:
 		if hold_lane:
 			aim = lerpf(aim, ai_lane_offset, 0.6)
 	aim += clampf(make_room, -5.0, 5.0)
+	for b: Dictionary in track.blocks:
+		var to_block := wrapf(float(b["s"]) - current_s, -track.total_length * 0.5, track.total_length * 0.5)
+		if to_block > -3.0 and to_block < 20.0 + speed * 0.5 and not on_joker:
+			aim = -float(b["side"]) * 3.4 + clampf(make_room, -1.0, 1.0)
+			break
 	if _ai_mistake_t > 0.0:
 		_ai_mistake_t -= delta
 		aim = -inside * 3.6
@@ -868,7 +887,16 @@ func _compute_ai_input(delta: float) -> Dictionary:
 	var throttle := 1.0
 	var want_brake := false
 	var entry := float(ai_style["brake"])
-	if curv > 0.055 and speed > 29.0 * entry:
+	var hairpin := 0.0
+	for reach: float in [0.55, 0.95]:
+		hairpin = maxf(hairpin, absf(float(track.sample_path(current_s, 12.0 + speed * reach, take_joker, js)["curvature"])))
+	if maxf(hairpin, curv) > (0.045 if offtrack_level in [7, 8] else 0.062) and speed > 18.0 * entry:
+		throttle = 0.2
+		want_brake = true
+	elif maxf(hairpin, curv) > 0.045 and speed > 24.0 * entry:
+		throttle = 0.3
+		want_brake = true
+	elif curv > 0.055 and speed > 29.0 * entry:
 		throttle = 0.65
 		want_brake = true
 	elif (curv > 0.038 or absf(angle_err) > 0.50) and speed > 21.0 * entry:
@@ -876,8 +904,18 @@ func _compute_ai_input(delta: float) -> Dictionary:
 		want_brake = true
 		throttle = 0.85
 	elif absf(angle_err) > 0.95:
-		throttle = 0.4
-		want_brake = true
+		throttle = 0.5
+		want_brake = velocity.dot(get_forward_vec()) > 7.0 # braking at a standstill would be reverse gear
+	if take_joker and not on_joker and current_s > track.joker_from - 42.0 and speed > 19.0:
+		throttle = 0.0
+		want_brake = true # the turn-off is sharp
+	# Facing the wrong way or stuck: back onto the road
+	_ai_lost_t = _ai_lost_t + delta if controls_enabled and not finished and (speed < 2.5 or absf(angle_err) > 1.9) else 0.0
+	if _ai_lost_t > 1.8:
+		_ai_lost_t = 0.0
+		if not on_joker:
+			current_s = maxf(current_s - 25.0, 0.0)
+		reset_to_track()
 	if _ai_mistake_t > 1.05:
 		want_brake = false
 	elif _ai_mistake_t > 0.0:
@@ -1109,6 +1147,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 			velocity -= q_tan * (q_slope * 2.2 * delta)
 		else:
 			velocity *= exp(-8.0 * delta)
+		if float(q["bank"]) != 0.0:
+			velocity -= q_nor * (float(q["bank"]) * GRAVITY * 1.4 * delta) # banked bends carry the car
 
 	if absf(q_lat) > TrackBuilder.WALL_HALF_WIDTH + 0.35:
 		over_wall = true
@@ -1476,6 +1516,15 @@ func _update_progress(_delta: float) -> void:
 	var q := track.query_closest(global_position)
 	prev_s = current_s
 	current_s = float(q["s"])
+	joker_s = float(q.get("js", -1.0))
+	# At the split and where the roads meet again both still overlap
+	on_joker = q.has("js") and float(q["main_d2"]) > 100.0
+	if on_joker and not _joker_counted and absf(float(q["js"]) / track.joker.total_length - 0.5) < 0.12:
+		_joker_counted = true
+		joker_count += 1
+		joker_taken.emit(self)
+	elif not on_joker and (current_s < track.joker_from or current_s > track.joker_to):
+		_joker_counted = false
 
 	if track.is_rally_stage:
 		# Sequential A -> B Checkpoint progression!
@@ -1588,7 +1637,7 @@ func _update_visuals(delta: float) -> void:
 
 	var is_spinning: bool = wheelspin > 0.16 and not airborne
 	var is_sliding: bool = drifting or absf(velocity.dot(get_right_vec())) > 3.6
-	var show_smoke := (is_sliding or is_spinning or (offtrack_level >= 1 and offtrack_level <= 3 and speed > 6.5) or crashing) and (not in_water) and (not airborne or crashing) and (speed > 6.5 or is_spinning)
+	var show_smoke := (is_sliding or is_spinning or (offtrack_level in [1, 2, 3, 6, 7, 10, 11] and speed > 6.5) or crashing) and (not in_water) and (not airborne or crashing) and (speed > 6.5 or is_spinning)
 	var target_dust_col := vis_surf.dust_color
 	# Smoothly blend new dust puff color over time (old puffs keep the color they spawned with!)
 	current_dust_col = current_dust_col.lerp(target_dust_col, 1.0 - exp(-2.6 * delta))
