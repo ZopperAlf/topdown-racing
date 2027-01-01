@@ -88,7 +88,9 @@ var _clip_jump: AudioStreamWAV
 var _clip_thunder: AudioStreamWAV
 
 var muted: bool = false
-var _loops_active: bool = false
+var _loops_active: bool = false # the car can be heard; off in menus, pauses and after the finish
+const FADE_OUT := 0.45
+var _fade_t: float = 0.0
 var _app_suspended: bool = false
 var _last_eng_db: float = -80.0
 var _last_eng_pitch: float = 1.0
@@ -352,6 +354,7 @@ func _process(delta: float) -> void:
 	_shift_t = maxf(_shift_t - delta, 0.0)
 	_update_music(delta)
 	_update_ambience(delta)
+	_update_fade(delta)
 	var eng_p: bool = _engine_player.playing if _engine_player else false
 	var drf_p: bool = _drift_player.playing if _drift_player else false
 	var b_mute: bool = AudioServer.is_bus_mute(0)
@@ -452,6 +455,7 @@ func start_loops() -> void:
 	if _app_suspended:
 		return
 	_loops_active = true
+	_fade_t = 0.0
 	for ep: AudioStreamPlayer in _engine_players + [_roll_player, _wet_player]:
 		if ep.stream_paused:
 			ep.stream_paused = false
@@ -462,8 +466,20 @@ func start_loops() -> void:
 	if not _drift_player.playing:
 		_drift_player.play()
 
+## After the finish: engine, tyres and water fade away instead of being cut off, which would click.
+func _update_fade(delta: float) -> void:
+	if _fade_t <= 0.0:
+		return
+	_fade_t -= delta
+	if _fade_t <= 0.0:
+		stop_loops()
+		return
+	for p: AudioStreamPlayer in _engine_players + [_roll_player, _wet_player, _drift_player]:
+		p.volume_db = maxf(p.volume_db - delta * 60.0 / FADE_OUT, -80.0)
+
 func stop_loops() -> void:
 	_loops_active = false
+	_fade_t = 0.0
 	for ep: AudioStreamPlayer in _engine_players:
 		ep.volume_db = -80.0
 		ep.stream_paused = true
@@ -494,8 +510,12 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 		if not is_finite(_last_drf_pitch): _last_drf_pitch = 1.0; _drift_player.pitch_scale = 1.0
 
 	if muted or not active_racing or _app_suspended:
-		if _loops_active or _last_eng_db > -79.5 or _last_drf_db > -79.5:
-			stop_loops()
+		if muted or _app_suspended:
+			if _loops_active or _last_eng_db > -79.5 or _last_drf_db > -79.5:
+				stop_loops()
+		elif _loops_active:
+			_loops_active = false # from here on the car makes no new sounds either
+			_fade_t = FADE_OUT
 		return
 	start_loops()
 	var s := clampf(speed_ratio, 0.0, 1.5)
@@ -587,6 +607,8 @@ func play_result(result: String) -> void: _play_clip("ui_" + result, -4.0)
 
 ## What was hit decides the clip, the force 0..1 its loudness and pitch; rolled: the car tumbles.
 func play_hit(kind: String, force: float, rolled: bool = false) -> void:
+	if not _loops_active:
+		return
 	var f := clampf(force, 0.0, 1.0)
 	var db := lerpf(-15.0, -3.0, sqrt(f)) + float(HIT_DB.get(kind, 0.0))
 	var pitch := randf_range(0.94, 1.06) * lerpf(1.08, 0.94, f) # heavy blows sound lower
@@ -621,6 +643,8 @@ func play_thunder(intensity: float = 1.0) -> void:
 	_play(_clip_thunder, -11.5 + iv * 5.5 + randf_range(-1.5, 1.0), 0.84 + randf() * 0.28)
 ## Strong ones boom, weak ones only pop; never the same clip twice in a row.
 func play_backfire(strength: float) -> void:
+	if not _loops_active:
+		return
 	var first: int = 0 if strength > 0.82 else 3
 	_last_bang = first + (_last_bang - first + randi_range(1, 2)) % 3 if _last_bang >= first and _last_bang < first + 3 else first + randi() % 3
 	_play(CLIPS_BANG[_last_bang], lerpf(-17.0, -9.5, clampf((strength - 0.65) / 0.35, 0.0, 1.0)), randf_range(0.92, 1.10))

@@ -19,7 +19,7 @@ var _champs: Dictionary = {}
 
 ## The mountain roads became steeper and slower: their old times stay in the file but count no longer.
 static func time_key(id: String) -> String:
-	return id + "_steep" if str(TrackCatalog.by_id(id).get("kind", "")) == "hill" else id
+	return id + "_steep2" if str(TrackCatalog.by_id(id).get("kind", "")) == "hill" else id
 
 func time(id: String) -> float:
 	return float(_times.get(time_key(id), INF))

@@ -228,8 +228,10 @@ func _apply_terrain_colors() -> void:
 	_terrain_mat.set_shader_parameter("strata", 1.0 if scenario.id == "wueste" else 0.0)
 	if spec.has("snow_line"):
 		_terrain_mat.set_shader_parameter("snow_line", float(spec["snow_line"]))
+		_terrain_mat.set_shader_parameter("snow_steep", 0.32)
 	if str(spec["kind"]) == "hill":
 		var top: float = points[-1].y
+		_terrain_mat.set_shader_parameter("ridge_rock", low.ridge_rock.lightened(0.16)) # large cliffs in the shade stay readable
 		_terrain_mat.set_shader_parameter("tint_range", Vector2(top * 0.25, top * 0.7))
 		if scenario.id == "sonnenwald":
 			_terrain_mat.set_shader_parameter("bare_line", top * 0.75)
@@ -517,6 +519,13 @@ func _shape_climb(flat: Array[Vector3], steep: PackedFloat32Array) -> void:
 	var top: float = flat[-1].y
 	for i in range(n):
 		flat[i].y = top * soft[i] / sum
+
+var mountain_view: MountainView
+
+## Too steep for houses and hay bales.
+func _is_steep(x: float, z: float) -> bool:
+	var y: float = terrain_height(x, z)
+	return absf(terrain_height(x + 4.0, z) - y) > 2.4 or absf(terrain_height(x, z + 4.0) - y) > 2.4
 
 func is_climb() -> bool:
 	return str(spec["kind"]) == "hill"
@@ -1206,19 +1215,24 @@ func _terrain_height_from_info(x: float, z: float, d: float, base_y: float) -> f
 	var end_z: float = points[sample_n - 1].z
 	var north_peak: float = (1.0 - smoothstep(end_z - 72.0, end_z - 8.0, z)) * (22.0 + 8.0 * cos(x * 0.045))
 	var rise: float = hills + _terrace(valley_wall, biome) + north_peak + 2.0
+	var drop := 0.0
 	if spec.has("cliff"):
 		# Mountain road: one side falls away into the valley, the other one climbs on
 		var down: float = side.y if float(spec["cliff"]) > 0.0 else side.x
-		var fall: float = smoothstep(6.0, 95.0, down)
-		rise = lerpf(rise * (1.0 + 0.9 * smoothstep(20.0, 90.0, -down)), -(62.0 + hills * 2.0), fall)
+		# The road ends on the summit: nothing higher behind the finish, only the view
+		rise = (rise - north_peak) * (1.0 + 0.9 * smoothstep(20.0, 90.0, -down))
+		drop = maxf(smoothstep(8.0, 104.0, down), 1.0 - smoothstep(end_z - 108.0, end_z - 34.0, z))
 	var h_out: float = base_y - 2.2 + rise * blend
+	if spec.has("cliff"):
+		h_out = lerpf(h_out, maxf(MountainView.FLOOR, base_y - 150.0) + hills, drop * blend)
 	# Carve continuous river valley channels cleanly all the way across the map (zero hills blocking the river!)
 	for rd: Dictionary in _river_defs:
 		var rcz: float = _river_center_z(rd, x)
 		var dz_r: float = absf(z - rcz)
 		if dz_r < 42.0:
 			var carve_t: float = 1.0 - smoothstep(8.0, 42.0, dz_r)
-			var bed_y: float = _river_level(rd, x) - 1.65
+			# The banks rise through the water level, so the water ends at the ground and not in the air
+			var bed_y: float = _river_level(rd, x) + lerpf(-1.3, 0.75, smoothstep(2.4, 6.6, dz_r))
 			h_out = lerpf(h_out, bed_y, carve_t)
 	return h_out
 
@@ -1318,14 +1332,14 @@ uniform vec3 snow_col     : source_color = vec3(0.80, 0.87, 0.95);
 uniform vec2 tint_range = vec2(4.0, 16.0); // height where the grass turns golden
 uniform float snow_line = 100000.0;
 uniform float bare_line = 100000.0; // above this only rock and dry grass
+uniform float snow_steep = 0.0;     // > 0: snow also sticks to steep faces
 uniform float strata = 0.0;         // colored sandstone layers
 
 varying vec3 wpos;
 varying vec3 wnor;
 
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
-}
+// Integer noise: a sine based one rounds differently in neighbouring cells, which shows as hard edges on the ground
+float hash(vec2 p) { uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15u; n *= 2246822519u; return float(n >> 8u) / 16777216.0; }
 
 float vnoise(vec2 p) {
 	vec2 i = floor(p);
@@ -1362,7 +1376,7 @@ void fragment() {
 	float layer = sin(wpos.y * 1.15 + n_macro * 3.0) * 0.5 + 0.5;
 	rock = mix(rock, mix(ridge_rock * vec3(1.55, 1.25, 1.05), ridge_rock * vec3(2.1, 1.9, 1.6), layer), strata);
 	col = mix(col, rock, smoothstep(0.14, 0.34, steep));
-	float snow = smoothstep(snow_line - 9.0, snow_line + 9.0, wpos.y + (n_med - 0.5) * 16.0) * (1.0 - smoothstep(0.34, 0.60, steep));
+	float snow = smoothstep(snow_line - 9.0, snow_line + 9.0, wpos.y + (n_med - 0.5) * 16.0) * (1.0 - smoothstep(0.34 + snow_steep, 0.60 + snow_steep, steep + (n_med - 0.5) * 0.15));
 	col = mix(col, snow_col * (0.94 + n_fine * 0.08), snow);
 
 	ALBEDO = col;
@@ -1447,7 +1461,8 @@ uniform vec3 zone_hi[3] : source_color;
 
 varying vec3 wpos;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Integer noise: a sine based one rounds differently in neighbouring cells, which shows as hard edges on the ground
+float hash(vec2 p) { uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15u; n *= 2246822519u; return float(n >> 8u) / 16777216.0; }
 float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
@@ -1549,7 +1564,8 @@ uniform int sec_count = 1;
 uniform int sec_id[12];   // surface of each road section
 uniform float sec_at[12]; // where it begins (m)
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Integer noise: a sine based one rounds differently in neighbouring cells, which shows as hard edges on the ground
+float hash(vec2 p) { uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15u; n *= 2246822519u; return float(n >> 8u) / 16777216.0; }
 float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
@@ -1972,7 +1988,8 @@ uniform vec3 shallow_col : source_color = vec3(0.20, 0.56, 0.62);
 uniform vec3 sky_refl    : source_color = vec3(0.84, 0.78, 0.68);
 uniform vec3 bed_stone   : source_color = vec3(0.32, 0.29, 0.25);
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+// Integer noise: a sine based one rounds differently in neighbouring cells, which shows as hard edges on the ground
+float hash(vec2 p) { uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15u; n *= 2246822519u; return float(n >> 8u) / 16777216.0; }
 float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(
@@ -2046,7 +2063,8 @@ uniform float rain = 0.0;
 
 varying vec3 wpos;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+// Integer noise: a sine based one rounds differently in neighbouring cells, which shows as hard edges on the ground
+float hash(vec2 p) { uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15u; n *= 2246822519u; return float(n >> 8u) / 16777216.0; }
 float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
@@ -2103,7 +2121,7 @@ void fragment() {
 
 	ALBEDO = vec3(0.015);
 	EMISSION = col * water;
-	ALPHA = max(water * 0.95, damp * 0.55);
+	ALPHA = max(water * 0.95, damp * 0.55) * COLOR.a;
 	ROUGHNESS = mix(0.85, 0.12, water);
 	SPECULAR = 0.35 * water;
 }
@@ -2367,11 +2385,14 @@ func _build_rally_water_features() -> void:
 			var z0: float = _river_center_z(rd, x0)
 			var z1: float = _river_center_z(rd, x1)
 			var y0: float = _river_level(rd, x0)
-			var p00 := Vector3(x0, y0, z0 - r_hw)
-			var p01 := Vector3(x0, y0, z0 + r_hw)
+			# Beside the road the sheet reaches into its banks
+			var w0: float = r_hw + 2.6 * smoothstep(13.0, 22.0, absf(x0 - pos.x))
+			var w1: float = r_hw + 2.6 * smoothstep(13.0, 22.0, absf(x1 - pos.x))
+			var p00 := Vector3(x0, y0, z0 - w0)
+			var p01 := Vector3(x0, y0, z0 + w0)
 			var y1: float = _river_level(rd, x1)
-			var p10 := Vector3(x1, y1, z1 - r_hw)
-			var p11 := Vector3(x1, y1, z1 + r_hw)
+			var p10 := Vector3(x1, y1, z1 - w1)
+			var p11 := Vector3(x1, y1, z1 + w1)
 			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(0.0, u0 * 24.0 * flow)); rst.add_vertex(p00)
 			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(1.0, u0 * 24.0 * flow)); rst.add_vertex(p01)
 			rst.set_normal(Vector3.UP); rst.set_uv(Vector2(1.0, u1 * 24.0 * flow)); rst.add_vertex(p11)
@@ -2444,30 +2465,21 @@ func _build_rally_water_features() -> void:
 		var rad: float = float(ps["r"])
 		var sx: float = float(ps.get("sx", 1.0))
 		var sz: float = float(ps.get("sz", 1.0))
-		var pm := PlaneMesh.new()
 		var half := Vector2(rad * 1.25 * sx, rad * 1.25 * sz)
 		var blobs := _make_puddle_blobs(float(ps["seed"]))
-		pm.size = half * 2.0
 		var puddle_mat := ShaderMaterial.new()
 		puddle_mat.shader = _puddle_shader
 		puddle_mat.set_shader_parameter("blobs", blobs)
 		puddle_mat.set_shader_parameter("half_size", half)
 		_puddle_mats.append(puddle_mat)
 		var pmi := MeshInstance3D.new()
-		pmi.mesh = pm
 		pmi.material_override = puddle_mat
-		pmi.position = ppos + Vector3(0, ROAD_Y + 0.050, 0)
-		var pd_tan: Vector3 = sp["tan"]
-		var pd_nor: Vector3 = sp["normal"]
-		var pd_slp: float = float(sp.get("slope", 0.0))
-		var pd_t3 := Vector3(pd_tan.x, pd_slp, pd_tan.z).normalized()
-		var pd_up := pd_nor.cross(pd_t3).normalized()
-		if pd_up.y < 0.0:
-			pd_up = -pd_up
-		pmi.basis = Basis(pd_t3, pd_up, pd_nor).rotated(pd_up, float(ps.get("rot", 0.0)))
+		puddle_mat.render_priority = 1
+		var pd_basis := _road_basis(sp).rotated(Vector3.UP, float(ps.get("rot", 0.0)))
+		pmi.mesh = _drape(ppos, pd_basis, half, ps_s)
 		pmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(pmi)
-		puddles.append({ "pos": ppos, "radius": maxf(half.x, half.y), "half": half, "ax": pmi.basis.x, "az": pmi.basis.z, "blobs": blobs })
+		puddles.append({ "pos": ppos, "radius": maxf(half.x, half.y), "half": half, "ax": pd_basis.x, "az": pd_basis.z, "blobs": blobs })
 
 ## Close to where the joker road leaves or joins: nothing may stand there.
 func _near_split(s: float) -> bool:
@@ -2482,6 +2494,69 @@ func _road_basis(sp: Dictionary) -> Basis:
 	if up.y < 0.0:
 		up = -up
 	return Basis(t3, up, n)
+
+## Height of the road mesh and distance from its center line (+ = side of the normal) at a spot close to s.
+func _deck_at(x: float, z: float, s: float) -> Vector2:
+	var ds: float = total_length / float(sample_n)
+	var mid: int = int(s / ds)
+	var best := INF
+	var out := Vector2.ZERO
+	for k in range(mid - int(14.0 / ds), mid + int(14.0 / ds) + 1):
+		var i: int = clampi(k, 0, sample_n - 2) if is_rally_stage else posmod(k, sample_n)
+		var j: int = (i + 1) % sample_n
+		var a := Vector2(points[i].x, points[i].z)
+		var ab := Vector2(points[j].x, points[j].z) - a
+		var t: float = clampf((Vector2(x, z) - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+		var off: Vector2 = Vector2(x, z) - a - ab * t
+		if off.length_squared() < best:
+			best = off.length_squared()
+			var lat: float = off.dot(Vector2(normals[i].x, normals[i].z))
+			out = Vector2(lerpf(points[i].y, points[j].y, t) + lerpf(banks[i], banks[j], t) * lat, lat)
+	# In steep bends the two triangles of a road piece differ a little from that, so the real ones decide
+	var top := -INF
+	for k in range(mid - int(14.0 / ds), mid + int(14.0 / ds) + 1):
+		var i: int = clampi(k, 0, sample_n - 2) if is_rally_stage else posmod(k, sample_n)
+		if Vector2(points[i].x - x, points[i].z - z).length_squared() > 80.0:
+			continue
+		var j: int = (i + 1) % sample_n
+		var side: float = ROAD_HALF_WIDTH
+		var l0: Vector3 = points[i] - normals[i] * side - Vector3(0, banks[i] * side, 0)
+		var r0: Vector3 = points[i] + normals[i] * side + Vector3(0, banks[i] * side, 0)
+		var l1: Vector3 = points[j] - normals[j] * side - Vector3(0, banks[j] * side, 0)
+		var r1: Vector3 = points[j] + normals[j] * side + Vector3(0, banks[j] * side, 0)
+		for tri: Array in [[l0, l1, r1], [l0, r1, r0]]:
+			var w: Vector3 = Geometry3D.get_triangle_barycentric_coords(Vector3(x, 0, z), _floor_of(tri[0]), _floor_of(tri[1]), _floor_of(tri[2]))
+			if minf(w.x, minf(w.y, w.z)) >= -0.001:
+				top = maxf(top, w.x * (tri[0] as Vector3).y + w.y * (tri[1] as Vector3).y + w.z * (tri[2] as Vector3).y)
+	if top > -INF:
+		out.x = top
+	return out
+
+func _floor_of(p: Vector3) -> Vector3:
+	return Vector3(p.x, 0.0, p.z)
+
+## Flat thing on the road (puddle, mud, ice) as a fine net that follows every bump, so that the road never cuts
+## through it. The vertex alpha fades out at the edge of the road, before curbs and shoulder.
+func _drape(center: Vector3, axes: Basis, half: Vector2, s: float) -> ArrayMesh:
+	var nx: int = ceili(half.x * 2.0 / 0.45)
+	var nz: int = ceili(half.y * 2.0 / 0.45)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for j in range(nz + 1):
+		for i in range(nx + 1):
+			var uv := Vector2(float(i) / nx, float(j) / nz)
+			var p: Vector3 = center + axes.x * ((uv.x * 2.0 - 1.0) * half.x) + axes.z * ((uv.y * 2.0 - 1.0) * half.y)
+			var deck := _deck_at(p.x, p.z, s)
+			st.set_uv(uv)
+			st.set_color(Color(1, 1, 1, 1.0 - smoothstep(ROAD_HALF_WIDTH - 0.75, ROAD_HALF_WIDTH - 0.1, absf(deck.y))))
+			st.add_vertex(Vector3(p.x, deck.x + ROAD_Y + 0.062, p.z))
+	for j in range(nz):
+		for i in range(nx):
+			var k: int = j * (nx + 1) + i
+			for q: int in [k, k + 1, k + nx + 2, k, k + nx + 2, k + nx + 1]:
+				st.add_index(q)
+	st.generate_normals()
+	return st.commit()
 
 ## Soft spots on the road: mud holes, sand drifts, ice plates and snow drifts cost grip and speed.
 func _build_patches() -> void:
@@ -2500,7 +2575,8 @@ uniform vec3 lo : source_color;
 uniform vec3 hi : source_color;
 uniform float gloss = 0.0;
 varying vec3 wpos;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+// Integer noise: a sine based one rounds differently in neighbouring cells, which shows as hard edges on the ground
+float hash(vec2 p) { uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15u; n *= 2246822519u; return float(n >> 8u) / 16777216.0; }
 float vnoise(vec2 p) {
 	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
@@ -2520,7 +2596,7 @@ void fragment() {
 	vec3 c = mix(lo, hi, clamp(ripple * 0.45 + vnoise(wpos.xz * 2.2) * 0.45 + smoothstep(0.0, 1.6, -m) * 0.25, 0.0, 1.0));
 	float rim = smoothstep(-0.55, -0.1, m) * body;
 	ALBEDO = mix(c, mix(hi * 1.1, lo * 0.55, step(0.5, gloss)), rim * 0.7);
-	ALPHA = body * 0.97;
+	ALPHA = body * 0.97 * COLOR.a;
 	ROUGHNESS = mix(0.95, 0.10, gloss);
 }
 """
@@ -2545,16 +2621,13 @@ void fragment() {
 		mat.set_shader_parameter("lo", SURFACE_TONES[surface][0])
 		mat.set_shader_parameter("hi", SURFACE_TONES[surface][1])
 		mat.set_shader_parameter("gloss", 1.0 if surface == 8 or surface == 6 else 0.0)
-		var pm := PlaneMesh.new()
-		pm.size = half * 2.0
 		var mi := MeshInstance3D.new()
-		mi.mesh = pm
+		var flat := _road_basis(sp)
+		mi.mesh = _drape(pos, flat, half, s)
 		mi.material_override = mat
-		mi.basis = _road_basis(sp)
-		mi.position = pos + Vector3(0, ROAD_Y + 0.05, 0)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
-		patches.append({ "pos": pos, "radius": half.x, "half": half, "ax": mi.basis.x, "az": mi.basis.z, "blobs": blobs, "surface": surface, "s": s, "side": side })
+		patches.append({ "pos": pos, "radius": half.x, "half": half, "ax": flat.x, "az": flat.z, "blobs": blobs, "surface": surface, "s": s, "side": side })
 
 ## Solid obstacles at the road edge (collision_posts) and things that fly away when hit (knockables), per biome.
 func _build_rally_obstacles() -> void:
@@ -2934,6 +3007,9 @@ func _place_scenic_props() -> void:
 	_place_village()
 	if is_climb:
 		_build_height_boards()
+		mountain_view = MountainView.new()
+		add_child(mountain_view)
+		mountain_view.setup(_bounds, points[-1].y, spec["biome"], float(spec["cliff"]), hash(str(spec["id"])))
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2026 + hash(str(spec["id"])) % 10000
@@ -3045,6 +3121,8 @@ func _scatter(sets: Dictionary, rng: RandomNumberGenerator, kind: String, count:
 			var side: float = -1.0 if rng.randf() < 0.5 else 1.0
 			var lat: float = rng.randf_range(near, far)
 			var p: Vector3 = (sp["pos"] as Vector3) + (sp["normal"] as Vector3) * side * lat
+			if is_climb() and _is_steep(p.x, p.z):
+				continue
 			if _min_dist_to_track(p.x, p.z) < minf(near, 20.0) - 0.3 or _river_defs.any(func(rd: Dictionary) -> bool: return absf(p.z - _river_center_z(rd, p.x)) < 11.0):
 				continue
 			var nor: Vector3 = (sp["normal"] as Vector3) * -side

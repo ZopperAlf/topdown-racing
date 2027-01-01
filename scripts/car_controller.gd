@@ -112,6 +112,7 @@ var ai_lane_offset: float = 0.0
 var ai_lane_target: float = 0.0
 var ai_lane_timer: float = 1.5
 var ai_skill: float = 1.0
+var _assist := DriveAssist.new()
 var ai_rubber_band: float = 1.0
 var ai_style: Dictionary = AiStyle.NEUTRAL
 var rivals: Array[CarController] = []
@@ -782,6 +783,7 @@ func _physics_process(delta: float) -> void:
 				throttle = Input.get_action_strength("accelerate")
 				want_brake = Input.is_action_pressed("brake")
 				steer = Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
+				_help_straighten(steer, delta)
 	elif finished:
 		# Graceful coast & celebrate
 		throttle = 0.0
@@ -799,6 +801,17 @@ func _physics_process(delta: float) -> void:
 		_exhaust.update(delta, 0.0 if want_brake else throttle, maxf(speed, wheelspin * 12.0) / maxf(car_max_speed, 1.0))
 	_update_progress(delta)
 	_update_visuals(delta)
+
+func _help_straighten(steer: float, delta: float) -> void:
+	if not DriveAssist.is_enabled() or airborne or drifting or Input.is_action_pressed("drift") or speed < 6.0:
+		return
+	var road: Dictionary = track.sample_path(current_s, 2.0 + speed * 0.10, on_joker)
+	if absf(float(road["curvature"])) > 0.022:
+		return
+	var t: Vector3 = road["tan"]
+	var a: float = _assist.turn(steer, wrapf(atan2(-t.x, -t.z) - heading, -PI, PI), delta)
+	heading += a
+	velocity = velocity.rotated(Vector3.UP, a) # the car follows its nose instead of sliding
 
 func _compute_ai_input(delta: float) -> Dictionary:
 	# Character: pace drifts over the race (fast starter vs. strong finish)

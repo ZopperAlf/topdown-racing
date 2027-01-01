@@ -15,8 +15,9 @@ static func pages() -> Array:
 			["Ansagen", "Oben erscheint, was als Nächstes kommt: Kurven, Kuppen, Bäche und Hindernisse. Rot heißt: stark bremsen."],
 		]],
 		["STEUERUNG", [
-			["Tastatur", "WASD oder Pfeile: fahren und lenken\nLeertaste oder Umschalt: Drift\nR: zurück auf die Strecke\nEsc: Pause"],
+			["Tastatur", "WASD oder Pfeile: fahren und lenken  ·  Leertaste oder Umschalt: Drift\nR: zurück auf die Strecke  ·  Esc: Pause"],
 			["Handy", "Links lenken, du kannst den Daumen zwischen den Pfeilen schieben. Rechts GAS, BRK (Bremse) und DRIFT. Oben rechts zurücksetzen und Pause."],
+			["Fahrhilfe", "Kurzes Antippen der Lenkung richtet das Auto gerade zur Strecke aus. An und aus in den Einstellungen."],
 			["Controller", "Gamepads funktionieren auch. Im Menü wählst du mit Steuerkreuz und A, zurück geht es mit B."],
 		]],
 		["RALLYE", [

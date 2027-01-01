@@ -2,6 +2,12 @@
 
 ## Unreleased (2026-12-31)
 
+### Echte Berge, saubere Übergänge, Fahrhilfe (2027-01-01)
+- **Bergrennen:** Pässe rund 35 % höher und steiler (Rampen bis 40 %), tiefe Kamera mit Blick auf Gipfel und Tal, drei Bergketten, Täler mit Feldern und Dörfern, Wolken unterhalb der Straße (`scripts/mountain_view.gd`). Neue Zielzeiten; alte Bergzeiten bleiben gespeichert, zählen aber nicht mehr.
+- **Übergänge:** Pfützen, Matsch und Eis folgen jetzt exakt der Straße und werden nicht mehr abgeschnitten. Flüsse enden an ihren Ufern statt in der Luft. Keine eckigen Kanten mehr in Asphalt, Erde und Wiese.
+- **Nach dem Ziel** klingt der Motor weich aus; keine Fehlzündungen oder Rempler mehr.
+- Neue Einstellung **Fahrhilfe**: Kurzes Antippen richtet das Auto gerade zur Strecke aus. Mit Touch-Steuerung von Anfang an aktiv (`scripts/drive_assist.gd`).
+
 ### Spielanleitung (2027-01-01)
 - Neuer Knopf **SO GEHT'S** in den Einstellungen: sieben kurze Seiten zu Fahren, Steuerung, den vier Modi sowie Medaillen und Autos (`scripts/help_texts.gd`).
 

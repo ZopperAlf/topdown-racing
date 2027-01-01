@@ -19,6 +19,7 @@ const DEV_TUNING_PATH := "user://bauhaus_gp_dev_tuning.json"
 const BASE_CAM_POS := Vector3(0.0, 92.0, 102.0)
 const BASE_CAM_TARGET := Vector3(0.0, 0.0, -3.0)
 const BASE_CAM_FOV := 33.5
+const CLIMB_FOV := 45.0 # wide enough for valley and horizon
 const DEFAULT_CAM_HEIGHT := 44.0
 const DEFAULT_CAM_DIST := 48.0
 const DEFAULT_CAM_ZOOM := 0.14
@@ -72,6 +73,7 @@ var weather: String = "clear"
 var cam_fov_override: float = BASE_CAM_FOV
 var cam_height_override: float = DEFAULT_CAM_HEIGHT
 var cam_dist_override: float = DEFAULT_CAM_DIST
+var _cam_grade: float = 0.0
 var cam_zoom_strength: float = DEFAULT_CAM_ZOOM
 var _dev_overlay: CanvasLayer = null
 
@@ -831,6 +833,9 @@ func _light_mountain() -> void:
 	sky_mat.ground_horizon_color = haze
 	sky_mat.ground_bottom_color = haze.darkened(0.30)
 	key_sun.rotation_degrees.x = minf(key_sun.rotation_degrees.x, -44.0)
+	if track != null and track.mountain_view != null:
+		var sun: Color = Color("#3A4A6A") if night else Color.WHITE.lerp(key_sun.light_color, 0.5)
+		track.mountain_view.set_light(haze, sun, key_sun.basis.z, world_env.fog_density)
 	if not night:
 		world_env.ambient_light_energy *= 2.2
 		_base_ambient_energy = world_env.ambient_light_energy
@@ -1538,7 +1543,9 @@ func _update_height_weather() -> void:
 		return
 	var up: float = clampf(player_car.ground_y / maxf(track.points[-1].y, 1.0), 0.0, 1.0)
 	if weather == "fog":
-		world_env.fog_density = lerpf(0.0155, 0.0035, up)
+		world_env.fog_density = lerpf(0.0155, 0.0022, up)
+		if track.mountain_view != null:
+			track.mountain_view.set_fog(world_env.fog_density)
 	if track.spec.has("snow_line"):
 		snow_particles.emitting = weather == "snow" or player_car.ground_y > float(track.spec["snow_line"])
 
@@ -1589,7 +1596,7 @@ func _update_camera(delta: float) -> void:
 			lead = lead.normalized() * 4.5
 		var raw_target: Vector3 = car_xyz + lead
 		if is_portrait_view:
-			raw_target += Vector3(0.0, 0.0, -portrait_cam_lead).rotated(Vector3.UP, _cam_yaw) # car sits lower, more road above it
+			raw_target += Vector3(0.0, 0.0, -portrait_cam_lead).rotated(Vector3.UP, _cam_yaw) + Vector3(0.0, 3.0 if mode == GameMode.HILL else 0.0, 0.0) # car sits lower, more road above it
 		elif mode == GameMode.HILL:
 			raw_target += Vector3(0.0, 1.0, -7.0).rotated(Vector3.UP, _cam_yaw)
 		_rally_cam_target = _rally_cam_target.lerp(raw_target, 1.0 - exp(-5.0 * delta))
@@ -1605,7 +1612,9 @@ func _update_camera(delta: float) -> void:
 		_cam_yaw = lerp_angle(_cam_yaw, _cam_yaw_target(is_portrait_view), 1.0 - exp(-(3.4 if climb else (portrait_cam_speed if track.is_rally_stage else 4.6)) * delta))
 		var base_off := Vector3(0.0, cam_height_override, cam_dist_override)
 		if climb: # lower and further back: the road rises in front of the car instead of lying flat below it
-			base_off *= Vector3(1.0, 0.62, 1.10) if is_portrait_view else Vector3(1.0, 0.56, 1.14)
+			# The steeper, the lower the camera: ramps stand up in front of the car and the road reaches above the horizon
+			_cam_grade = lerpf(_cam_grade, clampf(player_car.grade, 0.0, 0.45), 1.0 - exp(-2.0 * delta))
+			base_off = Vector3(0.0, 15.5 - 14.0 * _cam_grade, 43.0) if is_portrait_view else Vector3(0.0, 16.0 - 14.0 * _cam_grade, 41.0)
 		var desired_pos: Vector3 = _rally_cam_target + base_off.rotated(Vector3.UP, _cam_yaw) * zoom_mult + shake
 		if climb:
 			_sight_i = (_sight_i + 1) % _sight.size()
@@ -1618,7 +1627,9 @@ func _update_camera(delta: float) -> void:
 		camera.position = camera.position.lerp(desired_pos, 1.0 - exp(-5.8 * delta))
 		if climb:
 			camera.position.y = maxf(camera.position.y, track.terrain_height(camera.position.x, camera.position.z) + 3.0)
-		camera.fov = cam_fov_override
+		camera.fov = CLIMB_FOV if climb else cam_fov_override
+		camera.far = 1700.0 if climb else 520.0
+		camera.near = 2.5 if climb else 1.0 # keeps thin layers on the road apart despite the long view
 		camera.look_at(_rally_cam_target, Vector3.UP)
 		if ambient_motes:
 			ambient_motes.position = Vector3(_rally_cam_target.x, _rally_cam_target.y + 8.0, _rally_cam_target.z)

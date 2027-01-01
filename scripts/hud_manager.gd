@@ -485,6 +485,7 @@ var _finish_rows: VBoxContainer
 var _pause_root: Control
 var _mute_btn: Button
 var _touch_btn: Button
+var _assist_btn: Button
 var _touch_ui_on: bool = false
 var _menu_box: PanelContainer
 var _menu_kicker: Label
@@ -1431,7 +1432,13 @@ func _build_settings() -> void:
 		Haptics.pulse(0.7, 0.15)
 	)
 	_refresh_vibration_btn()
-	for tb: Button in [_mute_btn, _music_btn, _touch_btn, _vib_btn]:
+	_assist_btn = _make_button("", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
+	_assist_btn.pressed.connect(func():
+		DriveAssist.set_enabled(not DriveAssist.is_enabled())
+		_refresh_assist_btn()
+	)
+	_refresh_assist_btn()
+	for tb: Button in [_mute_btn, _music_btn, _touch_btn, _assist_btn, _vib_btn]:
 		tb.custom_minimum_size = Vector2(124, 48)
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		(toggles if tb == _mute_btn or tb == _music_btn else toggles2).add_child(tb)
@@ -1530,6 +1537,9 @@ func close_help() -> void:
 
 func set_music_label(text: String) -> void:
 	_music_btn.text = text
+
+func _refresh_assist_btn() -> void:
+	_assist_btn.text = "FAHRHILFE: AN" if DriveAssist.is_enabled() else "FAHRHILFE: AUS"
 
 func _refresh_vibration_btn() -> void:
 	_vib_btn.text = "VIBRATION: AN" if Haptics.is_enabled() else "VIBRATION: AUS"
@@ -1701,7 +1711,7 @@ func _get_active_nav_buttons() -> Array[Button]:
 		out.append_array(_help_btns)
 		out.append(_help_back_btn)
 	elif _settings_root and _settings_root.visible:
-		out.append_array([_mute_btn, _music_btn, _touch_btn])
+		out.append_array([_mute_btn, _music_btn, _touch_btn, _assist_btn])
 		if _vib_btn.visible:
 			out.append(_vib_btn)
 		out.append_array(_gfx_btns)
@@ -2435,6 +2445,9 @@ func set_touch_ui_state(touch_on: bool) -> void:
 	_touch_ui_on = touch_on
 	if _touch_btn:
 		_touch_btn.text = "TOUCH: AN" if touch_on else "TOUCH: AUS"
+	DriveAssist.touch_on = touch_on
+	if _assist_btn:
+		_refresh_assist_btn()
 	_apply_responsive_layout()
 
 func _is_mobile_mode() -> bool:
@@ -2738,7 +2751,7 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_gfx_lbl, 28 if is_port else (18 if is_mob else 12))
 	_set_fs(_settings_open_btn, 28 if is_port else (19 if is_mob else 13))
 	_settings_open_btn.custom_minimum_size = Vector2(0.0, 74.0 if is_port else (52.0 if is_mob else 36.0))
-	for tb: Button in [_mute_btn, _music_btn, _touch_btn, _vib_btn]:
+	for tb: Button in [_mute_btn, _music_btn, _touch_btn, _assist_btn, _vib_btn]:
 		_set_fs(tb, 38 if is_port else (26 if is_mob else 15))
 		tb.custom_minimum_size = Vector2(300.0, 112.0) if is_port else (Vector2(190.0, 74.0) if is_mob else Vector2(124.0, 48.0))
 	for gb: Button in _gfx_btns:
