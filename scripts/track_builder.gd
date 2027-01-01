@@ -94,6 +94,7 @@ const JOKER_ROAD_DROP := 0.014 # lies slightly lower, so both roads never flicke
 var joker: TrackBuilder = null
 var joker_from: float = 0.0
 var joker_to: float = 0.0
+var joker_side: float = 1.0 # 1 = turns off to the right, -1 = to the left
 var _main: TrackBuilder = null # set on the joker road itself
 var _joker_ctrl: Array[Vector3] = []
 var _bounds := Rect2()
@@ -377,6 +378,8 @@ func _build_joker_line() -> void:
 	joker._prepare_stage_rivers()
 	joker._build_spline_chunks()
 	joker._read_surfaces()
+	var split := sample_at_s(joker_from)
+	joker_side = signf(((joker.sample_at_s(30.0)["pos"] as Vector3) - (split["pos"] as Vector3)).dot(split["normal"]))
 	_far_heights.append_array(joker._far_heights)
 	for p: Vector3 in joker.points:
 		_bounds = _bounds.expand(Vector2(p.x, p.z))

@@ -1517,9 +1517,7 @@ func _joker_note() -> Dictionary:
 	var gap: float = track.joker_from - player_car.current_s
 	if gap < 0.0 or gap > 90.0:
 		return { "active": false }
-	var ahead: Vector3 = track.joker.sample_at_s(30.0)["pos"]
-	var q := track.sample_at_s(track.joker_from)
-	var right: bool = (ahead - (q["pos"] as Vector3)).dot(q["normal"] as Vector3) > 0.0
+	var right: bool = track.joker_side > 0.0
 	var last: bool = player_car.lap >= player_car.total_laps
 	return { "active": true, "kind": "JOKER", "dir": 1 if right else -1, "grade": 1 if last else 5, "label": "JOKER " + ("RECHTS" if right else "LINKS") + ("!" if last else ""), "dist": int(gap) }
 

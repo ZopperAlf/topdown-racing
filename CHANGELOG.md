@@ -2,6 +2,10 @@
 
 ## Unreleased (2026-12-31)
 
+### Rallye-Cross: Gegner an der Joker-Strecke (2027-01-01)
+- Gegner halten an Abzweigung und Einmündung der Joker-Strecke Abstand und sind langsamer, statt hineinzurutschen (vor allem Canyon-Ring).
+- Auf der Joker-Strecke bremsen sie vor engen Kurven und vor der Ausfahrt und fangen das Auto danach erst ab.
+
 ### Großer Umbau: Rallye, Rallye-Cross, Bergrennen (2027-01-01)
 - **Neue Modi:** Rallye, Rallye-Cross, Bergrennen und Zufallsmodus. Rennen, Zeitfahren und der alte GP-Kurs sind entfallen.
 - **28 Strecken** im neuen Katalog (`scripts/track_catalog.gd`), Auswahl im Menü nach Biom:

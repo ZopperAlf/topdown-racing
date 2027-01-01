@@ -119,6 +119,7 @@ var lane_lat: float = 0.0 # sideways position on the road, kept for the other dr
 var _ai_pass_side: float = 0.0
 var _ai_mistake_t: float = 0.0
 var _ai_lost_t: float = 0.0
+var _ai_rejoin_t: float = 0.0 # > 0 shortly after leaving the joker road
 var _ai_in_corner: bool = false
 
 # Visual nodes
@@ -874,7 +875,17 @@ func _compute_ai_input(delta: float) -> Dictionary:
 		if to_block > -3.0 and to_block < 20.0 + speed * 0.5 and not on_joker:
 			aim = -float(b["side"]) * 3.4 + clampf(make_room, -1.0, 1.0)
 			break
-	if _ai_mistake_t > 0.0:
+	# Staying on the main road: keep clear of both open junctions, else a slide ends in the joker lap
+	_ai_rejoin_t = 1.6 if on_joker else maxf(_ai_rejoin_t - delta, 0.0)
+	var passing_split := false
+	if track.joker != null and not take_joker and _ai_rejoin_t <= 0.0:
+		for junction: float in [track.joker_from, track.joker_to]:
+			passing_split = passing_split or (current_s > junction - 50.0 and current_s < junction + 24.0)
+	if passing_split:
+		aim = -track.joker_side * 3.4 + clampf(make_room, -1.5, 1.5)
+	elif _ai_rejoin_t > 0.0 and not on_joker:
+		aim = clampf(lane_lat * 0.7, -4.0, 4.0) # settle first, no swerve across the road
+	if _ai_mistake_t > 0.0 and not passing_split:
 		_ai_mistake_t -= delta
 		aim = -inside * 3.6
 	var target_pos: Vector3 = (ahead["pos"] as Vector3) + (ahead["normal"] as Vector3) * clampf(aim, -5.4, 5.4)
@@ -906,6 +917,15 @@ func _compute_ai_input(delta: float) -> Dictionary:
 	elif absf(angle_err) > 0.95:
 		throttle = 0.5
 		want_brake = velocity.dot(get_forward_vec()) > 7.0 # braking at a standstill would be reverse gear
+	if passing_split and curv > 0.02 and speed > 24.0:
+		throttle = 0.0
+		want_brake = absf(steer) < 0.28 or speed > 28.0 # braking while steering would start a slide
+	if on_joker and curv > 0.03 and speed > 25.0:
+		throttle = 0.0
+		want_brake = absf(steer) < 0.28
+	if on_joker and joker_s > track.joker.total_length - 45.0 and speed > 20.0:
+		throttle = 0.0
+		want_brake = absf(steer) < 0.35 # rejoin under control, above all on mud
 	if take_joker and not on_joker and current_s > track.joker_from - 42.0 and speed > 19.0:
 		throttle = 0.0
 		want_brake = true # the turn-off is sharp
