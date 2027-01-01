@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://c4bqfgy2ay2p8"
-path="res://.godot/imported/ui_podium.wav-b26fecdae37e9fa0344b9e0a7883e2fb.sample"
+uid="uid://n7qs2ag30ol1"
+path="res://.godot/imported/amb_husky_3.wav-2d170bb04dda13e8f929e79186627353.sample"
 
 [deps]
 
-source_file="res://assets/sfx/ui_podium.wav"
-dest_files=["res://.godot/imported/ui_podium.wav-b26fecdae37e9fa0344b9e0a7883e2fb.sample"]
+source_file="res://assets/sfx/amb_husky_3.wav"
+dest_files=["res://.godot/imported/amb_husky_3.wav-2d170bb04dda13e8f929e79186627353.sample"]
 
 [params]
 

@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://b0knouu0vk534"
-path="res://.godot/imported/ui_win.wav-9975c72eff2982f07b97f1824f31e81a.sample"
+uid="uid://cjhu3nlt0wmw0"
+path="res://.godot/imported/amb_camel_2.wav-17a63926261a764367f66c25ee6fcc70.sample"
 
 [deps]
 
-source_file="res://assets/sfx/ui_win.wav"
-dest_files=["res://.godot/imported/ui_win.wav-9975c72eff2982f07b97f1824f31e81a.sample"]
+source_file="res://assets/sfx/amb_camel_2.wav"
+dest_files=["res://.godot/imported/amb_camel_2.wav-17a63926261a764367f66c25ee6fcc70.sample"]
 
 [params]
 

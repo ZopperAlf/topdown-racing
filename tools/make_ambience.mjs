@@ -39,7 +39,9 @@ loop('jungle', 9, 0.07, (n, L) => { const a = curve(L, 7), b = curve(L, 6), c = 
 	for (let i = 0; i < n; i++) { const t = i / SR; c[i] = Math.sin(TAU * Math.round(4400 * L) / L * t) * (0.55 + 0.45 * Math.sin(TAU * Math.round(62 * L) / L * t)) * a(t) ** 2 + 0.6 * Math.sin(TAU * Math.round(3350 * L) / L * t) * (0.5 + 0.5 * Math.sin(TAU * Math.round(23 * L) / L * t)) ** 3 * b(t) ** 2; }
 	return mix([c, 0.55], [svf(noise(n), t => 3900 + 500 * a(t), 2.5), t => 0.25 * a(t)], [svf(noise(n), 260, 0.8, 'lp'), 0.5]); });
 // ---------- calls: [start, length, pitch curve u -> Hz, loudness, overtones, roughness] ----------
+const calls = []; // remembered for the variants at the end of this file
 function call(name, len, rms, notes, { pan = 0, far = 0.5, cut = 7000 } = {}) {
+	calls.push([name, len, rms, notes, { pan, far, cut }]);
 	const n = Math.round(len * SR); let dry = new Float32Array(n);
 	for (const [at, dur, f, g = 1, over = 0.12, rough = 0] of notes) { let ph = 0, r = 0; const s = Math.round(at * SR), m = Math.round(dur * SR);
 		for (let i = 0; i < m && s + i < n; i++) { const u = i / m; r += (ns() - r) * 0.12; ph += TAU * f(u) * (1 + rough * r) / SR; const e = Math.sin(Math.PI * Math.min(1, u * 1.02)) ** 0.7; dry[s + i] += (Math.sin(ph) + over * Math.sin(2 * ph) + over * 0.6 * Math.sin(3 * ph) + (rough ? rough * 1.5 * Math.sin(ph * 4) + rough * r * 2 : 0)) * e * g; } }
@@ -100,3 +102,9 @@ stereo('crowd_gasp', 0.12, people(1.6, 34, u => 0.02 + 0.16 * u, u => 0.55 + 0.5
 { const o = cheer(3.0, 38); for (let t = 0.05; t < 2.6; t += 0.14) clap(o, t + 0.05 * rnd(), 3.2); whistle(o, 0.25, 0.7, u => u < 0.55 ? 1900 + 1500 * u : 2725 - 1700 * (u - 0.55), 1.3); whistle(o, 1.35, 0.55, u => 2100 + 900 * Math.sin(Math.PI * u), 0.9); stereo('crowd_regenwald', 0.10, o); } // applause and whistles
 { const o = cheer(3.6, 22), d = play('', 3.6, 0, 0, 0, darbuka(0.05, 2, 3.4)); for (let i = 0; i < o.length; i++) o[i] += d[i]; for (const [at, dur, f, g] of [[0.3, 1.5, 980, 1.1], [0.55, 1.7, 1120, 0.8], [1.9, 1.3, 1040, 0.9]]) { let ph = 0; const s = Math.round(at * SR), m = Math.round(dur * SR); for (let i = 0; i < m && s + i < o.length; i++) { const u = i / m, trill = Math.sin(TAU * 11.5 * i / SR); ph += f * (1 + 0.09 * trill) / SR; o[s + i] += (Math.sin(TAU * ph) + 0.35 * Math.sin(2 * TAU * ph)) * (0.55 + 0.45 * trill) * Math.min(1, u * 10, (1 - u) * 5) * g; } } stereo('crowd_wueste', 0.10, o); } // drum and trilling voices
 { const o = cheer(3.4, 30), hits = []; for (const f of [610, 745, 890, 1010]) for (let t = 0.05 + 0.2 * rnd(); t < 2.7; t += 0.19 + 0.06 * rnd()) hits.push(['bell', t, f, 1.3]); const b = play('', 3.4, 0, 0, 0, hits); for (let i = 0; i < o.length; i++) o[i] += b[i]; stereo('crowd_schneenacht', 0.10, o); } // cowbells like at a ski race
+// ---------- two more versions of every animal: other pitch, pace and distance, sometimes the last notes are missing ----------
+for (const [name, len, rms, notes, o] of calls.filter(c => !RETIRED.includes(c[0]))) for (const v of [2, 3]) {
+	const pitch = (v === 2 ? 0.93 : 1.07) * (0.98 + 0.04 * rnd()), pace = (v === 2 ? 1.1 : 0.92) * (0.97 + 0.06 * rnd()), last = Math.max(...notes.map(n => n[0]));
+	const some = notes.filter(n => v === 2 || n[0] === 0 || n[0] < last * 0.7).map(([at, dur, f, g = 1, ...more]) => { const p = pitch * (0.985 + 0.03 * rnd()); return [at * pace, dur * (0.92 + 0.16 * rnd()), u => f(u) * p, g * (0.75 + 0.35 * rnd()), ...more]; });
+	call(`${name}_${v}`, len * Math.max(1, pace), rms, some, { ...o, pan: -o.pan * (0.6 + 0.5 * rnd()), far: Math.min(1, o.far * (0.85 + 0.3 * rnd())) });
+}

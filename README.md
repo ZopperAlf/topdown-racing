@@ -8,7 +8,7 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 - **Bergrennen** — vier Pässe, nur bergauf, Kurve auf Kurve mit Steinschlag, gegen die Uhr.
 - **Zufallsmodus** — neue Strecke bei jedem Start, von Checkpoint zu Checkpoint auf Zeit. Die **Tagesstrecke** ist an einem Datum für alle dieselbe.
 
-**Strecken:** Breite und enge Abschnitte wechseln sich ab, stellenweise fehlt die Leitplanke. Am Rand stehen Zuschauer, die fotografieren und zur Seite springen. Jedes Land hat eigene Häuser, Tiere und Klänge.
+**Strecken:** Breite und enge Abschnitte wechseln sich ab, stellenweise fehlt die Leitplanke. Dort stehen Zuschauer wie zu Zeiten der Gruppe B auf der Strecke und springen erst kurz vor dem Auto zur Seite. Jedes Land hat eigene Häuser, Tiere und Klänge.
 
 **Karriere:** Am Anfang ist die Rallye in Schweden frei. Jede neue Medaille bringt Münzen (Bronze 1, Silber 2, Gold 5 Punkte), in allen Modi. Im Menü **Freischaltungen** kaufst du damit weitere Modi, Länder und Autos (Preise in `scripts/career.gd`).
 

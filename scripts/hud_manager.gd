@@ -22,8 +22,10 @@ signal music_toggled
 signal tune_stepped
 signal tune_tried(id: String)
 signal tune_preview_ended
+signal unlock_armed(id: String)
 signal restart_pressed
 signal menu_pressed
+signal next_pressed
 signal resume_pressed
 signal mute_toggled
 signal touch_toggled
@@ -545,6 +547,7 @@ var _br_box: VBoxContainer
 var _min_font: int = 0 # smallest readable font on phones (viewport units)
 var _min_tap: float = 0.0 # smallest comfortable touch target (viewport units)
 var _finish_buttons: Array[Button] = []
+var cards := TitleCards.new()
 var _pause_buttons: Array[Button] = []
 var _pacenote_panel: PanelContainer
 var _pacenote_icon: PaceNoteIcon
@@ -579,6 +582,7 @@ func _ready() -> void:
 	_build_finish()
 	_build_pause()
 	_build_settings()
+	add_child(cards)
 	_build_loading()
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
@@ -1458,13 +1462,17 @@ func _build_finish() -> void:
 	var b_menu := _make_button("MENÜ", Color(0.22, 0.25, 0.30, 0.92), BauhausPalette.CREAM, 17)
 	b_menu.custom_minimum_size = Vector2(200, 48)
 	b_menu.pressed.connect(func(): menu_pressed.emit())
+	var b_next := _make_button("NÄCHSTE ETAPPE", BauhausPalette.YELLOW, BauhausPalette.INK, 17)
+	b_next.pressed.connect(func(): next_pressed.emit())
+	row_btns.add_child(b_next)
 	row_btns.add_child(b_again)
 	row_btns.add_child(b_menu)
-	_finish_buttons = [b_again, b_menu]
-	b_again.focus_neighbor_right = b_menu.get_path()
-	b_again.focus_neighbor_left = b_menu.get_path()
-	b_menu.focus_neighbor_left = b_again.get_path()
-	b_menu.focus_neighbor_right = b_again.get_path()
+	_finish_buttons = [b_again, b_menu, b_next]
+
+## Button for the next track on the result screen; empty text: there is none.
+func set_next(text: String) -> void:
+	_finish_buttons[2].visible = text != ""
+	_finish_buttons[2].text = text
 
 func _build_pause() -> void:
 	_pause_root = Control.new()
@@ -1887,6 +1895,7 @@ func _press_item(i: int, id: String, title: String) -> void:
 	if Career.is_open(id, _save):
 		_unlock_info.text = "%s ist schon frei." % title
 	elif _unlock_armed == i:
+		unlock_armed.emit(id)
 		_unlock_info.text = "Noch einmal drücken: %s für %d Punkte freischalten." % [title, Career.price(id)]
 	else:
 		_unlock_info.text = "Für %s fehlen dir noch %d Punkte." % [title, Career.price(id) - _save.points]
@@ -2220,6 +2229,9 @@ func _move_focus_dir(dir: Vector2) -> void:
 		var delta_v: Vector2 = b.get_global_rect().get_center() - cur_c
 		var fwd: float = delta_v.dot(nd)
 		var side: float = absf(delta_v.dot(perp))
+		if nd.y != 0.0: # up and down: buttons that overlap count as straight above each other, wide ones too
+			var br: Rect2 = b.get_global_rect()
+			side = side * 0.05 + maxf(0.0, maxf(br.position.x - cur_r.end.x, cur_r.position.x - br.end.x))
 		if fwd > 8.0:
 			var score: float = fwd + side * 2.2
 			var r: Rect2 = b.get_global_rect()
@@ -2509,6 +2521,7 @@ func _rebuild_preview_car(spec: Dictionary) -> void:
 		_preview_car_holder.add_child(car)
 
 func _process(delta: float) -> void:
+	cards.in_menu = _menu_root != null and _menu_root.visible
 	if _menu_input_guard > 0.0:
 		_menu_input_guard = maxf(_menu_input_guard - delta, 0.0)
 	if _joy_nav_dir != Vector2.ZERO:
@@ -2552,7 +2565,16 @@ func format_time(t: float) -> String:
 	var cs := int(fmod(t * 100.0, 100.0))
 	return "%02d:%02d.%02d" % [mins, secs, cs]
 
+## While the title card of a new country is on, everything else steps back.
+func set_reveal(on: bool) -> void:
+	# Not hidden but invisible: drawing all of it for the first time takes web browsers a moment, better now than later
+	_hud_root.modulate.a = 0.004 if on else 1.0
+	_countdown_panel.modulate.a = 0.004 if on else 1.0
+	if not on:
+		cards.hide_land()
+
 func show_menu() -> void:
+	set_reveal(false)
 	_menu_root.visible = true
 	_hud_root.visible = false
 	_finish_root.visible = false
@@ -2816,7 +2838,7 @@ func show_finish(title: String, subtitle: String, standings: Array[Dictionary], 
 	_joy_r2_held = _is_any_r2_pressed() # only block if player is still holding R2 across finish!
 	_reset_joy_nav()
 	if not _finish_buttons.is_empty():
-		_finish_buttons[0].call_deferred("grab_focus")
+		_finish_buttons[2 if _finish_buttons[2].visible else 0].call_deferred("grab_focus")
 
 ## Also called again while the table is open, each time a rival arrives.
 func fill_finish_rows(standings: Array[Dictionary], is_tt: bool) -> void:
@@ -2991,6 +3013,7 @@ func set_ai_cars(indices: Array[int]) -> void:
 
 func set_touch_ui_state(touch_on: bool) -> void:
 	_touch_ui_on = touch_on
+	cards.touch = touch_on
 	if _touch_btn:
 		_touch_btn.text = "TOUCH: AN" if touch_on else "TOUCH: AUS"
 	DriveAssist.touch_on = touch_on
@@ -3328,7 +3351,7 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_finish_note, 42 if is_port else (28 if is_mob else 18))
 	for fb: Button in _finish_buttons:
 		_set_fs(fb, 42 if is_port else (27 if is_mob else 17))
-		fb.custom_minimum_size = Vector2(500.0, 112.0) if is_port else (Vector2(300.0, 74.0) if is_mob else Vector2(200.0, 48.0))
+		fb.custom_minimum_size = Vector2(430.0, 112.0) if is_port else (Vector2(300.0, 74.0) if is_mob else Vector2(200.0, 48.0))
 
 	_set_fs(_pause_title_lbl, 66 if is_port else (50 if is_mob else 34))
 	for pb: Button in _pause_buttons:

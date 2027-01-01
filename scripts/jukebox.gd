@@ -57,6 +57,11 @@ func unlocked(id: String) -> void:
 		preview = id
 		fetch(id)
 
+## The menu page was closed. A tune that has just been unlocked plays on until the next race, which starts with it.
+func end_preview() -> void:
+	if not _fresh.has(preview):
+		preview = ""
+
 ## Next entry of the list; in a race it is heard at once, in the menu as a preview.
 func step(in_menu: bool) -> void:
 	var all := options()
@@ -73,10 +78,10 @@ func step(in_menu: bool) -> void:
 func pick() -> void:
 	if choice == STANDARD or open.is_empty():
 		current = ""
+	elif not _fresh.is_empty():
+		current = _fresh.pop_back() # the newest one, it is playing already
 	elif choice != MIX:
 		current = choice
-	elif not _fresh.is_empty():
-		current = _fresh.pop_front()
 	else:
 		var pool: Array[String] = [""]
 		pool.append_array(open)

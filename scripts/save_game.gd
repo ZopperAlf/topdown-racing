@@ -15,6 +15,7 @@ var parts: Array = [] # bought in the workshop, see CarParts.key()
 var builds: Dictionary = {} # car id -> { slot: option }
 var _medals: Dictionary = {} # best medal already paid per track, not derived from the times: those are older than the career
 var car_medals: Dictionary = {} # car id -> { track key: best medal of this car }, only shown, coins are paid per track
+var seen_lands: Array = [] # countries whose title card has been shown
 var daily: Dictionary = {} # { date, metres, rest }
 var _times: Dictionary = {}
 var _places: Dictionary = {}
@@ -116,11 +117,12 @@ func load_file() -> void:
 	car_medals = d.get("car_medals", {})
 	parts = d.get("parts", [])
 	builds = d.get("builds", {})
+	seen_lands = d.get("seen_lands", [])
 
 func store() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({ "times": _times, "places": _places, "champs": _champs, "daily": daily, "points": points, "unlocked": unlocked, "medals": _medals, "car_medals": car_medals, "parts": parts, "builds": builds }))
+		f.store_string(JSON.stringify({ "times": _times, "places": _places, "champs": _champs, "daily": daily, "points": points, "unlocked": unlocked, "medals": _medals, "car_medals": car_medals, "parts": parts, "builds": builds, "seen_lands": seen_lands }))
 		f.close()
 
 func _take_over_old_results() -> void:

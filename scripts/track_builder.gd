@@ -3309,10 +3309,6 @@ func _place_scenic_props() -> void:
 		add_child(mountain_view)
 		mountain_view.setup(_bounds, points[-1].y, spec["biome"], float(spec["cliff"]), hash(str(spec["id"])))
 
-	crowd = Crowd.new()
-	add_child(crowd)
-	crowd.setup(self, biome, stands, clampf(tree_scale, 0.6, 1.0))
-
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2026 + hash(str(spec["id"])) % 10000
 	var area := _bounds.grow_individual(68.0, 55.0, 68.0, 35.0)
@@ -3418,6 +3414,10 @@ func _place_scenic_props() -> void:
 
 	for kind: String in sets:
 		_add_in_slices(_scenery_parts(kind), sets[kind], veg_shadow or kind in BUILDINGS)
+
+	crowd = Crowd.new() # last, the spectators keep clear of everything that stands around
+	add_child(crowd)
+	crowd.setup(self, biome, stands, clampf(tree_scale, 0.6, 1.0), sets)
 
 func _scenery_parts(kind: String) -> Array[Dictionary]:
 	var files := { "pine": "prop_pine", "birch": "prop_birch", "rock": "prop_boulder" }

@@ -1,5 +1,17 @@
 # Changelog
 
+## Zuschauer wie in der Gruppe B, nächste Etappe, mehr Abwechslung im Klang (2027-01-01)
+
+- **Zuschauer auf der Strecke:** Wo die Leitplanke fehlt, stehen viel mehr Leute, ein Drittel davon auf der Fahrbahn. Die Gasse öffnet sich erst kurz vor dem Auto, und danach gehen sie zurück. Überfahren wird niemand, und um Hindernisse bleibt Platz, damit man sie gut sieht.
+- **Podeste und Leitplanken:** Wer auf einem Podest oder einer Tribüne steht, bleibt oben und duckt sich, wenn ein Auto vorbeirast. Niemand springt mehr über Leitplanken, Steine, Bäume, Zäune oder andere Hindernisse.
+- **Neues Land:** Wer ein Land zum ersten Mal fährt, bekommt eine Titel-Einblendung, während die Kamera die Strecke entlang zum Auto fliegt. Eine beliebige Taste überspringt sie.
+- **Now playing:** Beginnt ein neues Stück, zeigt ein kleines Banner den Titel. Die beiden Standardstücke heißen jetzt SCHOTTERPISTE (Rallye) und ERSTE KURVE (Rundkurs).
+- **Medaillenklänge:** Gold, Silber und Bronze haben eigene kurze Chip-Klänge im Atari-Stil, je zwei Versionen. Freischaltungen klingen passend dazu. Erzeugt von `tools/make_ui.mjs`.
+- **Nächste Etappe:** Nach dem Ziel gibt es den Knopf NÄCHSTE ETAPPE, und im Menü ist sie schon ausgewählt. Nach der letzten Etappe eines Landes geht es im nächsten freien Land weiter. Im Rallye-Cross und beim Bergrennen funktioniert es genauso.
+- **Menüsteuerung:** Nach oben und unten springt die Auswahl jetzt zur Zeile direkt darüber oder darunter und überspringt nichts mehr.
+- **Neue Musikstücke** laufen beim Freischalten sofort an, spielen nach dem Schließen der Seite weiter und eröffnen das nächste Rennen. Online lädt das Stück schon beim ersten Drücken.
+- **Mehr Abwechslung:** Jedes Tier hat drei Versionen. Landung, Wasser, Aufpralle, Sprünge und Boost klingen jedes Mal etwas anders.
+
 ## Zuschauer, Länder und neue Streckenbreiten (2027-01-01)
 
 - **Zuschauer** stehen an offenen Stellen direkt an der Strecke, auf Podesten hinter der Leitplanke und auf Tribünen. Sie winken, schwenken Landesflaggen und fotografieren mit Blitz. Fährst du auf sie zu, springen sie zur Seite (`scripts/crowd.gd`, `scripts/spectator_kit.gd`).

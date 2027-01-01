@@ -23,7 +23,7 @@ static func pages() -> Array:
 		["RALLYE", [
 			["Darum geht es", "Fahre allein von A nach B, so schnell du kannst. Es gibt vier Länder mit je fünf Etappen: Schweden, Wales, Marokko und Norwegen."],
 			["Checkpoints", "An jedem Checkpoint siehst du, wie viel schneller oder langsamer du als bei deiner Bestzeit bist. Der durchsichtige Geist fährt deine beste Fahrt nach, abschalten kannst du ihn in den Einstellungen."],
-			["Engstellen und offene Stellen", "Die Straße wird mal breiter, mal enger. Wo die Leitplanke fehlt, bremst dich die Wiese, und dahinter liegt der Graben. Die Zuschauer springen rechtzeitig zur Seite."],
+			["Engstellen und offene Stellen", "Die Straße wird mal breiter, mal enger. Wo die Leitplanke fehlt, bremst dich die Wiese, und dahinter liegt der Graben. Dort stehen Zuschauer mitten auf der Strecke und springen erst kurz vor dir zur Seite."],
 			["Meisterschaft", "Alle fünf Etappen eines Landes hintereinander, die Zeiten werden addiert. Ein Neustart kostet %d Strafsekunden." % int(RallyProgress.RESTART_PENALTY)],
 		]],
 		["RALLYE-CROSS", [
@@ -47,7 +47,7 @@ static func pages() -> Array:
 			["Freischaltungen", "Am Anfang sind SCHWEDEN, FIRTH und VALENZA frei. Weitere Modi, Länder und Autos kaufst du im Hauptmenü unter FREISCHALTUNGEN."],
 		]],
 		["EXTRAS", [
-			["Musik", "Jeder neue Modus und jedes neue Land bringt ein Musikstück mit. Im Rennen laufen alle gemischt, in den Einstellungen kannst du dein Lieblingsstück festlegen."],
+			["Musik", "Jeder neue Modus und jedes neue Land bringt ein Musikstück mit, das sofort läuft. Im Rennen laufen alle gemischt, in den Einstellungen kannst du dein Lieblingsstück festlegen."],
 			["Werkstatt", "Unter WERKSTATT im Hauptmenü kaufst du Lackierungen, Felgen, Spoiler, Anbauteile und Hupen für deine Autos. Anprobieren und Probehupen ist gratis, Felgen gelten für alle Autos. Nichts davon macht das Auto schneller."],
 			["Speichern", "Zeiten, Punkte, Freischaltungen und Umbauten werden auf diesem Gerät gespeichert. Löschst du die Browserdaten, sind sie weg."],
 		]],

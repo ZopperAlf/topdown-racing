@@ -109,6 +109,9 @@ var best_endurance_cps: int = 0
 var endurance_time_left: float = 0.0
 var _time_tick: int = 0 # last full second heard, for the closing countdown
 var _rally_cam_target: Vector3 = Vector3.ZERO
+const STANDARD_TUNES := { "rally": "SCHOTTERPISTE", "race": "ERSTE KURVE" }
+var _reveal_wait: int = 0 # frames before it begins: the camera stays at the car until _prewarm() has drawn everything
+var _reveal_t: float = -1.0 # >= 0: the title card of a new country is on, the camera flies back along the road to the car
 var _cam_zoom_smooth: float = 0.0
 var _cam_relief: float = 0.0
 # Mountain roads: how far the camera has to rise so that no slope hides the car, one spot is checked per frame
@@ -180,6 +183,7 @@ func _ready() -> void:
 	hud.restart_pressed.connect(_restart_current)
 	_randomize_ai_cars()
 	hud.menu_pressed.connect(_return_to_menu)
+	hud.next_pressed.connect(_start_next)
 	hud.resume_pressed.connect(_toggle_pause)
 	hud.mute_toggled.connect(_toggle_mute)
 	hud.music_toggled.connect(func():
@@ -203,7 +207,13 @@ func _ready() -> void:
 		if sound.jukebox.preview == id:
 			hud.show_tune_state(id, ok)
 	)
-	hud.tune_preview_ended.connect(func(): sound.jukebox.preview = "")
+	hud.tune_preview_ended.connect(sound.jukebox.end_preview)
+	sound.tune_started.connect(func(id: String): # the menu theme after every race would be too much
+		hud.cards.now_playing(Career.TUNES.get(id, STANDARD_TUNES.get(id, "")))
+	)
+	hud.unlock_armed.connect(func(id: String): # start loading before the second press, then the tune is there at once
+		if Career.tune_of(id) != "":
+			sound.jukebox.fetch(Career.tune_of(id)))
 	sound.jukebox.chosen_changed.connect(func(): hud.set_tune_label(sound.jukebox.label(), not sound.jukebox.open.is_empty()))
 	sound.jukebox.set_open(Career.open_tunes(save))
 	hud.touch_toggled.connect(_toggle_touch_controls)
@@ -307,7 +317,7 @@ func _active_ghost() -> GhostRecorder:
 
 func _on_unlock_requested(id: String) -> void:
 	if Career.buy(id, save):
-		sound.play_result("podium")
+		sound.play_result("unlock")
 		sound.jukebox.set_open(Career.open_tunes(save))
 		sound.jukebox.unlocked(Career.tune_of(id))
 		_sync_menu_track()
@@ -343,12 +353,12 @@ func _on_code_entered(code: String) -> void:
 		_find_secrets()
 		_on_car_selected(CarCatalogScript.index_of(secret["cars"][0]))
 		hud.set_career(save)
-		sound.play_result("podium")
+		sound.play_result("unlock")
 		hud.show_code_result(secret["new"], true)
 
 func _on_workshop_event(kind: String) -> void:
 	match kind:
-		"buy": sound.play_result("podium")
+		"buy": sound.play_result("unlock")
 		"fit": sound.play_lap()
 		"poor": sound.play_back()
 		_: sound.play_click()
@@ -625,6 +635,8 @@ func _rebuild_track_async(spec: Dictionary, title_txt: String) -> void:
 		return
 	_is_loading = true
 	hud.show_loading(title_txt, "Strecke wird vorbereitet…")
+	if not save.seen_lands.has(str(spec["biome"])):
+		hud.cards.warm_up(str(spec["biome"]))
 	await get_tree().process_frame
 	_clear_cars() # they still point to the old track
 	_replace_track(spec["id"])
@@ -1010,6 +1022,8 @@ func dev_start_track(id: String) -> void:
 	_apply_track_conditions(true)
 	_rebuild_track(_current_spec())
 	_begin_session_after_track()
+	_reveal_t = -1.0
+	hud.set_reveal(false)
 	# Skip waiting-for-press in Dev quick-switch so player can drive right away
 	_waiting_for_start_press = false
 	_launch_evaluated = true
@@ -1278,10 +1292,39 @@ func _restart_current() -> void:
 			champ_penalty += RallyProgress.RESTART_PENALTY
 	_begin_session_async()
 
+## What comes after the track just driven: the next one of the list, after the last stage of a country the first one
+## of the next open country. Empty when there is nothing left or a championship is running.
+func _next_choice() -> Dictionary:
+	if champ_active or mode == GameMode.ENDURANCE:
+		return {}
+	if menu_index[mode] + 1 < _menu_tracks().size():
+		return { "biome": menu_biome, "index": menu_index[mode] + 1 }
+	if mode == GameMode.RALLY:
+		for b in range(menu_biome + 1, TrackCatalog.BIOMES.size()):
+			if Career.is_open("biome_" + TrackCatalog.BIOMES[b], save):
+				return { "biome": b, "index": 0 }
+	return {}
+
+func _choose_next() -> bool:
+	var next := _next_choice()
+	if next.is_empty():
+		return false
+	menu_biome = next["biome"]
+	menu_index[mode] = next["index"]
+	return true
+
+func _start_next() -> void:
+	if _is_loading or state != GameState.FINISHED or not _choose_next():
+		return
+	_sync_menu_track()
+	_start_mode()
+
 func _return_to_menu() -> void:
 	if _is_loading:
 		return
 	sound.play_back()
+	if state == GameState.FINISHED:
+		_choose_next() # mostly the next stage is what one wants to drive now
 	champ_active = false
 	get_tree().paused = false
 	_enter_attract_menu_async()
@@ -1366,11 +1409,47 @@ func _begin_session_after_track() -> void:
 		touch_controls.set_active_allowed(true)
 	for c in cars:
 		c.controls_enabled = false
+	_reveal_t = -1.0
+	var land: String = str(track.spec["biome"])
+	if not save.seen_lands.has(land):
+		save.seen_lands.append(land)
+		save.store()
+		_reveal_t = 0.0
+		hud.set_reveal(true)
+		if touch_controls:
+			touch_controls.set_active_allowed(false)
+		_reveal_wait = Prewarm.FRAMES + 3
+		hud.cards.show_land(land, 0.0)
+
+func _reveal_spot() -> Vector3:
+	if _reveal_wait > 0:
+		return player_car.global_position
+	var far: float = minf(170.0, track.total_length * 0.3)
+	return track.sample_at_s(player_car.current_s + far * (1.0 - smoothstep(0.0, 1.0, _reveal_t / (TitleCards.REVEAL_TIME - 0.4))))["pos"]
+
+func _update_reveal(delta: float) -> void:
+	if _reveal_wait > 0:
+		_reveal_wait -= 1
+		if _reveal_wait == 0: # still behind black
+			_rally_cam_target = _reveal_spot()
+			camera.position += _rally_cam_target - player_car.global_position
+			camera.reset_physics_interpolation()
+		return
+	_reveal_t += delta
+	hud.cards.show_land(str(track.spec["biome"]), _reveal_t)
+	if _reveal_t < TitleCards.REVEAL_TIME:
+		return
+	_reveal_t = -1.0
+	_start_press_guard = 0.22
+	hud.set_reveal(false)
+	if touch_controls:
+		touch_controls.set_active_allowed(true)
 
 func _toggle_pause() -> void:
 	if state == GameState.RACING or state == GameState.COUNTDOWN:
 		pre_pause_state = state
 		state = GameState.PAUSED
+		hud.cards.hide_land() # comes back with the clock of the race
 		sound.stop_loops()
 		if touch_controls:
 			touch_controls.set_active_allowed(false)
@@ -1419,6 +1498,9 @@ func _input(event: InputEvent) -> void:
 		triggered = (event as InputEventScreenTouch).pressed
 	elif event is InputEventMouseButton:
 		triggered = (event as InputEventMouseButton).pressed
+	if triggered and _reveal_t >= 0.0: # skip the title card
+		_reveal_t = maxf(_reveal_t, TitleCards.REVEAL_TIME - 0.45)
+		return
 	if triggered:
 		_waiting_for_start_press = false
 		countdown_timer = countdown_duration
@@ -1503,6 +1585,10 @@ func _process(delta: float) -> void:
 			world_env.ambient_light_energy = _base_ambient_energy
 
 	if state == GameState.COUNTDOWN:
+		if _reveal_t >= 0.0:
+			_update_reveal(delta)
+			sound.update_car_audio(0.0, false, false, false, true)
+			return
 		if _waiting_for_start_press:
 			_start_press_guard = maxf(_start_press_guard - delta, 0.0)
 			if player_car != null:
@@ -1823,7 +1909,7 @@ func _update_camera(delta: float) -> void:
 			raw_target += Vector3(0.0, 0.0, -portrait_cam_lead).rotated(Vector3.UP, _cam_yaw) + Vector3(0.0, 3.0 if mode == GameMode.HILL else 0.0, 0.0) # car sits lower, more road above it
 		elif mode == GameMode.HILL:
 			raw_target += Vector3(0.0, 1.0, -7.0).rotated(Vector3.UP, _cam_yaw)
-		_rally_cam_target = _rally_cam_target.lerp(raw_target, 1.0 - exp(-5.0 * delta))
+		_rally_cam_target = _rally_cam_target.lerp(raw_target, 1.0 - exp(-5.0 * delta)) if _reveal_t < 0.0 else _reveal_spot() + raw_target - car_xyz
 
 		# Minimal, ultra-smooth speed-based zoom out (no FOV warping!)
 		var target_zoom: float = clampf(player_car.speed / maxf(player_car.car_max_speed, 1.0), 0.0, 1.15)
@@ -1979,9 +2065,13 @@ func _on_endurance_timeout() -> void:
 	]
 	var medal: int = Career.random_medal(dist_m, track.total_length)
 	var coins: Array[int] = _pay(_medal_key(), medal) if medal > RallyProgress.NONE else ([] as Array[int])
-	sound.play_result("record" if is_rec else "lose")
+	if medal > RallyProgress.NONE:
+		sound.play_medal(medal)
+	else:
+		sound.play_result("record" if is_rec else "lose")
 	var title := "NEUER REKORD!" if is_rec else "ZEIT ABGELAUFEN"
 	var sub := "WEITESTE DISTANZ: %d m" % _random_record()
+	hud.set_next("" if _next_choice().is_empty() else ("NÄCHSTE ETAPPE" if mode == GameMode.RALLY else "NÄCHSTE STRECKE"))
 	hud.show_finish(title, sub, rows, true, medal)
 	hud.show_coins(coins, save)
 
@@ -2024,7 +2114,7 @@ func _on_player_finished(car: CarController, total_time: float) -> void:
 		touch_controls.set_active_allowed(false)
 	hud.update_pacenote({ "active": false })
 	if mode == GameMode.ENDURANCE:
-		sound.play_result("win")
+		sound.play_medal(RallyProgress.GOLD)
 		var dist_m_fin: float = track.total_length
 		var is_rec_e: bool = _save_endurance_best(dist_m_fin, track.checkpoints.size())
 		var rows_e: Array[Dictionary] = [
@@ -2032,6 +2122,7 @@ func _on_player_finished(car: CarController, total_time: float) -> void:
 			{ "label": "RESTZEIT", "time_str": "%.1f s" % maxf(endurance_time_left, 0.0), "color": BauhausPalette.TEAL, "is_player": false },
 			{ "label": "REKORD", "time_str": "%d m" % _random_record(), "color": BauhausPalette.BLUE, "is_player": false },
 		]
+		hud.set_next("" if _next_choice().is_empty() else ("NÄCHSTE ETAPPE" if mode == GameMode.RALLY else "NÄCHSTE STRECKE"))
 		hud.show_finish(("TAGESSTRECKE GESCHAFFT!" if daily_active else "NEUER REKORD!") if is_rec_e else "ZIEL ERREICHT!", "DISTANZ: %d m  ·  REST: %.1f s" % [int(roundf(dist_m_fin)), maxf(endurance_time_left, 0.0)], rows_e, true, RallyProgress.GOLD)
 		hud.show_coins(_pay(_medal_key(), RallyProgress.GOLD), save)
 	elif not _is_circuit():
@@ -2066,12 +2157,16 @@ func _show_cross_finish(car: CarController) -> void:
 	var place: int = rows.find_custom(func(r: Dictionary) -> bool: return r["is_player"]) + 1
 	if not _for_fun():
 		save.add_place(track_id, place)
-	sound.play_result("win" if place == 1 else ("podium" if place <= 3 else "lose"))
+	if place <= 3:
+		sound.play_medal(4 - place)
+	else:
+		sound.play_result("lose")
 	var title := "SIEG · 1. PLATZ" if place == 1 else "%d. PLATZ" % place
 	var sub := "BESTE RUNDE  " + hud.format_time(car.best_lap_time)
 	if car.joker_count == 0:
 		sub = "* JOKER-RUNDE VERGESSEN: +%d SEKUNDEN" % int(RallyProgress.JOKER_PENALTY)
 	var medal: int = RallyProgress.medal_for_place(place)
+	hud.set_next("" if _next_choice().is_empty() else ("NÄCHSTE ETAPPE" if mode == GameMode.RALLY else "NÄCHSTE STRECKE"))
 	hud.show_finish(title, sub, rows, false, medal)
 	hud.show_coins(_pay(_medal_key(), medal), save)
 
@@ -2124,10 +2219,11 @@ func _show_rally_finish(car: CarController, total_time: float) -> void:
 				"is_player": false,
 			})
 		rows.append({ "label": "ZIEL B", "time_str": hud.format_time(total_time), "color": BauhausPalette.YELLOW, "is_player": true })
-	if medal == RallyProgress.GOLD or (champ_active and again == "NOCHMAL" and medal > RallyProgress.NONE):
-		sound.play_result("win")
+	if medal > RallyProgress.NONE:
+		sound.play_medal(medal)
 	else:
-		sound.play_result("podium" if medal > RallyProgress.NONE else ("record" if is_rec else "done"))
+		sound.play_result("record" if is_rec else "done")
+	hud.set_next("" if _next_choice().is_empty() else ("NÄCHSTE ETAPPE" if mode == GameMode.RALLY else "NÄCHSTE STRECKE"))
 	hud.show_finish(title, sub, rows, true, medal, again)
 	hud.show_coins(coins, save)
 

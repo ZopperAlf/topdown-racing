@@ -31,7 +31,8 @@ const AMB_CALLS := {
 var _amb_beds: Dictionary = {} # name -> AudioStreamPlayer
 var _amb_db: Dictionary = {} # name -> loudness now
 var _amb_want: Dictionary = {} # name -> wanted loudness relative to AMB_DB
-var _amb_calls: Dictionary = {} # name -> AudioStreamWAV
+var _amb_calls: Dictionary = {} # name -> versions of it
+var _amb_take: Dictionary = {} # name -> version heard last
 var _amb_voices: Array[AudioStreamPlayer] = []
 var _crowd_clips: Dictionary = {} # country -> how they greet a car there, "gasp"
 var _crowd_pause: float = 0.0
@@ -43,6 +44,7 @@ var _amb_level: float = -80.0
 var _amb_wait: float = 3.0
 var _amb_last: String = ""
 var _amb_t: float = 0.0
+signal tune_started(id: String)
 var _music_track: String = ""
 var _music_want: String = ""
 var jukebox := Jukebox.new()
@@ -152,7 +154,11 @@ func _ready() -> void:
 		_amb_db[bed] = -50.0
 	for row: Array in AMB_CALLS.values():
 		for id: String in row[0] + row[1]:
-			_amb_calls[id] = load("res://assets/sfx/amb_%s.wav" % id)
+			_amb_calls[id] = [load("res://assets/sfx/amb_%s.wav" % id)]
+			for take in [2, 3]:
+				var path := "res://assets/sfx/amb_%s_%d.wav" % [id, take]
+				if ResourceLoader.exists(path):
+					_amb_calls[id].append(load(path))
 	for id: String in AMB_CALLS.keys() + ["gasp"]:
 		_crowd_clips[id] = load("res://assets/sfx/amb_crowd_%s.wav" % id)
 	for i in range(2):
@@ -180,8 +186,10 @@ func _ready() -> void:
 
 	for kind: String in HITS:
 		_hits[kind] = range(HITS[kind]).map(func(i: int) -> AudioStreamWAV: return load("res://assets/sfx/%s_%d.wav" % [kind, i]))
-	for clip: String in ["land", "water_in", "water_out", "ui_click", "ui_back", "ui_start", "ui_light", "ui_go", "ui_tick", "ui_checkpoint", "ui_lap", "ui_respawn", "ui_win", "ui_podium", "ui_record", "ui_done", "ui_lose"]:
+	for clip: String in ["land", "water_in", "water_out", "ui_click", "ui_back", "ui_start", "ui_light", "ui_go", "ui_tick", "ui_checkpoint", "ui_lap", "ui_respawn", "ui_unlock", "ui_record", "ui_done", "ui_lose"]:
 		_hits[clip] = [load("res://assets/sfx/%s.wav" % clip)]
+	for medal: String in MEDALS:
+		_hits["medal_" + medal] = range(2).map(func(i: int) -> AudioStreamWAV: return load("res://assets/sfx/medal_%s_%d.wav" % [medal, i]))
 	_clip_boost  = _make_sweep(160.0, 980.0, 0.38, 0.42, true)
 	_clip_tier1  = _make_tone(659.25, 0.11, "sine", 0.28, 120.0)
 	_clip_tier2  = _make_chord([783.99, 1174.66], 0.18, 0.30)
@@ -318,7 +326,9 @@ func _update_ambience(delta: float) -> void:
 	_amb_last = id
 	for v: AudioStreamPlayer in _amb_voices:
 		if not v.playing:
-			v.stream = _amb_calls[id]
+			var takes: Array = _amb_calls[id]
+			_amb_take[id] = (int(_amb_take.get(id, randi())) + randi_range(1, maxi(takes.size() - 1, 1))) % takes.size()
+			v.stream = takes[_amb_take[id]]
 			v.volume_db = AMB_DB + _amb_level + randf_range(-1.0, 5.0)
 			v.pitch_scale = randf_range(0.94, 1.06)
 			v.play()
@@ -372,6 +382,7 @@ func _update_music(delta: float) -> void:
 		if next != null:
 			_music_player.stream = next
 			_music_player.play()
+			tune_started.emit(_music_track)
 
 ## Gives the player's car its own engine and gearbox.
 func set_engine(car_id: String) -> void:
@@ -648,10 +659,12 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 
 func play_beep() -> void: _play_clip("ui_light", -5.0)
 func play_go() -> void: _play_clip("ui_go", -3.0)
-func play_boost(power: float = 1.0) -> void: _play(_clip_boost, -4.0, 0.92 + power * 0.16)
-func play_drift_tier(tier: int) -> void: _play(_clip_tier2 if tier >= 2 else _clip_tier1, -6.0)
-func play_jump() -> void: _play(_clip_jump, -7.0)
-func play_land() -> void: _play_clip("land", -5.0, randf_range(0.92, 1.08))
+func play_boost(power: float = 1.0) -> void: _play(_clip_boost, -4.0 + randf_range(-1.0, 0.5), (0.92 + power * 0.16) * randf_range(0.95, 1.05))
+func play_drift_tier(tier: int) -> void: _play(_clip_tier2 if tier >= 2 else _clip_tier1, -6.0, randf_range(0.98, 1.02))
+func play_jump() -> void: _play(_clip_jump, -7.0 + randf_range(-1.5, 0.5), randf_range(0.93, 1.08))
+func play_land() -> void:
+	_play_clip("land", -5.0, randf_range(0.90, 1.10))
+	_play_clip("bump", randf_range(-22.0, -14.0), randf_range(0.75, 0.95)) # another part of the car each time
 func play_lap() -> void: _play_clip("ui_lap", -5.0)
 func play_respawn() -> void: _play_clip("ui_respawn", -7.0)
 func play_click() -> void: _play_clip("ui_click", -11.0, randf_range(0.98, 1.02))
@@ -660,7 +673,10 @@ func play_start() -> void: _play_clip("ui_start", -7.0)
 func play_checkpoint() -> void: _play_clip("ui_checkpoint", -5.0)
 ## Last seconds of the time limit, a little more urgent each time
 func play_tick(seconds_left: int) -> void: _play_clip("ui_tick", -12.0 + (3 - seconds_left) * 1.5, 1.0 + (3 - seconds_left) * 0.06)
-## win, podium, record, done or lose
+const MEDALS: Array[String] = ["bronze", "silver", "gold"]
+## 1 bronze, 2 silver, 3 gold: short chip tunes, two of each
+func play_medal(medal: int) -> void: _play_clip("medal_" + MEDALS[medal - 1], -5.0)
+## unlock, record, done or lose
 func play_result(result: String) -> void: _play_clip("ui_" + result, -4.0)
 
 ## What was hit decides the clip, the force 0..1 its loudness and pitch; rolled: the car tumbles.
@@ -687,10 +703,12 @@ func play_splash(intensity: float = 0.7) -> void:
 	_play_clip("splash", -10.0 + clampf(intensity, 0.0, 1.0) * 6.0, randf_range(0.88, 1.15))
 
 func play_water_enter(intensity: float = 1.0) -> void:
-	_play_clip("water_in", -8.0 + clampf(intensity, 0.0, 1.0) * 5.0, randf_range(0.92, 1.08))
+	_play_clip("water_in", -8.0 + clampf(intensity, 0.0, 1.0) * 5.0, randf_range(0.90, 1.10))
+	_play_clip("splash", -17.0 + randf_range(-3.0, 3.0), randf_range(0.80, 1.20))
 
 func play_water_exit(intensity: float = 0.8) -> void:
-	_play_clip("water_out", -11.0 + clampf(intensity, 0.0, 1.0) * 5.0, randf_range(0.92, 1.08))
+	_play_clip("water_out", -11.0 + clampf(intensity, 0.0, 1.0) * 5.0, randf_range(0.90, 1.10))
+	_play_clip("splash", -21.0 + randf_range(-3.0, 3.0), randf_range(0.95, 1.30))
 
 func _play_clip(kind: String, db: float, pitch: float = 1.0) -> void:
 	var clips: Array = _hits[kind]
@@ -698,7 +716,7 @@ func _play_clip(kind: String, db: float, pitch: float = 1.0) -> void:
 	if clips.size() > 1 and i == int(_last_hit.get(kind, -1)):
 		i = (i + 1) % clips.size() # never the same one twice in a row
 	_last_hit[kind] = i
-	_play(clips[i], db, pitch)
+	_play(clips[i], db + (0.0 if kind.begins_with("ui_") else randf_range(-1.5, 1.0)), pitch)
 
 ## Called every frame while driving. True when a new honk begins.
 func update_horn(held: bool, car: String, id: String) -> bool:
