@@ -102,6 +102,7 @@ var banks: PackedFloat32Array = [] # sideways tilt of the road: height per metre
 var _surf_id: PackedInt32Array = [] # road surface sections ...
 var _surf_s: PackedFloat32Array = [] # ... and where they begin (m)
 var patches: Array[Dictionary] = [] # soft spots: mud holes, sand drifts, ice plates
+var is_stage_end: bool = false # piece of road behind start or finish, see StageEnd
 var ditches: Array[float] = [] # water across a circuit (s)
 var blocks: Array[Dictionary] = [] # concrete chicanes of a circuit: { s, side }
 
@@ -1186,7 +1187,7 @@ func _prepare_stage_rivers() -> void:
 			var fi: int = _find_bridge(float(b[0]), fords)
 			if fi >= 0:
 				fords.append(fi)
-				bridged[fi] = str(b[1])
+				bridged[fi] = "lane" if str(spec["biome"]) == "wueste" else str(b[1]) # no rivers in the desert
 				_flatten(fi, 15.0, level)
 		_flatten(0, 11.0, level)
 		_flatten(sample_n - 1, 9.0, level)
@@ -2009,6 +2010,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 
 uniform int sec_count = 1;
+uniform float dash_from = 0.0; // m, no line in the middle before this: a single short stroke at the start looks like a mistake
 uniform int sec_id[12];   // surface of each road section
 uniform float sec_at[12]; // where it begins (m)
 
@@ -2079,7 +2081,7 @@ vec4 ground(int id, vec2 uv, float grain, float patch_n, float clump_n, float pe
 	}
 	float edge_line = smoothstep(0.845, 0.858, edge) * (1.0 - smoothstep(0.905, 0.918, edge));
 	c = mix(c, paint_cream, edge_line * 0.98);
-	float dash_v = step(0.42, fract(uv.y * 44.0));
+	float dash_v = step(0.42, fract(uv.y * 44.0)) * step(dash_from, uv.y * 600.0);
 	float center_line = (1.0 - smoothstep(0.015, 0.026, abs(uv.x - 0.5))) * dash_v;
 	return vec4(mix(c, paint_cream, center_line * 0.88), rough);
 }
@@ -2112,6 +2114,7 @@ void fragment() {
 	var ids := _surf_id.duplicate()
 	var starts := _surf_s.duplicate()
 	rmat.set_shader_parameter("sec_count", ids.size())
+	rmat.set_shader_parameter("dash_from", 1e6 if is_stage_end else (16.0 if is_rally_stage and _main == null else 0.0))
 	ids.resize(MAX_SURF)
 	starts.resize(MAX_SURF)
 	rmat.set_shader_parameter("sec_id", ids)
@@ -2691,6 +2694,9 @@ func set_night(on: bool) -> void:
 		mat.set_shader_parameter("night", 1.0 if on else 0.0)
 	if joker != null:
 		joker.set_night(on)
+	for e: StageEnd in ends.filter(func(o: StageEnd) -> bool: return o.line != null): # the road goes on there and must not get darker at the seam
+		for mat: ShaderMaterial in e.line._ground_mats:
+			mat.set_shader_parameter("night", 1.0 if on else 0.0)
 
 const SLOW_GROUND := { 6: 1.2, 7: 1.11, 8: 1.2 } # mud, snow & ice take longer than the ground the formula was fitted to
 

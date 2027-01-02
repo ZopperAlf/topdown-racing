@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="SurfaceTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/surface_tuning.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+surface_id = 13
+display_name = "SALZ"
+hud_color = Color(0.95, 0.96, 0.98, 1)
+dust_color = Color(0.96, 0.96, 0.95, 0.55)
+skid_color = Color(0.52, 0.50, 0.47, 0.45)
+skid_width = 0.36
+speed_mult = 0.98
+drag_add = 0.09
+grip_mult = 0.28
+accel_mult = 0.97
+wheelspin_mult = 1.38
+is_water = false

@@ -22,6 +22,7 @@ extends Resource
 @export var offroad_grip: float = 1.12
 @export var boost_mult: float = 1.15
 @export var wheelspin: float = 1.02
+@export var hop: float = 1.0 ## how high it flies off a dune, light vehicles more
 
 @export_group("Launch Gauge")
 @export var gauge_style: String = "digital_groupb"
@@ -56,6 +57,7 @@ func to_dict() -> Dictionary:
 		"offroad_grip": offroad_grip,
 		"boost_mult": boost_mult,
 		"wheelspin": wheelspin,
+		"hop": hop,
 		"gauge_style": gauge_style,
 		"sweet_min": sweet_min,
 		"sweet_max": sweet_max,

@@ -20,6 +20,7 @@ steer_rate = 3.05
 drift_steer_mult = 1.58
 offroad_grip = 1.15
 boost_mult = 1.10
+hop = 1.28
 wheelspin = 1.05
 gauge_style = "analog_italy"
 sweet_min = 0.68

@@ -29,6 +29,9 @@ const REVERSE_SPEED := 12.0
 const STEER_RATE := 2.82
 const DRIFT_STEER_MULT := 1.48
 const GRAVITY := 29.5
+const SLIP_GRIP := 0.55 # share of the side grip that is lost on a steep dune
+const SLIP_TAIL := 2.6
+const SLIP_STEER := 3.4
 ## Lights of what is not in CarDims, measured from the models
 const LAMPS := {
 	"e_scooter": { "lamp": [0.0, 1.67], "back": [0.0, 0.41], "nose": -0.84, "tail": 1.28 },
@@ -71,6 +74,10 @@ var car_steer_rate: float = STEER_RATE
 var car_drift_steer_mult: float = DRIFT_STEER_MULT
 var car_offroad_grip: float = 1.0
 var car_boost_mult: float = 1.0
+var car_hop: float = 1.0
+var slip: float = 0.0 # 0..1: how much the sand on a dune gives way under the wheels
+var jump_len: float = 0.0 # m, last jump in the open desert
+var _took_off := Vector3.ZERO
 var car_wheelspin_factor: float = 1.0
 var wheelspin: float = 0.0
 var car_wheel_x: float = 0.96
@@ -269,6 +276,7 @@ func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_playe
 		car_offroad_grip = float(p_spec.get("offroad_grip", 1.0))
 		car_boost_mult = float(p_spec.get("boost_mult", 1.0))
 		car_wheelspin_factor = float(p_spec.get("wheelspin", 1.0))
+		car_hop = float(p_spec.get("hop", 1.0))
 		car_wheel_x = float(p_spec.get("wheel_x", 0.96))
 		car_front_z = float(p_spec.get("front_z", -1.15))
 		car_rear_z = float(p_spec.get("rear_z", 1.10))
@@ -302,6 +310,7 @@ func apply_tuning(res: CarTuning) -> void:
 	car_offroad_grip = res.offroad_grip
 	car_boost_mult = res.boost_mult
 	car_wheelspin_factor = res.wheelspin
+	car_hop = res.hop
 
 func teleport_to_s(target_s: float, p_next_cp: int = -1) -> void:
 	if track == null:
@@ -1416,7 +1425,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		# Smooth progressive grip curve (no abrupt snap from asphalt grip to deep slide!)
 		var lat_spd := velocity.dot(right)
 		var base_grip := lerpf(lerpf(3.9, 1.85, steer_load), 1.45, drift_blend)
-		var grip := base_grip * smooth_grip_mult * wheel_load
+		var grip := base_grip * smooth_grip_mult * wheel_load * (1.0 - SLIP_GRIP * slip)
 		var cur_fwd := velocity.dot(fwd)
 		if lift_drift:
 			grip = 2.5 * smooth_grip_mult * wheel_load
@@ -1464,6 +1473,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	grade = q_slope * get_forward_vec().dot(q_tan)
 	var load_now: float = 1.0 + road_speed * road_speed * float(q["vcurv"]) / GRAVITY
 	wheel_load = lerpf(wheel_load, clampf(load_now, 0.35, 1.35), clampf(delta * 14.0, 0.0, 1.0))
+	slip = lerpf(slip, clampf(float(q.get("slip", 0.0)) * (1.7 - 0.55 * car_offroad_grip), 0.0, 1.0), clampf(delta * 7.0, 0.0, 1.0))
 	if pony == "" and controls_enabled and not finished and not airborne and not crashing and absf(q_slope) > 0.004:
 		if throttle > 0.01 or speed > 2.2:
 			velocity -= q_tan * (q_slope * SLOPE_PULL * (CLIMB_LOSS if track.is_climb() else 1.0) * delta)
@@ -1471,6 +1481,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 			velocity -= q_tan * (q_slope * 2.2 * delta)
 		else:
 			velocity *= exp(-8.0 * delta)
+		if slip > 0.01 and speed > 6.0: # the tail goes down the slope, and out of the bend when steering
+			spin_vel += slip * (steer_visual * SLIP_STEER - clampf(float(q.get("tilt", 0.0)) * 3.0, -1.0, 1.0) * SLIP_TAIL) * clampf(speed / 24.0, 0.0, 1.0) * delta
 		if float(q["bank"]) != 0.0:
 			velocity -= q_nor * (float(q["bank"]) * GRAVITY * 1.4 * delta) # banked bends carry the car
 
@@ -1746,6 +1758,9 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		# Too fast over a crest: the road falls away quicker than the car
 		airborne = true
 		vert_vel = road_speed * q_slope
+		_took_off = global_position
+		if q.has("rise"): # open dunes: the last metres of the ramp count, and light vehicles fly higher
+			vert_vel = road_speed * maxf(q_slope, float(q["rise"])) * (car_hop if float(q["rise"]) > 0.0 else 1.0)
 		if load_now < -0.3 and pony == "":
 			jumped.emit(self)
 	elif airborne:
@@ -1768,6 +1783,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 			else:
 				vert_vel = 0.0
 				airborne = false
+				jump_len = Vector2(global_position.x - _took_off.x, global_position.z - _took_off.z).length()
 				_on_3d_ramp = on_deck_now
 				on_ramp_prev = on_deck_now
 				prev_ramp_normal = deck_normal_now if on_deck_now else Vector3.UP
@@ -2025,7 +2041,7 @@ func _update_visuals(delta: float) -> void:
 
 	var is_spinning: bool = wheelspin > 0.16 and not airborne
 	var is_sliding: bool = drifting or absf(velocity.dot(get_right_vec())) > 3.6
-	var show_smoke := (is_sliding or is_spinning or (offtrack_level in [1, 2, 3, 6, 7, 10, 11] and speed > 6.5) or crashing) and (not in_water) and (not airborne or crashing) and (speed > 6.5 or is_spinning)
+	var show_smoke := (is_sliding or is_spinning or (offtrack_level in [1, 2, 3, 6, 7, 10, 11, 12, 13, 14] and speed > 6.5) or crashing) and (not in_water) and (not airborne or crashing) and (speed > 6.5 or is_spinning)
 	var target_dust_col := vis_surf.dust_color
 	# Smoothly blend new dust puff color over time (old puffs keep the color they spawned with!)
 	current_dust_col = current_dust_col.lerp(target_dust_col, 1.0 - exp(-2.6 * delta))

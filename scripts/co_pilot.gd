@@ -8,6 +8,7 @@ const SAVE_PATH := "user://bauhaus_gp_copilot.cfg"
 const LEAD_TIME := 3.0 # seconds before the spot
 const CHAIN_TIME := 2.0 # spots closer together than this are one call: "Scharf links, dann Sprung"
 const CHAIN_MAX := 3
+const URGENT := 1.7 # s: a fixed obstacle this close is called at once, even in the middle of another call
 const PRE := 0.07 # s of radio noise before and after the words, see tools/make_copilot.py
 const POST := 0.16
 const TURNS := { 1: "haarnadel", 2: "scharf", 3: "mittel", 5: "leicht" }
@@ -20,6 +21,7 @@ var _next := 0
 var _last_key := ""
 var _last_s := -INF
 var _joker_lap := 0
+var told: Dictionary = {} # s of every fixed obstacle that was called
 
 static func is_enabled() -> bool:
 	if _on == -1:
@@ -35,7 +37,7 @@ static func set_enabled(on: bool) -> void:
 
 ## Names of all clips
 static func clips() -> PackedStringArray:
-	var out: PackedStringArray = ["letzte_runde"]
+	var out: PackedStringArray = ["letzte_runde", "hindernis_mitte"]
 	out.append_array(PackedStringArray(PLAIN.values()))
 	for id: String in SIDED:
 		out.append(id + "_links")
@@ -47,6 +49,8 @@ static func clips() -> PackedStringArray:
 
 static func clip_for(note: Dictionary) -> String:
 	var kind: String = note["kind"]
+	if note.has("say"):
+		return note["say"]
 	if PLAIN.has(kind):
 		return PLAIN[kind]
 	var id: String = TURNS[int(note["grade"])] if kind == "TURN" else str(note["label"]).get_slice(" ", 0).to_lower()
@@ -54,22 +58,34 @@ static func clip_for(note: Dictionary) -> String:
 
 ## Steep ramps and narrow stretches come too often to be spoken, the sign on the screen is enough.
 static func is_spoken(note: Dictionary) -> bool:
-	return note["kind"] != "UP" and note["kind"] != "NARROW"
+	return note.has("say") or (note["kind"] != "UP" and note["kind"] != "NARROW")
+
+## Something solid on the road that has to be avoided: this call is never left out.
+static func is_fixed(note: Dictionary) -> bool:
+	return note.has("say") or note["kind"] == "ROCK"
 
 ## Clips to play now as one call, or none. notes: sorted by "s", busy: he is still talking.
 func next_call(notes: Array[Dictionary], s: float, speed: float, busy: bool) -> PackedStringArray:
 	var out: PackedStringArray = []
+	for i in range(_next, notes.size()):
+		var ahead: float = float(notes[i]["s"]) - s
+		if ahead > speed * URGENT:
+			break
+		if is_fixed(notes[i]) and ahead > speed * 0.3:
+			_next = i
+			_take(notes[i], clip_for(notes[i]))
+			return [_last_key]
 	while _next < notes.size():
 		var note: Dictionary = notes[_next]
 		if not is_spoken(note):
 			_next += 1
 			continue
 		var gap: float = float(note["s"]) - s
-		if gap > clampf(speed * LEAD_TIME, 35.0, 130.0):
+		if gap > clampf(speed * (LEAD_TIME + (0.5 if is_fixed(note) else 0.0)), 35.0, 130.0):
 			break
 		var key: String = clip_for(note)
 		var too_late: bool = gap < speed * 0.35
-		var doubled: bool = key == _last_key and float(note["s"]) - _last_s < 25.0
+		var doubled: bool = not is_fixed(note) and key == _last_key and float(note["s"]) - _last_s < 25.0
 		if too_late or doubled or _is_minor(notes, _next, speed):
 			_next += 1
 			continue
@@ -85,7 +101,7 @@ func next_call(notes: Array[Dictionary], s: float, speed: float, busy: bool) -> 
 			if float(note["s"]) - _last_s > maxf(speed, 12.0) * CHAIN_TIME:
 				break
 			key = clip_for(note)
-			if (key == _last_key and float(note["s"]) - _last_s < 25.0) or _is_minor(notes, _next, speed):
+			if (not is_fixed(note) and key == _last_key and float(note["s"]) - _last_s < 25.0) or _is_minor(notes, _next, speed):
 				_next += 1
 				continue
 			_take(note, key)
@@ -97,6 +113,8 @@ func _take(note: Dictionary, key: String) -> void:
 	_next += 1
 	_last_key = key
 	_last_s = float(note["s"])
+	if is_fixed(note):
+		told[_last_s] = true
 
 ## A light bend right before something else would only delay the more important call.
 func _is_minor(notes: Array[Dictionary], i: int, speed: float) -> bool:

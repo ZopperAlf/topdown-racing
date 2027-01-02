@@ -23,7 +23,10 @@ var _taken: PackedVector3Array = [] # x, z, radius of what is built already
 ## Street lamps: the asphalt is grey and warm at night, not blue from the moon.
 func set_night(on: bool) -> void:
 	super(on)
-	for mat: ShaderMaterial in _ground_mats:
+	var mats := _ground_mats.duplicate()
+	for e: StageEnd in ends.filter(func(o: StageEnd) -> bool: return o.line != null):
+		mats.append_array(e.line._ground_mats)
+	for mat: ShaderMaterial in mats:
 		mat.set_shader_parameter("night_tint", Vector3(0.085, 0.060, 0.030))
 
 func _prepare_stage_rivers() -> void:
@@ -212,7 +215,7 @@ func _build_fixed_pacenotes() -> void:
 			"slalom":
 				pacenotes.append({ "kind": "NARROW", "dir": 0, "grade": 0, "label": "SLALOM", "s": s - 20.0, "s_end": s - 14.0 })
 			"square":
-				pacenotes.append({ "kind": "NARROW", "dir": 0, "grade": 0, "label": "DENKMAL IN DER MITTE", "s": s - 3.0, "s_end": s })
+				pacenotes.append({ "kind": "NARROW", "dir": 0, "grade": 0, "label": "DENKMAL IN DER MITTE", "say": "hindernis_mitte", "s": s - MONUMENT, "s_end": s })
 	pacenotes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["s"]) < float(b["s"]))
 
 # ------------------------------------------------------------------ the town

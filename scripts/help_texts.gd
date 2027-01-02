@@ -39,13 +39,14 @@ static func pages() -> Array:
 			["Höhe", "Das Höhenprofil und die Tafeln am Straßenrand zeigen, wie weit du schon oben bist. Auf dem Gletscherpass beginnt weiter oben der Schnee."],
 		]],
 		["WÜSTE", [
-			["Darum geht es", "Vier Etappen ohne feste Straße. Fahre durch alle Tore in der richtigen Reihenfolge, den Weg dazwischen suchst du dir selbst aus."],
+			["Darum geht es", "Vier Etappen ohne feste Straße. Fahre durch alle Tore in der richtigen Reihenfolge, den Weg dazwischen suchst du dir selbst aus. Die Piste führt außen herum, der gerade Weg geht über Dünen und Sprungkuppen."],
 			["Pfeil und Karte", "Der Pfeil zeigt zum nächsten Tor, die kleine Karte alle Tore und deinen Standort. Lässt du ein Tor aus, zählt die Fahrt erst weiter, wenn du es nachholst."],
-			["Fahrzeuge", "Buggy, Enduro, Big Bike, Geländewagen und Truck gehören nur zur Wüstentour und sind dort etwa gleich schnell. Weicher Sand bremst, Dünenkämme lassen dich abheben."],
+			["Fahrzeuge", "Crossbike und Buggy springen weit, Enduro und Geländewagen sind ausgewogen, der Truck pflügt durch. Sie gehören nur zur Wüstentour und sind dort etwa gleich schnell."],
+			["Untergrund", "Piste, Kies und Salz sind hart und schnell. Der helle, lose Sand hinter den Dünenkämmen bremst, spring am besten darüber. Rote Fahnen zeigen die Sprungkuppen."],
 		]],
 		["STADT", [
 			["Darum geht es", "Fünf Etappen durch Lissabon: nur Asphalt, Häuser bis an die Straße und keine Auslaufzonen. Du fährst deine Rallye-Autos."],
-			["Hindernisse", "Betonblöcke stehen fest, fahre um sie herum. Reifen, Fässer und Hütchen fliegen weg, kosten aber Tempo."],
+			["Hindernisse", "Betonblöcke stehen fest, der Co-Pilot sagt an, auf welcher Seite sie stehen. Reifen, Fässer und Hütchen fliegen weg, kosten aber Tempo."],
 			["Plätze", "Auf den Plätzen steht ein Denkmal in der Mitte. Links oder rechts vorbei ist egal."],
 		]],
 		["ZUFALL", [

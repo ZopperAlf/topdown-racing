@@ -1,5 +1,19 @@
 # Changelog
 
+## Wüste neu gebaut, Ansagen in der Stadt, Showroom (2027-01-02)
+
+- **Zwei Wege von Tor zu Tor:** Eine angedeutete Piste mit Fahrspuren und weißen Steinen führt außen herum, der gerade Weg geht über Dünen, Bodenwellen und Sprungkuppen mit roten Fahnen. Die gestreiften Felsen sind weg.
+- **Sprünge:** Crossbike und Buggy heben deutlich weiter ab, der Truck bleibt schwer. Ab 24 m zeigt das Spiel die Weite.
+- **Rutschiger Sand:** Am Dünenhang rutschen die Fahrzeuge weg und das Heck drängt nach unten. Piste, Kies und Salz halten.
+- **Untergründe:** Kies mit sichtbaren Steinen, Salz in Schollen, rötliche Piste, gerippter Sand und heller, loser Sand hinter den Kämmen, jeder mit eigenem Namen in der Anzeige.
+- **Wasser nur an Oasen:** Teiche mit Grün und Palmen ringsum. In Marokko führen keine Flüsse mehr unter Brücken durch.
+- **Kamele** springen zur Seite und sind kein Hindernis mehr.
+- **Fahrzeuge:** KOLIBRI 450 heißt jetzt Crossbike, BISON 1000 Enduro. Enduro und Truck haben neue eigene Motorklänge (`tools/make_heavy_engines.py`), der Truck fährt etwas langsamer.
+- **Co-Pilot:** Feste Hindernisse werden immer angesagt und haben Vorrang vor Kurven, auch das Denkmal auf den Plätzen in Lissabon. Verkettete Ansagen brachen seit dem letzten Update ab, das ist behoben.
+- **Start:** Kein Strich mehr vor der Startlinie und keine dunkle Kante dahinter.
+- **Werkstatt:** Das große Auto steht mit ganzem Teller in der Mitte, die anderen kleiner links und rechts davon in einem flachen U.
+- Bestzeiten und Ghosts der vier Wüstenetappen beginnen neu, Medaillen bleiben. Ihre Zielzeiten sind neu gemessen.
+
 ## Meisterschaft mit Service, Feinschliff (2027-01-02)
 
 - **Schäden bleiben:** In allen Meisterschaften leiden Motor, Lenkung, Fahrwerk und Reifen unter harten Treffern und sehr harten Landungen, und das Auto fährt entsprechend. Leichte Rempler und umgefahrene Tonnen sind frei, die Fahrhilfe mildert Schäden. Vier kleine Balken über dem Tacho zeigen den Zustand (`scripts/car_damage.gd`).

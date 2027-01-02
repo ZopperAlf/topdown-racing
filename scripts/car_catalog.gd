@@ -61,6 +61,7 @@ static func _ensure_loaded() -> void:
 			"offroad_grip": res.offroad_grip,
 			"boost_mult": res.boost_mult,
 			"wheelspin": res.wheelspin,
+			"hop": res.hop,
 		})
 
 static func is_listed(idx: int) -> bool:

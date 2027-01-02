@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1")
 surface_id = 5
-display_name = "BACH"
+display_name = "WASSER"
 hud_color = Color(0.243137, 0.909804, 1, 1)
 dust_color = Color(0.82, 0.95, 1, 0.62)
 skid_color = Color(0.16, 0.3, 0.38, 0.28)

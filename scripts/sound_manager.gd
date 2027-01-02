@@ -74,6 +74,8 @@ var _horn := Horn.new() # the player's
 var _horn_other := Horn.new() # rivals
 var _voice: AudioStreamPlayer
 var _voice_clips: Dictionary = {} # see CoPilot
+var _voice_queue: PackedStringArray = [] # what follows the clip that is playing
+var _voice_left: float = 0.0 # s until then
 var _wet_player: AudioStreamPlayer
 var _last_wet_db: float = -80.0
 ## Loudness of wheels in water per surface id: puddle, stream, wet asphalt
@@ -90,7 +92,7 @@ var _roll_player: AudioStreamPlayer
 var _last_roll_db: float = -80.0
 var _last_roll_pitch: float = 1.0
 ## Loudness of the gravel loop per surface id, see SurfaceCatalog
-const ROLL_DB := { 1: -15.0, 2: -21.0, 3: -18.5, 6: -23.0, 7: -23.0, 10: -21.0, 11: -22.0 }
+const ROLL_DB := { 1: -15.0, 2: -21.0, 3: -18.5, 6: -23.0, 7: -23.0, 10: -21.0, 11: -22.0, 12: -18.0, 13: -20.0, 14: -22.0 }
 var _drift_player: AudioStreamPlayer
 var _sfx_players: Array[AudioStreamPlayer] = []
 var _sfx_idx := 0
@@ -429,6 +431,7 @@ func _engine_revs(s: float) -> float:
 	return minf(s / EngineSound.gear_top(_gear, gears), 1.12) * (TOP_GEAR_REVS if _gear == gears - 1 else 1.0)
 
 func _process(delta: float) -> void:
+	_update_voice(delta)
 	_shift_t = maxf(_shift_t - delta, 0.0)
 	_update_music(delta)
 	_update_ambience(delta)
@@ -605,7 +608,7 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 	else:
 		revs = _engine_revs(s)
 	# revs: from idle in first gear up to the limiter, the higher gears stay in the upper range
-	var low := 0.22 if revving_at_line or _gear == 0 else 0.60
+	var low: float = float(_engine_profile.get("low", 0.22)) if revving_at_line or _gear == 0 else 0.60
 	var share := clampf((s - 0.14) / 0.95, 0.0, 1.0) if revving_at_line else revs
 	var target_pitch := lerpf(low, 1.60, share) + (0.0 if revving_at_line else (0.10 if boost_active else 0.0) + (0.12 if airborne else 0.0))
 	target_pitch *= float(_engine_profile["pitch"]) * 4700.0 / EngineSound.BASE_RPM
@@ -628,6 +631,7 @@ func update_car_audio(speed_ratio: float, drifting: bool, boost_active: bool, ai
 	if _shift_t > 0.0:
 		target_eng_db -= 4.0
 	if _voice.playing and not CoPilot.is_enabled():
+		_voice_queue.clear()
 		_voice.stop() # switched off in the middle of a call
 	if _voice.playing:
 		target_eng_db -= 4.0
@@ -786,26 +790,26 @@ func try_horn(car: String, id: String) -> void:
 func say(clips: PackedStringArray) -> void:
 	if clips.is_empty() or muted or _app_suspended or not CoPilot.is_enabled():
 		return
-	_voice.stream = voice_stream(clips)
-	_voice.play()
+	_voice_queue = clips
+	_say_next(0.0)
 
-## Several calls become one transmission: without the radio clicks where they meet.
-func voice_stream(clips: PackedStringArray) -> AudioStreamWAV:
-	var key := ",".join(clips)
-	if not _voice_clips.has(key):
-		var joined: AudioStreamWAV = (_voice_clips[clips[0]] as AudioStreamWAV).duplicate()
-		var pcm: PackedByteArray = []
-		for i in range(clips.size()):
-			var part: PackedByteArray = (_voice_clips[clips[i]] as AudioStreamWAV).data
-			var from: int = int(CoPilot.PRE * joined.mix_rate) * 2 if i > 0 else 0
-			var to: int = part.size() - (int(CoPilot.POST * joined.mix_rate) * 2 if i < clips.size() - 1 else 0)
-			pcm.append_array(part.slice(from, to))
-		joined.data = pcm
-		_voice_clips[key] = joined
-	return _voice_clips[key]
+## Several calls become one transmission: each clip follows right away, without the radio clicks where they meet.
+func _say_next(from: float) -> void:
+	var clip: AudioStreamWAV = _voice_clips[_voice_queue[0]]
+	_voice_queue.remove_at(0)
+	_voice_left = clip.get_length() - from - (0.0 if _voice_queue.is_empty() else CoPilot.POST)
+	_voice.stream = clip
+	_voice.play(from)
+
+func _update_voice(delta: float) -> void:
+	if _voice_queue.is_empty():
+		return
+	_voice_left -= delta
+	if _voice_left <= 0.0:
+		_say_next(CoPilot.PRE)
 
 func is_talking() -> bool:
-	return _voice.playing
+	return _voice.playing or not _voice_queue.is_empty()
 
 func play_thunder(intensity: float = 1.0) -> void:
 	var iv: float = clampf(intensity, 0.25, 1.0)

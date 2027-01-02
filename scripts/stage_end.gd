@@ -81,10 +81,12 @@ func build_line() -> void:
 	line = TrackBuilder.new()
 	line._main = track
 	line.is_rally_stage = true
+	line.is_stage_end = true
 	line.scenario = track.scenario
 	var surf: Array = track.spec["surf"]
 	line.spec = { "id": track.spec["id"], "kind": "joker", "biome": track.spec["biome"], "surf": [[0, surf[0 if dir.dot(track.tangents[0]) < -0.99 else -1][1]]] }
-	line._joker_ctrl = [at(-10.0, 0.0), at(0.0, 0.0), at(length, 0.0), at(length + 10.0, 0.0)]
+	# It begins a little under the stage, or a hairline shows where they meet
+	line._joker_ctrl = [at(-10.0, 0.0), at(-0.25, 0.0), at(length, 0.0), at(length + 10.0, 0.0)]
 	track.add_child(line)
 	line._sample_spline()
 	line._prepare_stage_rivers()

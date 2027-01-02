@@ -265,31 +265,31 @@ const CROSS: Array[Dictionary] = [
 ## Wüstentour: no road, only gates [x, z]. See DuneTrack for the rest.
 const DESERT: Array[Dictionary] = [
 	{
-		"id": "duenenmeer", "name": "Dünenmeer", "biome": "wueste", "difficulty": "LEICHT",
+		"id": "duenenmeer", "rev": 2, "name": "Dünenmeer", "biome": "wueste", "difficulty": "LEICHT",
 		"desc": "Hohe Dünen, weite Sprünge, 6 Tore", "time": "day",
 		"gates": [[0, 0], [60, -190], [-70, -390], [40, -600], [190, -760], [80, -960], [-60, -1130]],
-		"dune": { "h": 11.0, "len": 92.0, "dir": 12.0 }, "plains": [[70, -420, 52], [-40, -230, 40], [190, -900, 60]], "salt": [], "soft": 9, "rocks": 5,
+		"dune": { "h": 11.0, "len": 92.0, "dir": 12.0 }, "plains": [[70, -420, 52], [-40, -230, 40], [190, -900, 60]], "salt": [],
 		"mesas": [[-90, -560, 3, 26], [250, -620, 4, 34]], "palms": [[-90, -290, 12, 26], [100, -1060, 10, 24]], "camps": [[-130, -330]],
 	},
 	{
-		"id": "salzsee", "name": "Salzsee", "biome": "wueste", "difficulty": "MITTEL",
+		"id": "salzsee", "rev": 2, "name": "Salzsee", "biome": "wueste", "difficulty": "MITTEL",
 		"desc": "Vollgas über das Salz, Dünen dazwischen, 7 Tore",
 		"gates": [[0, 0], [-120, -210], [-60, -470], [170, -620], [230, -880], [20, -1040], [-200, -1180], [-160, -1400]],
-		"dune": { "h": 9.5, "len": 78.0, "dir": -30.0 }, "plains": [[-40, -110, 48], [90, -1010, 52]], "salt": [[-110, -350, 110], [220, -760, 105], [-130, -1260, 90]], "soft": 15, "rocks": 9,
+		"dune": { "h": 9.5, "len": 78.0, "dir": -30.0 }, "plains": [[-40, -110, 48], [90, -1010, 52]], "salt": [[-110, -350, 110], [220, -760, 105], [-130, -1260, 90]],
 		"mesas": [[40, -400, 5, 38], [110, -850, 5, 36], [-90, -980, 4, 30]], "palms": [[30, -250, 12, 28], [-60, -1090, 9, 20]], "camps": [[70, -290]],
 	},
 	{
-		"id": "felsental", "name": "Felsental", "biome": "wueste", "difficulty": "SCHWER",
-		"desc": "Felstürme und Geröll, 9 Tore", "time": "day",
+		"id": "felsental", "rev": 2, "name": "Felsental", "biome": "wueste", "difficulty": "SCHWER",
+		"desc": "Pisten und Wellen zwischen Felstürmen, 9 Tore", "time": "day",
 		"gates": [[0, 0], [110, -160], [20, -340], [-170, -420], [-230, -620], [-60, -760], [130, -720], [230, -900], [90, -1060], [60, -1250]],
-		"dune": { "h": 8.0, "len": 64.0, "dir": 48.0 }, "plains": [[70, -250, 62], [-190, -520, 66], [30, -790, 54], [200, -1010, 50]], "salt": [], "soft": 17, "rocks": 26,
+		"dune": { "h": 8.0, "len": 64.0, "dir": 48.0 }, "plains": [[70, -250, 62], [-190, -520, 66], [30, -790, 54], [200, -1010, 50]], "salt": [],
 		"mesas": [[60, -80, 4, 22], [-60, -330, 7, 34], [-110, -640, 8, 40], [40, -660, 5, 26], [140, -830, 6, 30], [170, -1110, 5, 28], [0, -1130, 5, 28]], "palms": [[-250, -500, 10, 22]], "camps": [[150, -330]],
 	},
 	{
-		"id": "oasennacht", "name": "Oasennacht", "biome": "wueste", "difficulty": "EXPERTE", "rev": 2,
+		"id": "oasennacht", "name": "Oasennacht", "biome": "wueste", "difficulty": "EXPERTE", "rev": 3,
 		"desc": "Bei Nacht von Oase zu Oase, 10 Tore", "time": "night",
 		"gates": [[0, 0], [-130, -150], [60, -290], [230, -430], [125, -610], [-150, -660], [-240, -870], [-30, -960], [170, -1020], [110, -1230], [-40, -1400]],
-		"dune": { "h": 12.0, "len": 84.0, "dir": -8.0 }, "plains": [[-40, -210, 46], [150, -500, 48], [-210, -770, 52], [150, -1130, 44]], "salt": [[60, -990, 62]], "soft": 22, "rocks": 20,
+		"dune": { "h": 12.0, "len": 84.0, "dir": -8.0 }, "plains": [[-40, -210, 46], [150, -500, 48], [-210, -770, 52], [150, -1130, 44]], "salt": [],
 		"mesas": [[-60, -420, 6, 34], [-20, -760, 6, 36], [20, -1150, 5, 30]], "palms": [[-150, -230, 14, 26], [250, -350, 14, 28], [-60, -610, 12, 24], [-270, -780, 12, 22], [70, -1320, 14, 28]], "camps": [[190, -560], [-110, -1020]],
 	},
 ]

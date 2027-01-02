@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLASSES = ["C", "B", "B+", "A", "S", "E", "P"]
 TOO_FAST = 0.8  # of the gold time: nobody drives that, somebody typed it
 CHANGED = dict.fromkeys(["erntestrasse", "huegelland", "muehlenwinkel", "sonnwend", "farnpfad", "monsunpiste", "schlammgraben", "donnerwald", "duenenweg",
-                         "salzpfanne", "schlangenschlucht", "samum", "winterdorf", "polarnacht"], 1798895216)  # course changed: older game versions do not count
+                         "salzpfanne", "schlangenschlucht", "samum", "winterdorf", "polarnacht"], 1798895216) | dict.fromkeys(["duenenmeer", "salzsee", "felsental", "oasennacht"], 1798904067)  # course changed: older game versions do not count
 FEW = 10  # below this a suggestion would be guesswork
 
 

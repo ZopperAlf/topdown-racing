@@ -5,17 +5,26 @@ extends TrackBuilder
 ## The ground is a grid of heights; the wheels stand on exactly the triangles that are drawn.
 ##
 ## Spec: gates [x, z] from start to finish, dune { h: height, len: distance between the crests (m), dir: degrees the wind blows to },
-## plains / salt: [x, z, radius] hard, flat ground that is faster than sand, soft: number of soft spots in the sand,
-## rocks: boulders, mesas / palms: [x, z, count, spread] groups of rock towers or palms, camps: [x, z]
+## plains / salt: [x, z, radius] hard, flat ground that is faster than sand,
+## mesas / palms: [x, z, count, spread] groups of rock towers or palms (around a pond), camps: [x, z]
+##
+## From gate to gate there are two ways: a worn track (piste) that swings out to one side, and the straight line over the
+## dunes. On that line there is a ramp of sand on one leg and a field of small dunes on the next.
 
 const CELL := 4.0
 const LAND := 130.0 # visible land beyond the playing field
 const ROOM := 105.0 # playing field around the gates
 const GATE_REACH := WALL_HALF_WIDTH - 1.0 # half the free width of a gate
 const PROBE := 4.0 # m, how far slopes are measured
+const PISTE := 4.4 # half width of the worn track
+const PISTE_REACH := 14.0 # m to the side it is known, see _lat
+const RAMP := 27.0 # m up to the crest of a ramp of sand
+const RAMP_HIGH := 3.5
+const RIPPLE := 18.0 # m from one small dune to the next
+const RIPPLE_HIGH := 1.15
 ## radius of what stands around in the open and its sound when hit
 const SOLID := { "palm": [0.45, "wood"], "argan": [0.6, "wood"], "berber": [2.9, "tires"], "kasbah": [5.6, "wall"], "mesa": [3.6, "rock"], "arch": [0.0, "rock"],
-	"service_a": [3.4, "wall"], "service_b": [3.4, "wall"], "service_c": [3.4, "wall"], "van": [2.2, "wall"], "camel": [0.9, "hay"], "goat": [0.0, ""] }
+	"service_a": [3.4, "wall"], "service_b": [3.4, "wall"], "service_c": [3.4, "wall"], "van": [2.2, "wall"], "goat": [0.0, ""] }
 
 var field := Rect2()
 var gates: Array[Vector3] = [] # all but the start, the last one is the finish
@@ -27,11 +36,19 @@ var _nz: int = 0
 var _h: PackedFloat32Array = []
 var _hard: PackedFloat32Array = [] # 0 = sand, 1 = gravel plain
 var _salt: PackedFloat32Array = []
-var _soft: PackedFloat32Array = []
+var _soft: PackedFloat32Array = [] # loose sand behind the crests
+var _lat: PackedFloat32Array = [] # m from the middle of the piste, negative = left
+var _near: PackedFloat32Array = [] # m to the middle of the piste; where it is far away the side above may jump
+var _relief: PackedFloat32Array = [] # small dunes and ramps: 1 = crest, -1 = hollow, only for the look
+var _green: PackedFloat32Array = [] # plants around a pond
+var _piste: PackedVector3Array = []
+var _ramps: Array[Dictionary] = [] # pos, tan, normal, y0, y1
+var _ripples: Array[Dictionary] = [] # pos, tan, normal
+var _ponds: Array[Vector4] = [] # x, water level, z, radius
+var _lee: float = 0.0 # of the place _raw_height() looked at last
 var _flat: PackedVector3Array = [] # x, z, radius kept level
 var _flat_y: PackedFloat32Array = []
 var _noise := FastNoiseLite.new()
-var _soft_spots: PackedVector3Array = []
 var _beacon: MeshInstance3D
 static var _dune_shader: Shader
 
@@ -63,8 +80,9 @@ func build_step(step_idx: int) -> Dictionary:
 			_build_beacon()
 			return { "label": "Tore & Ziel…", "progress": 0.78, "done": false }
 		4:
-			_build_rocks()
-			return { "label": "Felsen…", "progress": 0.86, "done": false }
+			_build_marks()
+			_build_ponds()
+			return { "label": "Pisten…", "progress": 0.86, "done": false }
 		5, 6:
 			return { "label": "Oasen…", "progress": 0.92, "done": false }
 		_:
@@ -125,9 +143,11 @@ func _raw_height(x: float, z: float, level: float) -> float:
 	var dir := Vector2.UP.rotated(deg_to_rad(float(d["dir"])))
 	var along: float = (x * dir.x + z * dir.y) / wave + 1.15 * _noise.get_noise_2d(x * 0.0052, z * 0.0052)
 	var f: float = along - floorf(along)
-	var shape: float = smoothstep(0.0, 0.64, f) if f < 0.64 else 1.0 - smoothstep(0.64, 1.0, f)
+	# The rise is still climbing where it ends, so the crest throws a car into the air
+	var shape: float = smoothstep(0.0, 1.0, f / 0.64 * 0.8) / 0.896 if f < 0.64 else 1.0 - smoothstep(0.64, 1.0, f)
 	var size: float = smoothstep(-0.55, 0.45, _noise.get_noise_2d(x * 0.0085 + 90.0, z * 0.0085 - 40.0))
 	var h: float = float(d["h"]) * shape * size * (1.0 - level)
+	_lee = smoothstep(0.64, 0.72, f) * (1.0 - smoothstep(0.88, 1.0, f)) * smoothstep(0.35, 0.6, size) * (1.0 - level)
 	h += 2.2 * _noise.get_noise_2d(x * 0.006 - 200.0, z * 0.006) * (1.0 - 0.7 * level)
 	# Rocky edge of the basin
 	var gap := Vector2(maxf(field.position.x - x, x - field.end.x), maxf(field.position.y - z, z - field.end.y))
@@ -139,12 +159,16 @@ func _shape_ground() -> void:
 	_org = land.position
 	_nx = int(land.size.x / CELL) + 1
 	_nz = int(land.size.y / CELL) + 1
-	for a: PackedFloat32Array in [_h, _hard, _salt, _soft]:
+	for a: PackedFloat32Array in [_h, _hard, _salt, _soft, _lat, _relief, _green]:
 		a.clear()
 	_h.resize(_nx * _nz)
 	_hard.resize(_nx * _nz)
 	_salt.resize(_nx * _nz)
 	_soft.resize(_nx * _nz)
+	_relief.resize(_nx * _nz)
+	_green.resize(_nx * _nz)
+	_lat.resize(_nx * _nz)
+	_lat.fill(PISTE_REACH)
 	_flat.clear()
 	_flat_y.clear()
 	var level: Array[Vector3] = [_start]
@@ -154,7 +178,6 @@ func _shape_ground() -> void:
 		var is_end: bool = i == 0 or i == level.size() - 1
 		_flat.append(Vector3(p.x, p.z, 30.0 if is_end else 13.0))
 		_flat_y.append(_raw_height(p.x, p.z, _zone(spec["plains"], p.x, p.z)) * (0.35 if is_end else 0.7))
-	_find_soft_spots()
 	for j in range(_nz):
 		var z: float = _org.y + CELL * float(j)
 		for i in range(_nx):
@@ -168,17 +191,25 @@ func _shape_ground() -> void:
 			var h: float = _raw_height(x, z, maxf(plain * 0.86, salt))
 			if salt > 0.0:
 				h = lerpf(h, -1.2, salt)
-			for c in range(_flat.size()):
-				var dist: float = Vector2(x - _flat[c].x, z - _flat[c].y).length()
-				if dist < _flat[c].z * 2.3:
-					h = lerpf(_flat_y[c], h, smoothstep(_flat[c].z * 0.9, _flat[c].z * 2.3, dist))
+			_soft[k] = _lee * (1.0 - salt)
 			_h[k] = h
 			_hard[k] = plain
 			_salt[k] = salt
-			for s: Vector3 in _soft_spots:
-				var ds: float = Vector2(x - s.x, z - s.y).length()
-				if ds < s.z * 1.3:
-					_soft[k] = maxf(_soft[k], 1.0 - smoothstep(0.72, 1.28, ds / s.z))
+	_lay_piste()
+	_plan_legs()
+	for w: Dictionary in _ripples:
+		_raise_ripples(w)
+	for w: Dictionary in _ramps:
+		_raise_ramp(w)
+	for c in range(_flat.size()):
+		var at := Vector2(_flat[c].x, _flat[c].y)
+		var reach: float = _flat[c].z * 2.3
+		_each_cell(at, reach, func(k: int, p: Vector2) -> void:
+			var w: float = smoothstep(_flat[c].z * 0.9, reach, p.distance_to(at))
+			_h[k] = lerpf(_flat_y[c], _h[k], w)
+			_soft[k] *= w
+			_relief[k] *= w)
+	_dig_ponds()
 	for i in range(sample_n):
 		points[i].y = _sample(_h, points[i].x, points[i].z)
 	for i in range(gates.size()):
@@ -195,17 +226,149 @@ func _rng(salt: int) -> RandomNumberGenerator:
 func _near_gate(x: float, z: float, room: float) -> bool:
 	return _flat.size() > 0 and Array(_flat).any(func(f: Vector3) -> bool: return Vector2(x - f.x, z - f.y).length() < room + (14.0 if f.z > 20.0 else 0.0))
 
-func _find_soft_spots() -> void:
-	_soft_spots.clear()
+## Calls back with index and place of every grid point around here.
+func _each_cell(at: Vector2, reach: float, what: Callable) -> void:
+	for j in range(maxi(int((at.y - reach - _org.y) / CELL), 0), mini(int((at.y + reach - _org.y) / CELL) + 2, _nz)):
+		for i in range(maxi(int((at.x - reach - _org.x) / CELL), 0), mini(int((at.x + reach - _org.x) / CELL) + 2, _nx)):
+			what.call(j * _nx + i, Vector2(_org.x + CELL * float(i), _org.y + CELL * float(j)))
+
+## The worn track: along the course, but swinging out to one side between two gates. Its ground is graded.
+func _lay_piste() -> void:
+	_piste.clear()
 	var rng := _rng(11)
-	for i in range(int(spec["soft"])):
-		for _try in range(12):
-			var q := sample_at_s(total_length * (float(i) + rng.randf()) / float(spec["soft"]))
-			var p: Vector3 = (q["pos"] as Vector3) + (q["normal"] as Vector3) * rng.randf_range(-42.0, 42.0)
-			if _near_gate(p.x, p.z, 30.0) or _zone(spec["plains"], p.x, p.z) > 0.0 or _zone(spec["salt"], p.x, p.z) > 0.0:
-				continue
-			_soft_spots.append(Vector3(p.x, p.z, rng.randf_range(10.0, 17.0)))
-			break
+	var side: float = -1.0 if rng.randf() < 0.5 else 1.0
+	var from := 0.0
+	for k in range(gate_s.size()):
+		var long: float = gate_s[k] - from
+		var bow: float = side * clampf(long * rng.randf_range(0.13, 0.17), 20.0, 36.0)
+		side = -side
+		var n: int = int(long / 4.0)
+		for i in range(n):
+			var t: float = float(i) / float(n)
+			var q := sample_at_s(from + long * t)
+			var p: Vector3 = (q["pos"] as Vector3) + (q["normal"] as Vector3) * bow * pow(sin(PI * t), 2.0)
+			p.y = _sample(_h, p.x, p.z)
+			_piste.append(p)
+		from = gate_s[k]
+	_piste.append(gates[-1])
+	var raw := _piste.duplicate()
+	for i in range(_piste.size()):
+		var sum := 0.0
+		for d in range(-5, 6):
+			sum += raw[clampi(i + d, 0, raw.size() - 1)].y
+		_piste[i].y = sum / 11.0
+	_near.resize(_h.size())
+	_near.fill(99.0)
+	var level: PackedFloat32Array = _h.duplicate()
+	for i in range(_piste.size() - 1):
+		var a := Vector2(_piste[i].x, _piste[i].z)
+		var along: Vector2 = Vector2(_piste[i + 1].x, _piste[i + 1].z) - a
+		var long: float = maxf(along.length(), 0.01)
+		along /= long
+		_each_cell(a, PISTE_REACH + 4.0, func(k: int, p: Vector2) -> void:
+			var u: float = clampf((p - a).dot(along), 0.0, long)
+			var d: float = p.distance_to(a + along * u)
+			if d < _near[k]:
+				_near[k] = d
+				_lat[k] = clampf(along.cross(p - a), -PISTE_REACH, PISTE_REACH) if d < PISTE_REACH else PISTE_REACH * signf(along.cross(p - a))
+				level[k] = lerpf(_piste[i].y, _piste[i + 1].y, u / long))
+	for k in range(_h.size()):
+		if _near[k] < PISTE_REACH + 4.0:
+			var w: float = smoothstep(5.0, PISTE_REACH + 2.0, _near[k])
+			_h[k] = lerpf(level[k], _h[k], w)
+			_soft[k] *= w
+
+func _near_piste(x: float, z: float, room: float) -> bool:
+	for p: Vector3 in _piste:
+		if absf(p.x - x) < room and absf(p.z - z) < room and Vector2(p.x - x, p.z - z).length() < room:
+			return true
+	return false
+
+## What lies on the straight line of every leg.
+func _plan_legs() -> void:
+	_ramps.clear()
+	_ripples.clear()
+	var from := 0.0
+	for k in range(gate_s.size()):
+		var long: float = gate_s[k] - from
+		var q := sample_at_s(from + long * 0.5)
+		var w := { "pos": q["pos"], "tan": q["tan"], "normal": q["normal"] }
+		if k % 2 == 0 and long > 130.0 and _zone(spec["salt"], w["pos"].x, w["pos"].z) < 0.1:
+			var a: Vector3 = (q["pos"] as Vector3) - (q["tan"] as Vector3) * 44.0
+			var b: Vector3 = (q["pos"] as Vector3) + (q["tan"] as Vector3) * 56.0
+			w["y0"] = _sample(_h, a.x, a.z)
+			w["y1"] = minf(_sample(_h, b.x, b.z), float(w["y0"]) + 1.0) # never up a slope after the jump
+			_ramps.append(w)
+		elif long > 130.0:
+			_ripples.append(w)
+		from = gate_s[k]
+
+## Small dunes in rows across the line, more a rhythm than an obstacle. They also run over the piste beside them.
+func _raise_ripples(w: Dictionary) -> void:
+	var o := Vector2(w["pos"].x, w["pos"].z)
+	var t := Vector2(w["tan"].x, w["tan"].z)
+	_each_cell(o, 52.0, func(k: int, p: Vector2) -> void:
+		var along: float = (p - o).dot(t)
+		var side: float = (p - o).cross(t)
+		var here: float = (1.0 - smoothstep(34.0, 46.0, absf(along))) * (1.0 - smoothstep(26.0, 40.0, absf(side))) * (1.0 - 0.8 * _salt[k])
+		var wave: float = cos(TAU * (along / RIPPLE + 0.35 * _noise.get_noise_2d(p.x * 0.02, p.y * 0.02 + 400.0)))
+		_h[k] += RIPPLE_HIGH * 0.5 * (wave + 1.0) * here
+		_relief[k] = wave * here
+		_soft[k] *= 1.0 - here)
+
+## A ramp of sand with a free run up to it and a smooth landing behind it.
+func _raise_ramp(w: Dictionary) -> void:
+	var o := Vector2(w["pos"].x, w["pos"].z)
+	var t := Vector2(w["tan"].x, w["tan"].z)
+	_each_cell(o, 78.0, func(k: int, p: Vector2) -> void:
+		var along: float = (p - o).dot(t)
+		var side: float = absf((p - o).cross(t))
+		var here: float = smoothstep(-62.0, -40.0, along) * (1.0 - smoothstep(52.0, 76.0, along)) * (1.0 - smoothstep(13.0, 24.0, side))
+		if here <= 0.0:
+			return
+		_h[k] = lerpf(_h[k], lerpf(float(w["y0"]), float(w["y1"]), clampf((along + 44.0) / 100.0, 0.0, 1.0)), here)
+		_soft[k] *= 1.0 - here
+		var up: float = pow(clampf((along + RAMP) / RAMP, 0.0, 1.0), 1.6) if along <= 0.0 else 1.0 - smoothstep(0.0, 9.0, along)
+		up *= 1.0 - smoothstep(8.0, 14.0, side)
+		_h[k] += RAMP_HIGH * up
+		_relief[k] = maxf(_relief[k], up) if along <= 0.5 else -0.6 * here * (1.0 - smoothstep(6.0, 16.0, along)))
+
+## Water only where palms grow.
+func _dig_ponds() -> void:
+	_ponds.clear()
+	var rng := _rng(29)
+	for g: Array in spec["palms"]:
+		var at := Vector2(float(g[0]), float(g[1]))
+		var r: float = rng.randf_range(10.0, 13.0)
+		for _try in range(12): # beside both ways
+			var q := _line_closest(at.x, at.y)
+			if sqrt(q.x) > r + 9.0 and not _near_piste(at.x, at.y, r + 9.0) and not _near_gate(at.x, at.y, r + 12.0):
+				break
+			at += (at - _nearest_way(at)).normalized() * 6.0
+		var y: float = INF
+		for a in range(8): # level with the lowest place of the shore
+			var p: Vector2 = at + Vector2.from_angle(TAU * float(a) / 8.0) * r * 1.3
+			y = minf(y, _sample(_h, p.x, p.y))
+		y -= 0.25
+		_ponds.append(Vector4(at.x, y, at.y, r))
+		_each_cell(at, r * 3.0, func(k: int, p: Vector2) -> void:
+			var d: float = p.distance_to(at) / r * (1.0 + 0.16 * _noise.get_noise_2d(p.x * 0.05, p.y * 0.05))
+			var bed: float = y + lerpf(-0.95, 0.4, smoothstep(0.45, 1.25, d))
+			_h[k] = lerpf(bed, _h[k], smoothstep(1.25, 2.9, d))
+			_soft[k] *= smoothstep(1.5, 2.6, d)
+			_relief[k] *= smoothstep(1.5, 2.6, d)
+			_green[k] = maxf(_green[k], 1.0 - smoothstep(1.25, 2.2, d)))
+
+func _nearest_way(at: Vector2) -> Vector2:
+	var out := Vector2.ZERO
+	var best := INF
+	for list: PackedVector3Array in [_piste, PackedVector3Array(points)]:
+		for p: Vector3 in list:
+			var d: float = at.distance_squared_to(Vector2(p.x, p.z))
+			if d < best:
+				best = d
+				out = Vector2(p.x, p.z)
+	return out
 
 ## Value on the same two triangles per cell that are drawn.
 func _sample(a: PackedFloat32Array, x: float, z: float) -> float:
@@ -244,8 +407,14 @@ func query_ground(world_pos: Vector3, velocity: Vector3, forward: Vector3) -> Di
 	q["tan"] = dir
 	q["normal"] = nor
 	q["slope"] = (ahead - behind) / (2.0 * PROBE)
+	q["rise"] = (here - behind) / PROBE
 	q["vcurv"] = (ahead + behind - 2.0 * here) / (PROBE * PROBE)
-	q["bank"] = 0.3 * (_sample(_h, x + nor.x * 2.5, z + nor.z * 2.5) - _sample(_h, x - nor.x * 2.5, z - nor.z * 2.5)) / 5.0
+	# Sand gives way on the side of a dune: everything slides down there, the steeper the more. Hard ground holds.
+	var tilt: float = (_sample(_h, x + nor.x * 2.5, z + nor.z * 2.5) - _sample(_h, x - nor.x * 2.5, z - nor.z * 2.5)) / 5.0
+	var sandy: float = 1.0 if query_surface_at(world_pos, q) in [2, 14] else 0.0
+	q["bank"] = lerpf(0.3, 0.72, sandy) * tilt
+	q["tilt"] = tilt
+	q["slip"] = sandy * smoothstep(0.05, 0.30, Vector2(maxf(float(q["slope"]), 0.35 * absf(float(q["slope"]))), tilt).length())
 	# The edge of the field works like a wall: measured from the middle line of the field
 	var mid: Vector2 = field.get_center()
 	var half: Vector2 = field.size * 0.5
@@ -256,9 +425,18 @@ func query_ground(world_pos: Vector3, velocity: Vector3, forward: Vector3) -> Di
 	return q
 
 func query_surface_at(world_pos: Vector3, _q: Dictionary) -> int:
-	if _sample(_soft, world_pos.x, world_pos.z) > 0.5:
-		return 10
-	return 1 if maxf(_sample(_hard, world_pos.x, world_pos.z), _sample(_salt, world_pos.x, world_pos.z)) > 0.5 else 2
+	var x: float = world_pos.x
+	var z: float = world_pos.z
+	for p: Vector4 in _ponds:
+		if Vector2(x - p.x, z - p.z).length_squared() < p.w * p.w * 2.0 and _sample(_h, x, z) < p.y - 0.08:
+			return 5
+	if _sample(_salt, x, z) > 0.5:
+		return 13
+	if _sample(_hard, x, z) > 0.5:
+		return 1
+	if maxf(absf(_sample(_lat, x, z)), _sample(_near, x, z) - 3.0) < PISTE:
+		return 12
+	return 14 if _sample(_soft, x, z) > 0.5 else 2
 
 # ------------------------------------------------------------------ gates
 
@@ -346,27 +524,7 @@ func _add_solid(kind: String, pos: Vector3, size: float) -> void:
 	if r > 0.0:
 		collision_posts.append({ "pos": pos, "radius": r, "height": 4.0 * size, "hit": SOLID[kind][1], "scenic": true })
 
-func _build_rocks() -> void:
-	var rng := _rng(23)
-	var rock := _get_mesh_parts("res://assets/models/prop_boulder.glb")
-	var mat := HazardLook.make_material(HazardLook.LIGHT, HazardLook.SIGNAL_YELLOW, -0.30, 0.52, 0.13, 8)
-	for i in range(int(spec["rocks"])):
-		for _try in range(10):
-			var q := sample_at_s(total_length * (float(i) + rng.randf()) / float(spec["rocks"]))
-			var p: Vector3 = (q["pos"] as Vector3) + (q["normal"] as Vector3) * rng.randf_range(-36.0, 36.0)
-			if _near_gate(p.x, p.z, 22.0) or _min_dist_to_track(p.x, p.z) < 5.0:
-				continue
-			var size: float = rng.randf_range(1.0, 1.7)
-			p.y = _sample(_h, p.x, p.z)
-			var mi := MeshInstance3D.new()
-			mi.mesh = rock[0]["mesh"] as Mesh
-			mi.material_override = mat
-			mi.position = p + Vector3(0.0, 0.5 * size, 0.0)
-			mi.rotation.y = rng.randf() * TAU
-			mi.scale = Vector3(0.52, 0.95, 0.80) * size
-			add_child(mi)
-			collision_posts.append({ "pos": p, "radius": 1.05 * size, "height": 1.9 * size, "hit": "rock" })
-			break
+func _build_marks() -> void:
 	# Oil drums mark the line through some of the gates
 	for k in range(gates.size() - 1):
 		var c: Dictionary = checkpoints[k]
@@ -375,6 +533,39 @@ func _build_rocks() -> void:
 				var p: Vector3 = (c["pos"] as Vector3) + (c["normal"] as Vector3) * side * 8.2 + (c["tan"] as Vector3) * a
 				p.y = _sample(_h, p.x, p.z) - 0.05
 				_add_knockable("barrel", p, 0.0, k * 4 + int(side) + 1)
+
+## Still water, a little darker in the middle.
+func _build_ponds() -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = _shared_shader("""
+shader_type spatial;
+render_mode specular_schlick_ggx, shadows_disabled;
+varying vec3 wpos;
+void vertex() { wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float a = sin(wpos.x * 1.3 + wpos.z * 0.7 + TIME * 0.9) + sin(wpos.z * 1.7 - wpos.x * 0.5 - TIME * 0.7);
+	float far = length(UV - 0.5) * 2.0;
+	vec3 col = mix(vec3(0.02, 0.17, 0.20), vec3(0.07, 0.36, 0.34), smoothstep(0.35, 0.85, far));
+	float fres = pow(max(1.0 - max(dot(NORMAL, VIEW), 0.0), 0.001), 3.0);
+	ALBEDO = mix(col, vec3(0.55, 0.66, 0.66), fres * 0.5 + 0.10 * smoothstep(1.2, 1.9, a));
+	ROUGHNESS = 0.16;
+	SPECULAR = 0.5;
+}
+""")
+	for p: Vector4 in _ponds:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in range(28):
+			for v: Vector2 in [Vector2.ZERO, Vector2.from_angle(TAU * float(i) / 28.0), Vector2.from_angle(TAU * float(i + 1) / 28.0)]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(v * 0.5 + Vector2(0.5, 0.5))
+				st.add_vertex(Vector3(v.x, 0.0, v.y) * p.w * 1.35)
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = mat
+		mi.position = Vector3(p.x, p.y, p.z)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
 
 func _place_scenic_props() -> void:
 	collision_posts = collision_posts.filter(func(c: Dictionary) -> bool: return not c.has("scenic"))
@@ -391,9 +582,9 @@ func _place_scenic_props() -> void:
 		(sets[kind] as Array[Transform3D]).append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3.ONE * size), p))
 		if SOLID.has(kind) and field.has_point(Vector2(x, z)):
 			_add_solid(kind, p, size)
-	# The straight line from gate to gate stays free of everything solid
+	# The straight line from gate to gate and the piste stay free of everything solid
 	var is_clear := func(x: float, z: float, gate_gap_m: float, line_gap: float) -> bool:
-		return not _near_gate(x, z, gate_gap_m) and _min_dist_to_track(x, z) > line_gap
+		return not _near_gate(x, z, gate_gap_m) and _min_dist_to_track(x, z) > line_gap and not _near_piste(x, z, line_gap)
 	for end: int in [0, 1]:
 		_build_camp(put, end == 0)
 	for g: Array in spec["mesas"]:
@@ -402,25 +593,41 @@ func _place_scenic_props() -> void:
 			var d: float = float(g[3]) * sqrt((float(i) + 0.5) / float(g[2]))
 			var x: float = float(g[0]) + cos(a) * d
 			var z: float = float(g[1]) + sin(a) * d
-			if is_clear.call(x, z, 24.0, 11.0):
+			if is_clear.call(x, z, 26.0, 15.0):
 				put.call("mesa", x, z, rng.randf() * TAU, rng.randf_range(0.9, 1.9), 1.0)
-	for g: Array in spec["palms"]:
-		for i in range(int(g[2])):
-			var x: float = float(g[0]) + rng.randfn(0.0, float(g[3]) * 0.5)
-			var z: float = float(g[1]) + rng.randfn(0.0, float(g[3]) * 0.5)
+	for o: int in range(_ponds.size()):
+		var g: Array = spec["palms"][o]
+		for i in range(int(g[2]) + 5):
+			var a: float = TAU * (float(i) + rng.randf() * 0.8) / float(int(g[2]) + 5)
+			var d: float = _ponds[o].w * 1.35 + absf(rng.randfn(0.0, float(g[3]) * 0.3))
+			var x: float = _ponds[o].x + cos(a) * d
+			var z: float = _ponds[o].z + sin(a) * d
 			if is_clear.call(x, z, 15.0, 7.0):
 				put.call("palm" if i % 7 else "argan", x, z, rng.randf() * TAU, rng.randf_range(0.85, 1.3), 0.15)
+	var herds: Array = []
 	for g: Array in spec["camps"]:
 		for i in range(3):
 			var x: float = float(g[0]) + 13.0 * float(i - 1) + rng.randf_range(-2.0, 2.0)
 			var z: float = float(g[1]) + rng.randf_range(-4.0, 4.0)
 			if is_clear.call(x, z, 19.0, 12.0):
 				put.call("berber", x, z, rng.randf_range(-0.6, 0.6), 1.15, 0.05)
+		var herd: Array[Vector3] = []
 		for i in range(4):
 			var x: float = float(g[0]) + rng.randf_range(-20.0, 20.0)
 			var z: float = float(g[1]) + rng.randf_range(11.0, 17.0)
 			if is_clear.call(x, z, 15.0, 8.0):
-				put.call("camel", x, z, rng.randf() * TAU, 1.0, 0.05)
+				herd.append(Vector3(x, _sample(_h, x, z), z))
+		if not herd.is_empty():
+			herds.append(herd)
+	for w: Dictionary in _ramps: # flags on both sides of the crest
+		for side: float in [-1.0, 1.0]:
+			var p: Vector3 = (w["pos"] as Vector3) + (w["normal"] as Vector3) * side * 12.5
+			put.call("jump_flag", p.x, p.z, atan2(-w["normal"].z, w["normal"].x) + 0.25 * side, 1.0, 0.0)
+	for i in range(9, _piste.size() - 6, 9): # whitewashed stones along the piste
+		var along: Vector3 = (_piste[i + 1] - _piste[i - 1]).normalized()
+		var p: Vector3 = _piste[i] + Vector3(-along.z, 0.0, along.x) * (6.4 if (i / 9) % 2 else -6.4)
+		if not _near_gate(p.x, p.z, 16.0) and _min_dist_to_track(p.x, p.z) > 4.0:
+			put.call("pole_wueste", p.x, p.z, rng.randf() * TAU, 1.0, 0.0)
 	# People wait behind every gate, some of them in the way
 	for k in range(gates.size() - 1):
 		var q := sample_at_s(gate_s[k])
@@ -450,6 +657,8 @@ func _place_scenic_props() -> void:
 	crowd = Crowd.new()
 	add_child(crowd)
 	crowd.setup(self, scenario.id, [] as Array[Transform3D], clampf(float(prof.get("tree_scale", 1.0)), 0.6, 1.0), sets)
+	for herd: Array[Vector3] in herds:
+		crowd.add_herd(herd, SceneryKit.parts("camel"), rng)
 
 ## Service vans behind the start, tents behind the finish, people behind concrete blocks on both sides.
 func _build_camp(put: Callable, at_start: bool) -> void:
@@ -482,13 +691,19 @@ func _build_rolling_terrain() -> void:
 	nor.resize(_h.size())
 	var col: PackedColorArray = []
 	col.resize(_h.size())
+	var uv: PackedVector2Array = []
+	uv.resize(_h.size())
+	var uv2: PackedVector2Array = []
+	uv2.resize(_h.size())
 	for j in range(_nz):
 		for i in range(_nx):
 			var k: int = j * _nx + i
 			var dx: float = _h[j * _nx + mini(i + 1, _nx - 1)] - _h[j * _nx + maxi(i - 1, 0)]
 			var dz: float = _h[mini(j + 1, _nz - 1) * _nx + i] - _h[maxi(j - 1, 0) * _nx + i]
 			nor[k] = Vector3(-dx, 2.0 * CELL, -dz).normalized()
-			col[k] = Color(_hard[k], _salt[k], _soft[k])
+			col[k] = Color(_hard[k], _salt[k], _soft[k], _lat[k] / (2.0 * PISTE_REACH) + 0.5)
+			uv[k] = Vector2(_relief[k], _green[k])
+			uv2[k] = Vector2(minf(_near[k], 20.0), 0.0)
 	var mat := ShaderMaterial.new()
 	mat.shader = _shared_shader(_DUNE_CODE)
 	_terrain_mat = mat
@@ -510,6 +725,8 @@ func _build_rolling_terrain() -> void:
 		arrays[Mesh.ARRAY_VERTEX] = verts
 		arrays[Mesh.ARRAY_NORMAL] = nor.slice(j0 * _nx, (j1 + 1) * _nx)
 		arrays[Mesh.ARRAY_COLOR] = col.slice(j0 * _nx, (j1 + 1) * _nx)
+		arrays[Mesh.ARRAY_TEX_UV] = uv.slice(j0 * _nx, (j1 + 1) * _nx)
+		arrays[Mesh.ARRAY_TEX_UV2] = uv2.slice(j0 * _nx, (j1 + 1) * _nx)
 		arrays[Mesh.ARRAY_INDEX] = idx
 		var am := ArrayMesh.new()
 		am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -527,9 +744,34 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 varying vec3 wpos;
 varying vec3 wnor;
-varying vec3 kind; // gravel plain, salt, soft sand
+varying vec4 kind; // gravel plain, salt, loose sand, place across the piste
+varying vec3 extra; // crest or hollow of small dunes, plants, metres to the piste
 
 float hash(vec2 p) { uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15u; n *= 2246822519u; return float(n >> 8u) / 16777216.0; }
+
+// Pebbles of different size: light on top, a dark rim below
+float pebbles(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p) - 0.5;
+	float r = 0.16 + 0.26 * hash(i + 7.0);
+	vec2 off = (vec2(hash(i), hash(i + 31.0)) - 0.5) * 0.4;
+	float d = length(f - off) / r;
+	return (1.0 - smoothstep(0.75, 1.0, d)) * (0.5 + 0.8 * hash(i + 3.0)) - 0.55 * smoothstep(0.85, 1.05, d) * (1.0 - smoothstep(1.05, 1.5, d));
+}
+
+// Plates of dried salt: distance to the nearest edge and a brightness for each plate
+vec2 plates(vec2 p) {
+	vec2 i = floor(p);
+	float a = 9.0;
+	float b = 9.0;
+	float shade = 0.0;
+	for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+		vec2 c = i + vec2(float(x), float(y));
+		float d = length(c + 0.15 + 0.7 * vec2(hash(c), hash(c + 57.0)) - p);
+		if (d < a) { b = a; a = d; shade = hash(c + 11.0); } else if (d < b) { b = d; }
+	}
+	return vec2(b - a, shade);
+}
 
 float vnoise(vec2 p) {
 	vec2 i = floor(p);
@@ -541,7 +783,8 @@ float vnoise(vec2 p) {
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnor = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	kind = COLOR.rgb;
+	kind = COLOR;
+	extra = vec3(UV, UV2.x);
 }
 
 void fragment() {
@@ -553,21 +796,38 @@ void fragment() {
 	vec3 sand = mix(vec3(0.47, 0.35, 0.235), vec3(0.68, 0.565, 0.42), smoothstep(-2.0, 10.0, wpos.y) * 0.75 + big * 0.25);
 	float near = 1.0 - smoothstep(60.0, 230.0, length(VERTEX)); // no flickering lines in the distance
 	sand *= 0.96 + (0.15 * (wave - 0.5) + 0.06 * (fine - 0.5)) * near;
-	// Soft spots: pale, with wide waves and a dark edge
-	float edge = smoothstep(0.30, 0.50, kind.b) * (1.0 - smoothstep(0.50, 0.72, kind.b));
-	vec3 soft = vec3(0.84, 0.76, 0.60) * (0.86 + 0.20 * (sin(wpos.x * 1.05 - wpos.z * 1.3 + mid * 5.0) * 0.5 + 0.5));
-	sand = mix(sand, soft, smoothstep(0.38, 0.62, kind.b));
-	sand *= 1.0 - 0.42 * edge;
-	// Gravel plain: darker, with many stones
-	float stones = smoothstep(0.66, 0.80, vnoise(wpos.xz * 2.3)) * 0.5 + smoothstep(0.60, 0.85, fine) * 0.3;
-	vec3 reg = mix(vec3(0.27, 0.215, 0.175), vec3(0.36, 0.29, 0.235), big) * (1.0 + 0.55 * stones);
+	// Small dunes: light crests, dark hollows
+	sand *= 1.0 + 0.17 * extra.x;
+	// Loose sand behind the crests: pale and lumpy, without ripples
+	float lumps = vnoise(wpos.xz * 0.75) * 0.6 + fine * 0.4;
+	vec3 loose = vec3(0.80, 0.655, 0.44) * (0.84 + 0.26 * lumps);
+	sand = mix(sand, loose, smoothstep(0.34, 0.66, kind.b + (lumps - 0.5) * 0.25) * 0.9);
+	// Plants around the ponds
+	float leaf = smoothstep(0.35, 0.75, extra.y + (fine - 0.5) * 0.7 + (mid - 0.5) * 0.4) * smoothstep(0.02, 0.2, extra.y);
+	sand = mix(sand, mix(vec3(0.16, 0.24, 0.07), vec3(0.34, 0.40, 0.14), fine), leaf * 0.9);
+	// The piste: pressed, reddish ground with two ruts, worn away here and there
+	float lat = (kind.a - 0.5) * 28.0;
+	float aside = max(abs(lat), extra.z - 3.0);
+	float worn = 1.0 - smoothstep(3.3, 5.2, aside + (mid - 0.5) * 2.2 + (fine - 0.5) * 0.8);
+	worn *= 0.30 + 0.50 * smoothstep(0.25, 0.6, vnoise(wpos.xz * 0.045 + 50.0)) + 0.15 * fine;
+	float rut = 1.0 - smoothstep(0.30, 0.72, abs(aside - 1.55 + (mid - 0.5) * 0.3));
+	vec3 track = vec3(0.44, 0.315, 0.215) * (0.92 + 0.20 * fine) * (1.0 - (0.16 + 0.14 * mid) * rut);
+	sand = mix(sand, track, worn);
+	sand *= 1.0 + 0.12 * smoothstep(3.9, 4.7, aside) * (1.0 - smoothstep(4.9, 6.2, aside)); // thrown up at the edge
+	// Gravel plain: gray brown with pebbles of three sizes
+	vec2 gp = mat2(vec2(0.8, 0.6), vec2(-0.6, 0.8)) * wpos.xz;
+	float stones = (pebbles(wpos.xz * 1.15) + 0.8 * pebbles(gp * 2.1 + 13.0)) * near + 0.5 * pebbles(gp * 0.55 + 5.0);
+	vec3 reg = mix(vec3(0.235, 0.205, 0.18), vec3(0.315, 0.27, 0.23), big) * (0.9 + 0.2 * fine) * (1.0 + 0.62 * stones);
+	reg = mix(reg, track * 0.9, worn * 0.45);
 	vec3 col = mix(sand, reg, smoothstep(0.42, 0.58, kind.r + (mid - 0.5) * 0.18));
 	// Salt pan: white plates with cracks
-	vec2 g = wpos.xz * 0.24 + vec2(mid, big) * 1.3;
-	vec2 c = abs(fract(g) - 0.5);
-	vec2 c2 = abs(fract(g.yx * 0.71 + 0.3) - 0.5);
-	float crack = max(smoothstep(0.462, 0.492, max(c.x, c.y)), smoothstep(0.470, 0.494, max(c2.x, c2.y)) * 0.7);
-	vec3 salt = vec3(0.70, 0.70, 0.68) * (0.90 + 0.12 * fine) * (1.0 - 0.34 * crack);
+	vec3 salt = vec3(0.62, 0.66, 0.70) * (0.90 + 0.12 * fine);
+	if (kind.g > 0.2) {
+		vec2 pl = plates(wpos.xz * 0.30 + vec2(mid, fine) * 0.25);
+		float rim = 1.0 - smoothstep(0.03, 0.16, pl.x); // salt grows up at the edges of the plates
+		salt *= (0.93 + 0.14 * pl.y) * (1.0 + (0.16 * rim - 0.42 * (1.0 - smoothstep(0.0, 0.045, pl.x))) * near);
+	}
+	salt = mix(salt, salt * vec3(0.78, 0.70, 0.60), worn * (0.35 + 0.5 * rut));
 	col = mix(col, salt, smoothstep(0.42, 0.58, kind.g + (mid - 0.5) * 0.14));
 	// Layered rock where it is steep
 	float steep = 1.0 - clamp(wnor.y, 0.0, 1.0);
@@ -593,6 +853,12 @@ func make_map() -> ImageTexture:
 			var light: float = clampf(0.5 + (_h[k + 1] - _h[k - 1] + _h[k + _nx] - _h[k - _nx]) * 0.10, 0.12, 1.0)
 			var c := Color("#8A5526").lerp(Color("#F0C67C"), light)
 			c = c.lerp(Color("#5A4334"), 0.8 * smoothstep(0.4, 0.6, _hard[k])).lerp(Color("#EFEBDD"), smoothstep(0.4, 0.6, _salt[k]))
-			c = c.lerp(Color("#FFF0B8"), 0.75 * smoothstep(0.4, 0.6, _soft[k]))
+			c = c.lerp(Color("#6B3A1C"), 0.75 * (1.0 - smoothstep(3.0, 5.5, absf(_lat[k]))))
+			c = c.lerp(Color("#4E8A3A"), 0.8 * smoothstep(0.3, 0.7, _green[k]))
 			img.set_pixel(i, j, c)
+	for p: Vector4 in _ponds:
+		for j in range(h):
+			for i in range(w):
+				if Vector2(field.position.x + CELL * float(i) - p.x, field.position.y + CELL * float(j) - p.z).length() < p.w:
+					img.set_pixel(i, j, Color("#2E8FA0"))
 	return ImageTexture.create_from_image(img)

@@ -44,6 +44,7 @@ class Person:
 	var out: float = 0.0
 	var time: float = LEAP_TIME
 	var duck: float = 0.0 # 0..1, only on platforms
+	var bulk: float = 0.0 # m wider than a person: camels
 
 class Group:
 	var people: Array[Person] = []
@@ -295,6 +296,41 @@ func _add_group(spots: Array[Vector3], look_at_pos: Vector3, rng: RandomNumberGe
 		add_child(mi)
 	groups.append(g)
 
+## Animals that stand about freely: they jump aside like people do, only with more room.
+func add_herd(spots: Array[Vector3], look: Array[Dictionary], rng: RandomNumberGenerator) -> void:
+	var g := Group.new()
+	for at: Vector3 in spots:
+		g.mid += at / float(spots.size())
+	for at: Vector3 in spots:
+		g.reach = maxf(g.reach, at.distance_to(g.mid))
+	g.visited = true
+	g.around = _things_near(g.mid, g.reach + 12.0)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = look[0]["mesh"]
+	mm.instance_count = spots.size()
+	for i in range(spots.size()):
+		var p := Person.new()
+		p.mm = mm
+		p.index = i
+		p.home = spots[i]
+		p.at = p.home
+		p.bulk = 1.1
+		p.nerve = rng.randf_range(0.85, 1.1)
+		p.yaw = rng.randf() * TAU
+		p.size = rng.randf_range(0.92, 1.08)
+		mm.set_instance_color(i, Color.WHITE)
+		_show(p, 0.0, Vector3.ZERO)
+		g.people.append(p)
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	if look[0].has("mat"):
+		mi.material_override = look[0]["mat"]
+	mi.extra_cull_margin = 6.0
+	add_child(mi)
+	groups.append(g)
+
 func _show(p: Person, lift: float, lean: Vector3) -> void:
 	var b := Basis(Vector3.UP, p.yaw)
 	if lean != Vector3.ZERO:
@@ -365,8 +401,8 @@ func _must_jump(p: Person, g: Group, car: CarController) -> bool:
 	var miss: Vector2 = rel - v * t
 	var dist: float = miss.length()
 	# A car sliding off the road does not keep its line: give it more room, and never wait when it is this close
-	var safe: float = SAFE + (1.3 if absf(car.lane_lat) > 5.5 else 0.0)
-	if (dist > safe or t <= 0.0) and not (rel.length() < 4.0 and rel.dot(v) > 0.0) and rel.length() > 1.9:
+	var safe: float = SAFE + p.bulk + (1.3 if absf(car.lane_lat) > 5.5 else 0.0)
+	if (dist > safe or t <= 0.0) and not (rel.length() < 4.0 + p.bulk and rel.dot(v) > 0.0) and rel.length() > 1.9 + p.bulk:
 		return false
 	# To the side on which they stand anyway; in the middle of the path away from the road
 	var q := track.query_closest(p.at)
@@ -382,7 +418,7 @@ func _must_jump(p: Person, g: Group, car: CarController) -> bool:
 	p.from = p.at
 	p.to = to
 	_leap(p, car)
-	if car.is_player:
+	if car.is_player and p.bulk == 0.0:
 		scared = true
 	return true
 
@@ -441,9 +477,9 @@ func _move(p: Person, g: Group, near: Array[CarController], delta: float) -> voi
 		lift = absf(sin(left.length() * 4.0)) * 0.08
 	for car: CarController in near: # never inside a car
 		var rel := Vector3(p.at.x - car.global_position.x, 0, p.at.z - car.global_position.z)
-		if rel.length_squared() < 2.9 and absf(car.global_position.y - p.at.y) < 2.2:
+		if rel.length_squared() < pow(1.7 + p.bulk, 2.0) and absf(car.global_position.y - p.at.y) < 2.2:
 			var out: Vector3 = rel.normalized() if rel.length_squared() > 0.01 else car.get_right_vec()
-			var push: float = 1.7 - rel.length()
+			var push: float = 1.7 + p.bulk - rel.length()
 			for turn: float in [0.0, 0.7, -0.7, 1.3, -1.3]:
 				var to: Vector3 = p.at + out.rotated(Vector3.UP, turn) * push
 				if _is_way_free(p.at, to, g.around):

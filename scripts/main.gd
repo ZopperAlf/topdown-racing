@@ -373,7 +373,7 @@ func _ghost_of(spec: Dictionary) -> GhostRecorder:
 func _active_ghost() -> GhostRecorder:
 	return _ghost_of(_current_spec()) if mode != GameMode.CROSS and mode != GameMode.ENDURANCE and not _for_fun() else null
 
-const DESERT_CARD := { "head": "NEU IN DER GARAGE", "name": "WÜSTENTOUR", "say": "Buggy, Enduro, Allrad, Truck und Big Bike", "lit": "karawan_v8" }
+const DESERT_CARD := { "head": "NEU IN DER GARAGE", "name": "WÜSTENTOUR", "say": "Buggy, Crossbike, Allrad, Truck und Enduro", "lit": "karawan_v8" }
 
 func _on_unlock_requested(id: String) -> void:
 	if Career.buy(id, save):
@@ -2379,6 +2379,8 @@ func _on_player_jumped(_car: CarController) -> void:
 func _on_player_landed(_car: CarController, strength: float) -> void:
 	if state != GameState.RACING:
 		return
+	if track.is_open_field and _car.jump_len >= 24.0:
+		hud.show_banner("SPRUNG  ·  %d m" % int(_car.jump_len), BauhausPalette.TEAL if _car.jump_len < 45.0 else BauhausPalette.YELLOW, 1.2)
 	sound.play_land()
 	Haptics.pulse(0.30 + strength * 0.5, 0.10)
 	shake_amount = maxf(shake_amount, 0.24 + strength * 0.40)

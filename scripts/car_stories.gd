@@ -55,7 +55,7 @@ const ALL: Dictionary = {
 		"feel": "Leicht und verspielt. Fliegt über die Kämme und fängt jeden Rutscher wieder ein." },
 	"kolibri_450": { "model": "Rallye-Motorrad", "land": "Nordafrika", "drive": "Kette, Hinterrad",
 		"story": "Allein mit Roadbook und Kompass durch die Dünen: Die Motorräder starten bei Wüstenrallyes immer als Erste, lange vor den Autos.",
-		"feel": "Beschleunigt am besten und lenkt am schnellsten. Weicher Sand bremst es aber mehr als alle anderen." },
+		"feel": "Beschleunigt am besten und lenkt am schnellsten. Von jeder Kuppe springt es weiter als alle anderen, bei harten Lenkern rutscht es schnell weg." },
 	"bison_1000": { "model": "Schwere Reiseenduro", "land": "Nordafrika", "drive": "Zweizylinder-Boxer, Kardan",
 		"story": "Eigentlich gebaut, um mit Koffern bis ans Ende der Welt zu fahren. Dass so ein Brocken auch Wüstenrallyes gewinnt, glaubte anfangs niemand.",
 		"feel": "Hat viel Kraft und bleibt auch auf Wellen ruhig. In engen Bögen merkst du jedes Kilo." },

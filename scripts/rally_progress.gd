@@ -45,10 +45,10 @@ const BEST: Dictionary = {
 }
 ## Gold times of the Wüstentour. Its vehicles are equally quick, so there is one for all of them.
 const DESERT_BEST: Dictionary = {
-	"duenenmeer": 47.0,
-	"salzsee": 56.0,
-	"felsental": 58.5,
-	"oasennacht": 75.5,
+	"duenenmeer": 46.5,
+	"salzsee": 53.0,
+	"felsental": 54.5,
+	"oasennacht": 76.5,
 }
 ## Share of that run a good player needs, from the best times of a real one on 18 tracks. The others have the average.
 const DRIVEN: Dictionary = {

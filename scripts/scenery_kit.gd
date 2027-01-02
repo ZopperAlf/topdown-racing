@@ -369,6 +369,10 @@ static func parts(kind: String) -> Array[Dictionary]:
 		"pole_wueste": # whitewashed stones
 			for k in range(3):
 				_cyl(st, _at(0, -0.48 + 0.36 * float(k), 0, Vector3(0, float(k), 0)), 0.38 - 0.09 * float(k), 0.33 - 0.09 * float(k), 0.35, 6, [Color("#F7F4EC"), Color("#D8262C"), Color("#F7F4EC")][k], Color("#F7F4EC"))
+		"jump_flag": # beside the crest of a ramp of sand
+			_pole(st, 3.4, 0.07, Color("#F7F4EC"), Color("#D8262C"))
+			_tri(st, Vector3(0.05, 2.85, 0), Vector3(0.05, 1.85, 0), Vector3(1.55, 2.35, 0.1), Color("#E02A2A"), Vector3(0, 0, 1))
+			_tri(st, Vector3(0.05, 2.85, -0.02), Vector3(0.05, 1.85, -0.02), Vector3(1.55, 2.35, 0.08), Color("#E02A2A"), Vector3(0, 0, -1))
 		"pole_schneenacht":
 			_pole(st, 2.6, 0.08, Color("#D8262C"), Color("#15171C"))
 		"ice":

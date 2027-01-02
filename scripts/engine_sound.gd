@@ -9,7 +9,7 @@ const BASE_RPM := 3600.0
 const LAYERS := ["idle", "load_lo", "load_hi", "coast_lo", "coast_hi"]
 const COAST_GAIN := 0.62 # overrun is quieter than full throttle
 
-## turbo: blow-off strength (0 = no turbo), pitch: general revs, gears: gearbox
+## turbo: blow-off strength (0 = no turbo), pitch: general revs, gears: gearbox, low: revs at idle (a diesel turns in a narrow range)
 const PROFILES := {
 	"firth_mk2": { "turbo": 0.0, "pitch": 1.08, "gears": 4 }, # old four cylinder with carburettor
 	"valenza_hf": { "turbo": 0.045, "pitch": 1.02, "gears": 5 }, # two litre turbo four
@@ -28,9 +28,9 @@ const PROFILES := {
 	"lyonne_t": { "turbo": 0.075, "pitch": 1.03, "gears": 5 }, # small engine, big turbo
 	"sandfloh": { "turbo": 0.0, "pitch": 1.20, "gears": 4, "like": "zuffen_rs" }, # air cooled engine in the open
 	"kolibri_450": { "turbo": 0.0, "pitch": 1.34, "gears": 6, "like": "firth_mk2" }, # one cylinder, screams
-	"bison_1000": { "turbo": 0.0, "pitch": 0.80, "gears": 6, "like": "zuffen_rs" }, # big boxer twin, deep and round
+	"bison_1000": { "turbo": 0.0, "pitch": 0.90, "gears": 6 }, # big boxer twin, deep thump, see tools/make_heavy_engines.py
 	"karawan_v8": { "turbo": 0.0, "pitch": 0.86, "gears": 5, "like": "sapporo_b22" }, # deep burble
-	"koloss_4x4": { "turbo": 0.085, "pitch": 0.66, "gears": 8, "like": "firth_rs2" }, # big diesel with a loud turbo
+	"koloss_4x4": { "turbo": 0.085, "pitch": 0.75, "gears": 8, "low": 0.34 }, # six cylinder diesel with a loud turbo, same tool
 	"e_scooter": { "turbo": 0.0, "pitch": 0.95, "gears": 1 }, # electric, see tools/make_scooter_sound.py
 	"pony_mucki": { "turbo": 0.0, "pitch": 1.0, "gears": 1, "silent": true }, # hooves instead, see SoundManager.play_hoof()
 	"pony_macki": { "turbo": 0.0, "pitch": 1.0, "gears": 1, "silent": true },

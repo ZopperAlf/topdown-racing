@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="SurfaceTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/surface_tuning.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+surface_id = 14
+display_name = "LOSER SAND"
+hud_color = Color(1.0, 0.90, 0.62, 1)
+dust_color = Color(0.98, 0.90, 0.68, 0.78)
+skid_color = Color(0.60, 0.46, 0.24, 0.66)
+skid_width = 0.36
+speed_mult = 0.87
+drag_add = 0.42
+grip_mult = 0.2
+accel_mult = 0.86
+wheelspin_mult = 1.38
+is_water = false

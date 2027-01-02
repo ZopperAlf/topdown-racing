@@ -23,7 +23,7 @@ const TABS: Array = [
 const BUILD_MS := 2.5 # per picture of the screen, for the small cars
 ## Camera: degrees around the car (0 = from behind, 90 = from the right), degrees up, distance, where it looks
 const VIEWS := {
-	"": [145.0, 17.0, 9.2, Vector3(0, 1.45, 0)], # the other cars stand around and behind it
+	"": [145.0, 17.0, 9.2, Vector3(0, 0.62, 0)], # the other cars stand beside it
 	"paint": [122.0, 30.0, 6.9, Vector3(0, 0.55, 0)],
 	"front": [152.0, 11.0, 4.0, Vector3(0, 0.45, -1.45)],
 	"lamps": [162.0, 14.0, 4.3, Vector3(0, 0.62, -1.3)],
@@ -56,6 +56,8 @@ var _at := Vector3.ZERO
 var _goal_view := Vector3.ZERO
 var _goal_at := Vector3.ZERO
 var _spin: bool = false
+var _far: float = 0.0
+var _glow: GradientTexture2D
 
 var _svc: SubViewportContainer
 var _cam: Camera3D
@@ -64,7 +66,7 @@ var _title: Label
 var _classes: HBoxContainer
 var _class_btns: Dictionary = {} # class -> button
 var _plate: Button # name of the chosen car: left and right change it
-var _arc: Control # the half circle of small cars; a finger or the mouse wheel on it changes the car
+var _arc: Control # the small cars on both sides; a finger or the mouse wheel on it changes the car
 var _studio: Control # small pictures are taken here
 var _cards: Array[Dictionary] = [] # car, box, vp, cam, holder, pic, name, shot (what the picture shows)
 var _shooting: int = -1 # card in front of the camera
@@ -293,8 +295,8 @@ func _fill_row() -> void:
 		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		vp.size = Vector2i(256, 128)
 		var cam: Camera3D = vp.get_node("Cam")
-		cam.position = Vector3(3.15, 1.75, -4.5)
-		cam.look_at(Vector3(0, 0.52, 0), Vector3.UP)
+		cam.position = Vector3(3.75, 2.15, -5.35) # the whole turntable is in the picture
+		cam.look_at(Vector3(0, 0.50, 0), Vector3.UP)
 		var holder := Node3D.new()
 		vp.add_child(holder)
 		var pic := TextureRect.new()
@@ -318,13 +320,17 @@ func _paint_cards() -> void:
 		var spec := CarCatalog.get_car(c["car"])
 		var item := "car_" + str(spec["id"])
 		var open_car := Career.is_open(item, _save)
-		(c["name"] as Label).text = str(spec["name"]) if open_car else "%s · %d P" % [spec["name"], Career.price(item)]
+		(c["name"] as Label).text = str(spec["name"]) if open_car else "%s\n%d P" % [spec["name"], Career.price(item)]
 		(c["name"] as Label).add_theme_color_override("font_color", BauhausPalette.CREAM if open_car else BauhausPalette.YELLOW)
 		(c["pic"] as TextureRect).self_modulate = Color.WHITE if open_car else Color(0.62, 0.65, 0.72)
 
-const PLACES: Array[float] = [0.0, 16.0, 64.0, 90.0] # degrees on the half circle: 0 = beside the big car, 90 = behind it
+## Places beside the big car: share of the width from the middle, share of the height, size. Further out they get smaller.
+const PLACES: Array = [[0.0, 0.66, 0.5], [0.302, 0.62, 0.80], [0.437, 0.54, 0.50], [0.47, 0.50, 0.30]]
+## Upright phone: the big car above, the others in one row below it.
+const PLACES_TALL: Array = [[0.0, 0.45, 0.5], [0.125, 0.82, 1.12], [0.375, 0.82, 1.12], [0.55, 0.82, 0.8]]
 
-## Half circle around the chosen car: the next ones to its right, the ones before to its left, two on each side.
+## A flat U with the chosen car at its bottom: the next ones to the right of the chosen one, the ones before to its left,
+## the outer ones a little higher and smaller.
 func _place_cards(time: float) -> void:
 	if _arc.size.x <= 0.0 or _cards.is_empty():
 		return
@@ -332,16 +338,27 @@ func _place_cards(time: float) -> void:
 		_slide.kill()
 	_slide = create_tween().set_parallel()
 	_slide.tween_interval(0.01)
+	_paint_cards() # the places of the names depend on their length
 	for i in range(_cards.size()):
 		var box: Control = _cards[i]["box"]
 		var k := _places_from(i)
-		var angle: float = deg_to_rad(PLACES[mini(absi(k), 3)])
-		var wide: float = _card_width() * lerpf(1.06, 0.70, sin(angle))
-		var at: Vector2 = _arc_center() + Vector2((1.0 if k > 0 else -1.0) * _arc_radius().x * cos(angle), -_arc_radius().y * sin(angle))
+		var wide: float = _card_width() * float(_places()[mini(absi(k), 3)][2])
+		var at: Vector2 = _place(k)
 		var shown: float = 1.0 if absi(k) in [1, 2] else 0.0 # the chosen one stands in front, more than two wait behind
-		if k == 0:
-			at = _arc_center()
 		var rect := Rect2(at - Vector2(wide * 0.5, wide * 0.36), Vector2(wide, wide * 0.5))
+		var lbl: Label = _cards[i]["name"] # stays on the screen although the car stands at its edge
+		_fs(lbl, 15, 10)
+		var half: float = lbl.get_theme_font("font").get_multiline_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, lbl.get_theme_font_size("font_size")).x * 0.5 + _px(8, 6)
+		var out: float = minf(at.x, _arc.size.x - at.x) # from the nearer edge, and not over the big turntable either
+		var shift: float = (maxf(minf(out, _arc.size.x * (0.5 if _tall() else 0.5 - _disc() * 0.5) - half), half) - out) * (1.0 if at.x < _arc.size.x * 0.5 else -1.0)
+		var below: bool = absi(k) == 1 or _tall() # else it would cover the car further out
+		lbl.anchor_top = 1.0 if below else 0.0
+		lbl.anchor_bottom = lbl.anchor_top
+		lbl.grow_vertical = Control.GROW_DIRECTION_END if below else Control.GROW_DIRECTION_BEGIN
+		lbl.offset_top = 0.0
+		lbl.offset_bottom = 0.0
+		lbl.offset_left = shift
+		lbl.offset_right = shift
 		if time <= 0.0 or not visible:
 			box.position = rect.position
 			box.size = rect.size
@@ -361,20 +378,42 @@ func _places_from(i: int) -> int:
 func _card_width() -> float:
 	return clampf(_arc.size.x * 0.30, _px(0, 90), _px(330, 190))
 
-func _arc_radius() -> Vector2:
-	var x: float = _arc.size.x * 0.5 - _card_width() * 0.5
-	return Vector2(x, minf(_arc_center().y - _px(112, 74) - _card_width() * 0.20, x * 0.95))
+func _tall() -> bool:
+	return bool(_size["port"])
 
-func _arc_center() -> Vector2:
-	return Vector2(_arc.size.x * 0.5, _arc.size.y * 0.74)
+func _places() -> Array:
+	return PLACES_TALL if _tall() else PLACES
+
+## Share of the width for the turntable of the big car.
+func _disc() -> float:
+	return 0.74 if _tall() else 0.47
+
+func _place(k: int) -> Vector2:
+	var p: Array = _places()[mini(absi(k), 3)]
+	var y: float = maxf(_arc.size.y * float(p[1]), _px(124, 80) + _card_width() * float(p[2]) * 0.36) # below the class buttons
+	return Vector2(_arc.size.x * (0.5 + signf(k) * float(p[0])), y)
 
 func _draw_floor() -> void:
-	for ring: Array in [[1.0, 0.16], [0.80, 0.07]]:
-		var line: PackedVector2Array = []
-		for i in range(49):
-			var a: float = PI * float(i) / 48.0
-			line.append(_arc_center() + Vector2(cos(a), -sin(a)) * _arc_radius() * float(ring[0]))
-		_arc.draw_polyline(line, Color(BauhausPalette.CREAM, float(ring[1])), _px(3, 1.5), true)
+	if _glow == null: # soft light of the stage behind the big car
+		var g := Gradient.new()
+		g.set_color(0, Color(0.42, 0.52, 0.66, 0.42))
+		g.set_color(1, Color(0.42, 0.52, 0.66, 0.0))
+		_glow = GradientTexture2D.new()
+		_glow.gradient = g
+		_glow.fill = GradientTexture2D.FILL_RADIAL
+		_glow.fill_from = Vector2(0.5, 0.5)
+		_glow.fill_to = Vector2(1.0, 0.5)
+		_glow.width = 128
+		_glow.height = 128
+	_arc.draw_texture_rect(_glow, Rect2(_arc.size * Vector2(0.06, 0.16), _arc.size * Vector2(0.88, 0.88)), false)
+	if _tall():
+		return
+	var line: PackedVector2Array = []
+	var end := _place(2)
+	for i in range(49):
+		var u: float = float(i) / 24.0 - 1.0
+		line.append(Vector2(lerpf(_arc.size.x * 0.5, end.x, u), lerpf(_arc.size.y * 0.67, end.y, u * u)))
+	_arc.draw_polyline(line, Color(BauhausPalette.CREAM, 0.16), _px(3, 1.5), true)
 
 ## Chooses the small car under the finger.
 func _tap(at: Vector2) -> void:
@@ -626,7 +665,7 @@ func fly_to(view: String) -> void:
 ## On the big car: turn it. Beside it, while the others are shown: change the car.
 func _on_drag(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
-		var off: Vector2 = (ev as InputEventMouseButton).position - _svc.size * Vector2(0.5, 0.66)
+		var off: Vector2 = (ev as InputEventMouseButton).position - _svc.size * Vector2(0.5, 0.45 if _tall() else 0.62)
 		_turning = _tab != 0 or (absf(off.x) < _svc.size.x * 0.27 and absf(off.y) < _svc.size.y * 0.27)
 	if not _turning:
 		_on_arc_input(ev)
@@ -659,6 +698,11 @@ func _process(delta: float) -> void:
 	var pitch := deg_to_rad(_view.y)
 	var aspect: float = _svc.size.x / maxf(_svc.size.y, 1.0)
 	var far: float = _view.z * clampf(1.45 / aspect, 0.92, 2.0) # narrow pictures need more distance
+	if _tab == 0: # the whole turntable and the cars beside it have to fit
+		var fit: float = maxf(7.4, 2.6 / (tan(deg_to_rad(_cam.fov * 0.5)) * aspect * _disc()))
+		far = lerpf(_far, fit, k) if _far > 0.0 else fit
+	_far = far
+	_cam.v_offset = lerpf(_cam.v_offset, (-0.22 if _tall() else 0.17) * far * tan(deg_to_rad(_cam.fov * 0.5)) if _tab == 0 else 0.0, k) # the big car stands low, upright above the others
 	_cam.position = _at + Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * far
 	_cam.position.y = maxf(_cam.position.y, 0.15)
 	_cam.look_at(_at, Vector3.UP)
@@ -695,8 +739,8 @@ func layout(vp: Vector2, is_port: bool, is_mob: bool, unit: float, min_font: int
 	_classes.size = Vector2(minf((r if is_port else _svc.size.x) - l, _px(460, 400)), _px(42, 36))
 	_arc.position = _svc.position
 	_arc.size = _svc.size
-	_place_cards(0.0)
 	_apply_sizes()
+	_place_cards(0.0)
 
 func _px(desktop: float, phone_css: float) -> float:
 	return phone_css * float(_size["unit"]) if int(_size["min"]) > 0 else desktop
@@ -712,8 +756,6 @@ func _apply_sizes() -> void:
 	for cls: String in _class_btns:
 		_fs(_class_btns[cls], 17, 13)
 	_fs(_plate, 20, 13)
-	for c: Dictionary in _cards:
-		_fs(c["name"], 15, 10)
 	if _tab == 0 and is_instance_valid(_stats):
 		_stats.add_theme_constant_override("h_separation", int(_px(18, 12)))
 		_stats.add_theme_constant_override("v_separation", int(_px(14, 3)))

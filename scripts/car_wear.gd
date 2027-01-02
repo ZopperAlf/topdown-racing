@@ -9,7 +9,7 @@ const MIN_HIT := 0.38 # lighter touches leave no dent
 const SMOKE_FROM := 1.7 # sum of all dents
 const HALF_SIZE := Vector3(0.9, 0.55, 1.9)
 ## Dirt per second at normal speed by surface id, see SurfaceCatalog; the stream washes it off
-const DIRT_RATE := { 1: 0.022, 2: 0.030, 3: 0.036, 4: 0.05, 5: -0.45, 6: 0.11, 7: 0.030, 9: 0.008, 10: 0.07, 11: 0.07 }
+const DIRT_RATE := { 1: 0.022, 2: 0.030, 3: 0.036, 4: 0.05, 5: -0.45, 6: 0.11, 7: 0.030, 9: 0.008, 10: 0.07, 11: 0.07, 12: 0.026, 13: 0.012, 14: 0.04 }
 ## Splashed up water is dirty, its spray is not
 const WET_DIRT := { 4: Color(0.33, 0.24, 0.16), 9: Color(0.30, 0.27, 0.23) }
 
