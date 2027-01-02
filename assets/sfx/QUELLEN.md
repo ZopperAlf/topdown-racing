@@ -6,9 +6,9 @@ frei nutzbar, auch verändert und kommerziell, ohne Pflicht zur Namensnennung. W
 
 | Aufnahme | Urheber | Link | Lizenz | Verwendet für |
 |---|---|---|---|---|
-| Car Engine Contact Recording-Mini Cooper S 2019_Gunning_it.wav | TheLittleCrow | https://freesound.org/people/TheLittleCrow/sounds/669622/ | CC0 1.0 | Anteil in `eng_valenza_hf_*`, `eng_bavaro_m_*`, `eng_hayate_evo_*`, `eng_firth_rs2_*`, Schiebebetrieb `eng_monza_b4_coast_*` |
-| WRX - Exhaust sounds | ulose2piranha | https://freesound.org/people/ulose2piranha/sounds/273334/ | CC0 1.0 | `eng_sapporo_b22_*`, Anteil in `eng_valenza_hf_*`, `eng_hayate_evo_*`, `eng_zuffen_rs_*`, Leerlauf von Valenza, Monza, Alpen, Hayate, Zuffen und Firth RS2 |
-| Renault 19 underhood acceleration | lovretta | https://freesound.org/people/lovretta/sounds/141240/ | CC0 1.0 | `eng_firth_mk2_*`, `eng_alpen_4s_*`, `eng_meteora_hf_*`, `eng_monza_b4_load_*`, Anteil in `eng_valenza_hf_*`, `eng_bavaro_m_*`, `eng_hayate_evo_*`, `eng_zuffen_rs_*` |
+| Car Engine Contact Recording-Mini Cooper S 2019_Gunning_it.wav | TheLittleCrow | https://freesound.org/people/TheLittleCrow/sounds/669622/ | CC0 1.0 | Anteil in `eng_valenza_hf_*`, `eng_bavaro_m_*`, `eng_hayate_evo_*`, `eng_firth_rs2_*`, `eng_falke_gt_*`, `eng_lyonne_*`, `eng_torino_37_*`, `eng_lyonne_t_*`, Schiebebetrieb `eng_monza_b4_coast_*`, `eng_pixie_13_coast_*` |
+| WRX - Exhaust sounds | ulose2piranha | https://freesound.org/people/ulose2piranha/sounds/273334/ | CC0 1.0 | `eng_sapporo_b22_*`, Anteil in `eng_valenza_hf_*`, `eng_hayate_evo_*`, `eng_zuffen_rs_*`, `eng_lyonne_*`, `eng_torino_37_*`, `eng_lyonne_t_*`, Leerlauf von Valenza, Monza, Alpen, Hayate, Zuffen, Firth RS2 und Lyonne Turbo |
+| Renault 19 underhood acceleration | lovretta | https://freesound.org/people/lovretta/sounds/141240/ | CC0 1.0 | `eng_firth_mk2_*`, `eng_alpen_4s_*`, `eng_meteora_hf_*`, `eng_monza_b4_load_*`, Anteil in `eng_valenza_hf_*`, `eng_bavaro_m_*`, `eng_hayate_evo_*`, `eng_zuffen_rs_*`, `eng_pixie_13_*`, `eng_falke_gt_*`, `eng_lyonne_*`, `eng_torino_37_*` |
 | Car Antilag (No cleanup, 32float) | modusmogulus | https://freesound.org/people/modusmogulus/sounds/797835/ | CC0 1.0 | `backfire_*` |
 | car tire on gravel rear cu blyth 21 6 12.flac | TRP | https://freesound.org/people/TRP/sounds/577504/ | CC0 1.0 | `gravel_loop` |
 | Car Crash | squareal | https://freesound.org/people/squareal/sounds/237375/ | CC0 1.0 | `crash_*`, Trümmer in `wall_*`, `rock_*`, `land` |

@@ -16,7 +16,7 @@ const CATEGORIES: Array[Dictionary] = [
 	{ "id": "look", "title": "AUSSEHEN", "info": "Umbauten und Hupen aus der Werkstatt. Wähle ein Auto, um es umzubauen." },
 	{ "id": "tune", "title": "MUSIK", "info": "Jeder Modus und jedes Land bringt ein Stück mit. Freie Stücke kannst du hier anhören." },
 ]
-const MAX_ENTRIES := 11 # per category
+const MAX_ENTRIES := 13 # per category
 
 const ITEMS: Array[Dictionary] = [
 	{ "id": "mode_random", "title": "ZUFALLSMODUS", "desc": "Tagesstrecke + Musik „Blindflug“", "price": 6, "tune": "blindflug" },
@@ -25,13 +25,18 @@ const ITEMS: Array[Dictionary] = [
 	{ "id": "biome_regenwald", "title": "WALES", "desc": "5 Etappen + Musik „Wolkenbruch“", "price": 10, "tune": "monsun" },
 	{ "id": "biome_wueste", "title": "MAROKKO", "desc": "5 Etappen + Musik „Sandsturm“", "price": 15, "tune": "sandsturm" },
 	{ "id": "biome_schneenacht", "title": "NORWEGEN", "desc": "5 Etappen + Musik „Blitzeis“", "price": 20, "tune": "blitzeis" },
+	{ "id": "car_pixie_13", "title": "PIXIE 1300", "desc": "Auto, Klasse C", "price": 4 },
 	{ "id": "car_meteora_hf", "title": "METEORA HF", "desc": "Auto, Klasse C", "price": 5 },
+	{ "id": "car_falke_gt", "title": "FALKE GT", "desc": "Auto, Klasse B", "price": 5 },
 	{ "id": "car_bavaro_m", "title": "BAVARO M", "desc": "Auto, Klasse B", "price": 6 },
 	{ "id": "car_hayate_evo", "title": "HAYATE EVO", "desc": "Auto, Klasse B+", "price": 10 },
 	{ "id": "car_sapporo_b22", "title": "SAPPORO B22", "desc": "Auto, Klasse B+", "price": 12 },
+	{ "id": "car_lyonne", "title": "LYONNE", "desc": "Auto, Klasse B+", "price": 14 },
 	{ "id": "car_zuffen_rs", "title": "ZUFFEN RS", "desc": "Auto, Klasse A", "price": 26 },
+	{ "id": "car_torino_37", "title": "TORINO 37", "desc": "Auto, Klasse A", "price": 28 },
 	{ "id": "car_alpen_4s", "title": "ALPEN 4S", "desc": "Auto, Klasse A", "price": 30 },
 	{ "id": "car_firth_rs2", "title": "FIRTH RS2", "desc": "Auto, Klasse S", "price": 45 },
+	{ "id": "car_lyonne_t", "title": "LYONNE TURBO", "desc": "Auto, Klasse S", "price": 48 },
 	{ "id": "car_monza_b4", "title": "MONZA B4", "desc": "Auto, Klasse S", "price": 50 },
 ]
 

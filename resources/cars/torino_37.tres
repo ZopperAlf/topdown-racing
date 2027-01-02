@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "torino_37"
+display_name = "Torino 37"
+short_name = "TORINO 37"
+tier = "A"
+tier_col = Color(0.878431, 0.623529, 0.14902, 1)
+tag = "Gruppe B Heckantrieb · Zackig auf Asphalt"
+model_path = "res://assets/models/car_torino_37.glb"
+body_color = Color(0.741, 0.114, 0.106, 1)
+accent_color = Color(0.945, 0.918, 0.871, 1)
+max_speed = 40.2
+accel = 29.6
+brake = 32.5
+steer_rate = 2.9
+drift_steer_mult = 1.66
+offroad_grip = 0.94
+boost_mult = 1.06
+wheelspin = 1.0
+gauge_style = "analog_turbo"
+sweet_min = 0.72
+sweet_max = 0.87
+wheel_x = 0.842
+front_z = -1.22
+rear_z = 1.22
+wheel_scale = 0.94

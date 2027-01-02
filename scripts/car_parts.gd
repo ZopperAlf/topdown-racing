@@ -37,6 +37,11 @@ const PAINTS := {
 	"hayate_evo": { "zacken": ["#f4ead2", "#d9422c"], "streifen": ["#14171c", "#d9422c"], "zielflagge": ["#f2b632", "#14171c"], "werksteam": ["#1f4fa3", "#f4ead2"] },
 	"zuffen_rs": { "streifen": ["#f4ead2", "#1c2f5c"], "werksteam": ["#e8742a", "#9ccbe0"], "zacken": ["#1c2f5c", "#f2b632"], "zielflagge": ["#8a8f98", "#14171c"] },
 	"firth_rs2": { "werksteam": ["#f4ead2", "#1c2f5c"], "abendrot": ["#1b2230", "#3fb7a3"], "streifen": ["#1d5c3f", "#f2b632"], "zacken": ["#d9422c", "#f4ead2"] },
+	"pixie_13": { "streifen": ["#d9422c", "#f4ead2"], "zielflagge": ["#1d5c3f", "#f4ead2"], "werksteam": ["#9ccbe0", "#1b2230"], "zacken": ["#f2b632", "#14171c"] },
+	"falke_gt": { "streifen": ["#14171c", "#d9422c"], "werksteam": ["#f4ead2", "#1f4fa3"], "abendrot": ["#1c2f5c", "#f0743e"], "zielflagge": ["#d9422c", "#14171c"] },
+	"lyonne": { "zacken": ["#1f4fa3", "#f2b632"], "werksteam": ["#f4ead2", "#d9422c"], "streifen": ["#8a8f98", "#1c2f5c"], "abendrot": ["#14171c", "#3fb7a3"] },
+	"torino_37": { "streifen": ["#f4ead2", "#1c2f5c"], "abendrot": ["#1d5c3f", "#f2b632"], "werksteam": ["#1c2f5c", "#f2b632"], "zacken": ["#14171c", "#d9422c"] },
+	"lyonne_t": { "werksteam": ["#f2b632", "#1c2f5c"], "streifen": ["#f4ead2", "#3fa7c9"], "zielflagge": ["#1b2230", "#d9422c"], "zacken": ["#2b7f6b", "#f4ead2"] },
 }
 
 ## Names of the parts that a slot replaces, the same in all models of tools/make_cars.py

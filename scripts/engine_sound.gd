@@ -21,6 +21,11 @@ const PROFILES := {
 	"hayate_evo": { "turbo": 0.06, "pitch": 1.00, "gears": 5 }, # turbo four
 	"zuffen_rs": { "turbo": 0.0, "pitch": 1.13, "gears": 5 }, # air cooled flat six
 	"firth_rs2": { "turbo": 0.07, "pitch": 0.96, "gears": 5 }, # deep turbo four
+	"pixie_13": { "turbo": 0.0, "pitch": 1.17, "gears": 4 }, # tiny four cylinder, always busy
+	"falke_gt": { "turbo": 0.0, "pitch": 1.10, "gears": 5 }, # eager four cylinder with injection
+	"lyonne": { "turbo": 0.05, "pitch": 1.06, "gears": 6 }, # two litre turbo four, short gears
+	"torino_37": { "turbo": 0.0, "pitch": 1.09, "gears": 5 }, # four cylinder with a supercharger
+	"lyonne_t": { "turbo": 0.075, "pitch": 1.03, "gears": 5 }, # small engine, big turbo
 	"e_scooter": { "turbo": 0.0, "pitch": 0.95, "gears": 1 }, # electric, see tools/make_scooter_sound.py
 	"pony_mucki": { "turbo": 0.0, "pitch": 1.0, "gears": 1, "silent": true }, # hooves instead, see SoundManager.play_hoof()
 	"pony_macki": { "turbo": 0.0, "pitch": 1.0, "gears": 1, "silent": true },

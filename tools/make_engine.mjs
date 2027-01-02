@@ -126,6 +126,27 @@ const CARS = {
 	zuffen_rs: { src: 'wrx', load_hi: 'r19', coast_hi: 'r19', cyl: 6, amp: [1, 0.74, 0.96, 0.8, 1, 0.7], lift: 1.9, drive: 0.85 }, // flat six, rasping
 	firth_rs2: { src: 'mini', idle: 'wrx', cyl: 4, amp: [1, 0.72, 0.94, 0.66], lift: 2.4, drive: 1.0 }, // rough turbo four
 	alpen_4s: { src: 'r19', idle: 'wrx', cyl: 6, amp: [1, 0.9, 0.96, 0.88, 1, 0.9], lift: 1.5, drive: 0.6 },
+	pixie_13: { src: 'r19', coast_lo: 'mini', coast_hi: 'mini', cyl: 4, amp: [1, 0.84, 0.97, 0.8], lift: 2.3, drive: 0.55 }, // tiny four cylinder, thin and raspy
+	falke_gt: { idle: 'r19', cyl: 4, lift: 1.7, drive: 0.75, mix: { // eager four cylinder, cleaner than the Firth
+		load_lo: [['r19_load_lo', 0.7], ['mini_load_lo', 0.5]],
+		load_hi: [['mini_load_hi', 0.6], ['r19_load_hi', 0.6]],
+		coast_lo: [['r19_coast_lo', 0.7], ['mini_coast_lo', 0.4]],
+		coast_hi: [['mini_coast_hi', 0.6], ['r19_coast_hi', 0.5]] } },
+	lyonne: { idle: 'r19', cyl: 4, lift: 2.2, drive: 0.9, mix: { // turbo four, high and dry
+		load_lo: [['r19_load_lo', 0.5, [1, 0.9, 0.98, 0.88]], ['mini_load_lo', 0.7]],
+		load_hi: [['mini_load_hi', 0.85], ['wrx_load_hi', 0.25]],
+		coast_lo: [['mini_coast_lo', 0.8], ['r19_coast_lo', 0.3]],
+		coast_hi: [['mini_coast_hi', 0.8], ['r19_coast_hi', 0.3]] } },
+	torino_37: { idle: 'r19', cyl: 4, lift: 2.0, drive: 1.0, mix: { // supercharged four with a hard, even bark
+		load_lo: [['r19_load_lo', 0.8, [1, 0.7, 0.92, 0.66]], ['mini_load_lo', 0.35]],
+		load_hi: [['r19_load_hi', 0.8, [1, 0.7, 0.92, 0.66]], ['mini_load_hi', 0.4]],
+		coast_lo: [['r19_coast_lo', 0.8, [1, 0.7, 0.92, 0.66]], ['wrx_coast_lo', 0.25]],
+		coast_hi: [['r19_coast_hi', 0.8, [1, 0.7, 0.92, 0.66]], ['wrx_coast_hi', 0.25]] } },
+	lyonne_t: { idle: 'wrx', cyl: 4, lift: 2.5, drive: 1.05, mix: { // small four under high boost
+		load_lo: [['wrx_load_hi', 0.65], ['mini_load_lo', 0.55]],
+		load_hi: [['mini_load_hi', 0.6, [1, 0.8, 0.96, 0.74]], ['wrx_load_hi', 0.6]],
+		coast_lo: [['wrx_coast_lo', 0.7], ['mini_coast_lo', 0.4]],
+		coast_hi: [['wrx_coast_hi', 0.7], ['mini_coast_hi', 0.4]] } },
 };
 const takes = {}, rpms = {};
 for (const k in TAKES) { const t = takes[k] = constantRevs(k), before = repeats(t.s, t.n); t.s = steady(t.s, t.n); console.log(k, 'engine share', before.toFixed(2), '->', repeats(t.s, t.n).toFixed(2)); }

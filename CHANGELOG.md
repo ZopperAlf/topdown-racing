@@ -1,5 +1,11 @@
 # Changelog
 
+## Fünf weitere Autos (2027-01-02)
+
+- **Jede Klasse hat jetzt drei Autos.** Neu sind Pixie 1300 (C, 4 Punkte), Falke GT (B, 5), Lyonne (B+, 14), Torino 37 (A, 28) und Lyonne Turbo (S, 48). Jedes hat eigenen Motorklang, eigene Hupe, vier Lackierungen und alle Werkstatt-Teile.
+- Der Pixie ist deutlich kleiner als alle anderen und hat ab Werk ein helles Dach.
+- **Gegner im Rallye-Cross** bremsen, wenn sie der Schub nach einem Drift nach außen trägt. In der Waldarena landeten sie dadurch oft in der Leitplanke.
+
 ## Zehn Autos, Garage und neue Auswahl (2027-01-02)
 
 - **Neue Karosserien:** Alle Autos sind neu gebaut, mit echten Proportionen: flacheres Dach und flachere Fenster, kleinere Räder, längere Überhänge. Ab Werk sind sie seriennah, ohne große Spoiler und Zusatzlampen. Die gibt es in der Werkstatt, deren Teile neu angepasst sind. Gebaut von `tools/make_cars.py`.

@@ -13,6 +13,8 @@ const SETUPS := {
 	"sapporo_b22": { "pops": 0.7, "flame": 0.8 }, "hayate_evo": { "pops": 0.85, "flame": 0.9 },
 	"alpen_4s": { "pops": 0.65, "flame": 0.85 }, "zuffen_rs": { "pops": 0.55, "flame": 0.5 },
 	"monza_b4": { "pops": 0.8, "flame": 1.0 }, "firth_rs2": { "pops": 0.75, "flame": 1.0 },
+	"pixie_13": { "pops": 0.5, "flame": 0.0 }, "falke_gt": { "pops": 0.55, "flame": 0.0 }, "lyonne": { "pops": 0.8, "flame": 0.8 },
+	"torino_37": { "pops": 0.6, "flame": 0.6 }, "lyonne_t": { "pops": 0.85, "flame": 1.0 },
 	"e_scooter": { "pops": 0.0, "flame": 0.0 }, "pony_mucki": { "pops": 0.0, "flame": 0.0 }, "pony_macki": { "pops": 0.0, "flame": 0.0 },
 }
 const FLAME_TIME := 0.085 # s, about five frames

@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "lyonne_t"
+display_name = "Lyonne Turbo"
+short_name = "LYONNE TURBO"
+tier = "S"
+tier_col = Color(0.85098, 0.258824, 0.172549, 1)
+tag = "Gruppe B Endstufe · Kompakt, beißt beim Einlenken"
+model_path = "res://assets/models/car_lyonne_t.glb"
+body_color = Color(0.310, 0.333, 0.369, 1)
+accent_color = Color(0.851, 0.263, 0.173, 1)
+max_speed = 41.6
+accel = 32.3
+brake = 34.2
+steer_rate = 3.1
+drift_steer_mult = 1.46
+offroad_grip = 1.26
+boost_mult = 1.2
+wheelspin = 0.8
+gauge_style = "digital_groupb"
+sweet_min = 0.73
+sweet_max = 0.87
+wheel_x = 0.821
+front_z = -1.26
+rear_z = 1.24
+wheel_scale = 0.95

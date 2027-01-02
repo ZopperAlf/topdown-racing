@@ -39,6 +39,16 @@ CARS = {
         cab=(-.70, -.10, .40, 1.66, 1.285, .745, .575), side=[(.34, .32, 1), (1.02, .52, 0)], wheels=(-1.13, 1.16, .93), fl=(.045, .105, .15, 2.1), doors=(-.50, .48), hump=[(-1.62, .85, .095)], cbow=(.11, .10)),
     "firth_rs2": dict(nose=-2.00, tail=2.02, hw=.90, top=[(-2.00, .64), (-1.92, .69), (-1.50, .765), (-1.00, .835), (-.30, .87), (1.30, .88), (1.94, .84), (2.02, .78)], taper=(.13, .08), bow=.17, rake=.12, bowr=.09, raker=-.05,
         cab=(-1.02, -.26, .50, 1.20, 1.265, .775, .595), side=[(.34, .28, 1), (.72, .48, 0)], wheels=(-1.27, 1.25, .94), fl=(.045, .055, .14, 2.0), doors=(-.66, .34), cbow=(.16, .05)),
+    "pixie_13": dict(nose=-1.60, tail=1.58, hw=.735, top=[(-1.60, .74), (-1.53, .785), (-.72, .865), (1.28, .875), (1.50, .86), (1.58, .80)], taper=(.07, .06), bow=.09, rake=.05, bowr=.05, raker=-.01,
+        cab=(-.72, -.34, .98, 1.38, 1.30, .675, .570), side=[(.30, .31, 1), (1.08, .93, 0)], wheels=(-1.06, 1.05, .80), fl=(.045, .045, .06, 2.0), doors=(-.50, .36), two_tone=True),
+    "falke_gt": dict(nose=-1.99, tail=1.97, hw=.835, top=[(-1.99, .77), (-1.91, .81), (-.76, .90), (1.58, .915), (1.87, .89), (1.97, .82)], taper=(.06, .05), bow=.07, rake=.05, bowr=.04, raker=-.02,
+        cab=(-.76, -.12, 1.24, 1.74, 1.335, .770, .625), side=[(.36, .36, 1), (1.04, .94, 0)], wheels=(-1.25, 1.21, .92), fl=(.040, .040, .07, 2.6), doors=(-.58, .50)),
+    "lyonne": dict(nose=-1.95, tail=1.92, hw=.865, top=[(-1.95, .66), (-1.87, .725), (-1.40, .815), (-.88, .905), (1.50, .935), (1.82, .905), (1.92, .83)], taper=(.12, .07), bow=.15, rake=.11, bowr=.08, raker=-.03,
+        cab=(-.92, -.10, 1.14, 1.72, 1.335, .785, .615), side=[(.26, .26, 1), (1.02, .90, 0)], wheels=(-1.23, 1.23, .94), fl=(.050, .060, .12, 2.2), doors=(-.62, .42), cbow=(.14, .05)),
+    "torino_37": dict(nose=-1.97, tail=1.97, hw=.90, top=[(-1.97, .56), (-1.89, .60), (-1.40, .70), (-.86, .785), (-.20, .82), (1.20, .865), (1.88, .855), (1.97, .79)], taper=(.11, .05), bow=.13, rake=.12, bowr=.03, raker=-.06,
+        cab=(-.88, -.06, .46, 1.02, 1.205, .775, .580), side=[(.40, .34, 1), (.72, .45, 0)], wheels=(-1.22, 1.22, .94), fl=(.055, .085, .13, 2.2), doors=(-.58, .42), hump=[(-1.22, .55, .055), (1.22, .60, .030)], cbow=(.18, .03)),
+    "lyonne_t": dict(nose=-1.93, tail=1.90, hw=.865, top=[(-1.93, .72), (-1.85, .775), (-.84, .89), (1.48, .905), (1.80, .885), (1.90, .82)], taper=(.08, .06), bow=.09, rake=.10, bowr=.05, raker=-.02,
+        cab=(-.86, -.14, 1.10, 1.66, 1.325, .780, .625), side=[(.28, .29, 1), (.98, .88, 0)], wheels=(-1.26, 1.24, .95), fl=(.070, .105, .12, 2.8), doors=(-.64, .42)),
 }
 
 
@@ -260,6 +270,11 @@ class Car:
             for f in region:
                 f.material_index = 1
         finish("Cabin", bm, ["Body", "Glass"], 24)
+        if self.__dict__.get("two_tone"):  # roof in the second colour, goes with the stripes when the car gets painted
+            bm = bmesh.new(); g = .009
+            skin = [[(x + math.copysign(g, x) if abs(x) > .001 else 0, y + g, z + math.copysign(g, z - mid)) for x, y, z in r] for r in (r1, r2, r3)]
+            vs, _ = grid(bm, [[(x * .97, y - .012, mid + (z - mid) * .97) for x, y, z in r1], *skin], closed=True)
+            bm.faces.new(vs[0]); bm.faces.new(vs[-1]); finish("Stripe_Roof", bm, ["Accent"], 24)
         for s in (-1, 1):  # wipers
             a, b = (s * .05 - .12, .10), (s * .05 + .30, .17)
             rows = []
@@ -631,6 +646,105 @@ def firth_rs2(c):
     c.pipes([-.34, .34], .046)
 
 
+def pixie_13(c):
+    c.common(skirt="Steel")
+    c.lid("Hood", .50, -1.47, -.82, x1=.56)
+    c.face("Grille", 0, .36, .535, .690, "Dark", .004, n=3)
+    for y in (.565, .600, .635, .668):
+        c.face("GrilleBar%d" % (y * 1000), 0, .35, y - .005, y + .005, "Steel", .010, n=2)
+    c.face("GrilleTop", 0, .37, .692, .710, "Steel", .012, n=3); c.face("GrilleLow", 0, .35, .515, .533, "Steel", .012, n=3)
+    c.round("Head", .505, .640, .092, rim="Steel", out=.012); c.round("Amber", .515, .490, .034, "Amber", .010, rim="Steel")
+    c.bumper("BumpF", True, .345, .420, .045, "Steel", .22); c.bumper("BumpR", False, .345, .420, .045, "Steel", .22)
+    c.plate(True, .382, .046); c.plate(False, .600, .004)
+    c.face("Tail", .530, .635, .520, .660, "Taillight", .008, False, n=1); c.face("TailAmber", .530, .635, .660, .715, "Amber", .008, False, n=1)
+    c.face("HatchGap", 0, .470, .490, .498, "Dark", .003, False, n=3)
+    c.strip_side("Stripe", -.66, .66, .430, .455, "Accent", .008)
+    c.pipes([-.05, .05], .026)
+
+
+def falke_gt(c):
+    c.common(mirrors="Dark", skirt="Dark")
+    c.lid("Hood", .66, -1.85, -.90, x1=.71)
+    c.face("Grille", 0, .735, .575, .735, "Dark", .004, n=4)
+    c.face("GrilleFrameTop", 0, .735, .735, .748, "Taillight", .010, n=4); c.face("GrilleFrameLow", 0, .735, .562, .575, "Taillight", .010, n=4)  # the red line of the sporty one
+    for y in (.615, .655, .695):
+        c.face("GrilleBar%d" % (y * 1000), 0, .30, y - .004, y + .004, "Steel", .009, n=2)
+    c.round("HeadIn", .385, .655, .056, rim="Steel", out=.010); c.round("HeadOut", .595, .655, .080, rim="Steel", out=.010)
+    c.bumper("BumpF", True, .27, .530, .055, "Dark"); c.bumper("BumpR", False, .29, .530, .055, "Dark")
+    c.face("BumpF_Line", 0, .62, .478, .490, "Taillight", .060, n=4); c.face("BumpR_Line", 0, .62, .478, .490, "Taillight", .060, False, n=4)
+    c.face("BumpF_Amber", .52, .66, .405, .450, "Amber", .060, n=1); c.face("BumpF_Mouth", 0, .44, .300, .375, "Steel", .057, n=3)
+    c.plate(True, .435, .060); c.plate(False, .640, .004)
+    c.face("Tail", .46, .745, .565, .735, "Taillight", .008, False, n=3); c.face("TailAmber", .60, .745, .675, .735, "Amber", .014, False, n=1)
+    c.strip_side("Stripe", -.80, .76, .505, .525, "Accent", .008); c.strip_side("Mould", -.80, .76, .430, .490, "Dark", .010)
+    top, rr, wt = c.cab[4], c.cab[2], c.cab[6]
+    box("Wing_Roof", (0, top - .030, rr + .050), (wt * 1.72, .024, .13), "Dark", .008, 12)
+    c.pipes([-.46, -.38], .028)
+
+
+def lyonne(c):
+    c.common(skirt="Body")
+    c.lid("Hood", .50, -1.74, -1.02, x1=.68)
+    c.on_top("HoodTop_Vent", .24, -1.28, .22, .13, .006, mirror=True)
+    c.face("Head", .375, .720, .545, .655, "Headlight", .006, n=4, slant=.045); c.face("HeadEye", .47, .57, .580, .650, "Steel", .011, n=1, slant=.010); c.face("Amber", .665, .735, .605, .700, "Amber", .012, n=1)
+    c.face("Badge", 0, .045, .565, .640, "Steel", .008, n=1)
+    c.bumper("BumpF", True, .21, .515, .045, "Body", .5); c.bumper("BumpR", False, .25, .530, .045, "Body", .5)
+    c.face("BumpF_Mouth", 0, .50, .285, .420, "Dark", .050, n=4); c.face("BumpF_Bar", 0, .48, .345, .357, "Steel", .056, n=4); c.round("BumpF_Fog", .630, .340, .058, "Headlight", .040)
+    c.plate(True, .462, .048); c.plate(False, .430, .048)
+    c.face("Tail", .530, .760, .600, .800, "Taillight", .008, False, n=2, slant=.012); c.face("TailAmber", .530, .760, .600, .645, "Amber", .014, False, n=2, slant=.012)
+    c.strip_side("Stripe", -.78, .74, .455, .485, "Accent", .008)
+    top, rr, wt = c.cab[4], c.cab[2], c.cab[6]
+    box("Wing_Roof", (0, top - .012, rr + .075), (wt * 1.76, .028, .21), "Body", .010, 5)
+    c.pipes([.44], .046)
+
+
+def torino_37(c):
+    c.common(skirt="Body")
+    c.lid("Hood", .46, -1.72, -1.04, x1=.58)
+    c.on_top("HoodTop_Vent", 0, -1.40, .60, .16, .006)
+    for i in range(3):
+        c.on_top("HoodTop_Rib%d" % i, 0, -1.445 + .05 * i, .58, .016, .016, "Body", .003)
+    c.face("Grille", 0, .115, .390, .520, "Dark", .006, n=1); c.face("GrilleFrame", .100, .118, .390, .525, "Steel", .012, n=1); c.face("GrilleTop", 0, .118, .518, .530, "Steel", .012, n=1)
+    c.face("HeadBed", .135, .700, .405, .525, "Dark", .003, n=4)
+    c.round("HeadIn", .430, .466, .050, out=.006, rim=None); c.round("Head", .585, .466, .056, out=.006, rim=None)
+    c.bumper("BumpF", True, .20, .350, .040, "Body", .5); c.bumper("BumpR", False, .25, .430, .040, "Dark", .5)
+    c.face("BumpF_Mouth", 0, .50, .230, .305, "Dark", .044, n=3); c.face("BumpF_Amber", .58, .70, .255, .300, "Amber", .040, n=1)
+    c.plate(True, .345, .046); c.plate(False, .500, .004)
+    c.face("TailBand", 0, .79, .560, .700, "Dark", .004, False, n=4)
+    c.round("TailIn", .480, .630, .058, "Taillight", .006, False, None); c.round("Tail", .640, .630, .058, "Taillight", .006, False, None)
+    top, rf, rr = c.cab[4], c.cab[1], c.cab[2]
+    both(lambda n, s: box("RoofTop_Dome_" + n, (s * .25, top + .006, (rf + rr) / 2), (.38, .035, rr - rf - .12), "Body", .016))  # two domes for the helmets
+    for i in range(5):  # engine cover
+        c.on_top("Louver_%d" % i, 0, 1.12 + i * .12, .86, .070, .016, "Dark", .005)
+    zi = c.zr - c.arch - .16
+    both(lambda n, s: box("Intake_" + n, (s * (c.side_x(zi, .64) + .002), .64, zi), (.03, .17, .17), "Dark", .008)); both(lambda n, s: box("IntakeLip_" + n, (s * (c.side_x(zi, .64) + .014), .64, zi + .10), (.05, .21, .05), "Body", .012, 0, s * 20))
+    c.strip_side("Stripe", -.70, .50, .390, .425, "Accent", .008)
+    c.lip(1.89, .72, .050, "Body", -20, .15)
+    c.pipes([-.12, .12], .044)
+
+
+def lyonne_t(c):
+    c.common(mirrors="Dark", skirt="Dark")
+    c.lid("Hood", .60, -1.76, -.98, x1=.70)
+    c.on_top("HoodTop_Vent", 0, -1.44, .78, .17, .006)
+    for i in range(3):
+        c.on_top("HoodTop_Rib%d" % i, 0, -1.49 + .05 * i, .76, .016, .016, "Body", .003)
+    c.face("Grille", 0, .385, .560, .690, "Dark", .004, n=3)
+    for y in (.590, .625, .660):
+        c.face("GrilleBar%d" % (y * 1000), 0, .38, y - .008, y + .008, "Body", .012, n=3)
+    c.face("HeadBed", .395, .745, .555, .700, "Dark", .003, n=3); c.face("Head", .405, .640, .567, .688, "Headlight", .010, n=2); c.face("Amber", .650, .738, .567, .688, "Amber", .010, n=1)
+    c.bumper("BumpF", True, .22, .505, .055, "Body"); c.bumper("BumpR", False, .27, .505, .055, "Body")
+    c.face("BumpF_Trim", 0, .66, .440, .485, "Dark", .059, n=4); c.face("BumpR_Trim", 0, .66, .440, .485, "Dark", .059, False, n=4)
+    c.face("BumpF_Mouth", 0, .40, .265, .365, "Dark", .060, n=3); c.round("BumpF_Fog", .570, .320, .060, "Headlight", .050)
+    c.plate(True, .405, .060); c.plate(False, .620, .004)
+    c.face("TailBand", .31, .44, .560, .735, "Dark", .004, False, n=1); c.face("Tail", .45, .770, .560, .735, "Taillight", .008, False, n=3); c.face("TailAmber", .45, .770, .690, .735, "Amber", .014, False, n=2)
+    zi = c.zr - c.arch - .13
+    both(lambda n, s: box("Intake_" + n, (s * (c.side_x(zi, .70) + .002), .70, zi), (.03, .15, .20), "Dark", .008)); both(lambda n, s: box("IntakeLip_" + n, (s * (c.side_x(zi, .70) + .014), .70, zi + .11), (.05, .19, .05), "Body", .012, 0, s * 20))
+    c.strip_side("Stripe", -.76, .46, .500, .530, "Accent", .008)
+    top, rr, wt = c.cab[4], c.cab[2], c.cab[6]
+    box("Wing_Roof", (0, top - .022, rr + .060), (wt * 1.76, .028, .17), "Dark", .010, 8)
+    c.pipes([.34, .44], .034)
+
+
 def wheel():
     """alloy wheel with flat spokes, looks the same from both sides"""
     r, w = TYRE_R, TYRE_W
@@ -670,6 +784,11 @@ EXTRA = {  # lamp, back: where the lights glow at night [x, y]; pipe: ends of th
     "hayate_evo": dict(lamp=[.56, .62], back=[.60, .69], pipe=[[.50, .235]]),
     "zuffen_rs": dict(lid_rear=False, lamp=[.61, .60], back=[.50, .565], pipe=[[.50, .235]]),
     "firth_rs2": dict(lid_rear=False, lamp=[.50, .545], back=[.58, .64], pipe=[[-.34, .235], [.34, .235]]),
+    "pixie_13": dict(lid_rear=False, lamp=[.505, .64], back=[.58, .59], pipe=[[-.05, .235], [.05, .235]], hatch=True),
+    "falke_gt": dict(lid_rear=False, lamp=[.50, .655], back=[.60, .65], pipe=[[-.46, .235], [-.38, .235]], hatch=True),
+    "lyonne": dict(lid_rear=False, lamp=[.55, .62], back=[.64, .70], pipe=[[.44, .235]], hatch=True),
+    "torino_37": dict(lid_rear=False, lamp=[.51, .466], back=[.56, .63], pipe=[[-.12, .235], [.12, .235]]),
+    "lyonne_t": dict(lid_rear=False, lamp=[.52, .628], back=[.61, .65], pipe=[[.34, .235], [.44, .235]], hatch=True),
 }
 
 

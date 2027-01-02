@@ -70,6 +70,36 @@ SETS = {
         ("streifen", "#1d5c3f", ["#f2b632", "#f4ead2", "#14171c"], "52", "KURVENÖL", "SCHOTTERFIX"),
         ("zacken", "#d9422c", ["#f4ead2", "#1b2230", "#f2b632"], "38", "GRIPWERK", "NADELÖHR"),
     ],
+    "pixie_13": [
+        ("streifen", "#d9422c", ["#f4ead2", "#14171c", "#f4ead2"], "37", "NADELÖHR", "STAUBFUNK"),
+        ("zielflagge", "#1d5c3f", ["#f4ead2", "#f2b632"], "52", "KURVENÖL", "GRIPWERK"),
+        ("werksteam", "#9ccbe0", ["#1b2230", "#e8742a"], "16", "STAUBFUNK", "SCHOTTERFIX"),
+        ("zacken", "#f2b632", ["#14171c", "#d9422c", "#f4ead2"], "64", "GRIPWERK", "KURVENÖL"),
+    ],
+    "falke_gt": [
+        ("streifen", "#14171c", ["#d9422c", "#8a8f98", "#f4ead2"], "28", "SCHOTTERFIX", "GRIPWERK"),
+        ("werksteam", "#f4ead2", ["#1f4fa3", "#f2b632"], "34", "KURVENÖL", "NADELÖHR"),
+        ("abendrot", "#1c2f5c", ["#f7c948", "#f0743e", "#d83a6a"], "72", "STAUBFUNK", "KURVENÖL"),
+        ("zielflagge", "#d9422c", ["#14171c", "#f4ead2"], "49", "GRIPWERK", "STAUBFUNK"),
+    ],
+    "lyonne": [
+        ("zacken", "#1f4fa3", ["#f2b632", "#f4ead2", "#d9422c"], "30", "GRIPWERK", "SCHOTTERFIX"),
+        ("werksteam", "#f4ead2", ["#d9422c", "#14171c"], "25", "NADELÖHR", "STAUBFUNK"),
+        ("streifen", "#8a8f98", ["#1c2f5c", "#f4ead2", "#d9422c"], "46", "KURVENÖL", "GRIPWERK"),
+        ("abendrot", "#14171c", ["#3fb7a3", "#3fa7c9", "#f4ead2"], "91", "SCHOTTERFIX", "NADELÖHR"),
+    ],
+    "torino_37": [
+        ("streifen", "#f4ead2", ["#1c2f5c", "#3fa7c9", "#d9422c"], "39", "STAUBFUNK", "KURVENÖL"),
+        ("abendrot", "#1d5c3f", ["#f2b632", "#e8742a", "#f4ead2"], "58", "GRIPWERK", "NADELÖHR"),
+        ("werksteam", "#1c2f5c", ["#f2b632", "#f4ead2"], "26", "SCHOTTERFIX", "GRIPWERK"),
+        ("zacken", "#14171c", ["#d9422c", "#f4ead2", "#8a8f98"], "43", "KURVENÖL", "STAUBFUNK"),
+    ],
+    "lyonne_t": [
+        ("werksteam", "#f2b632", ["#1c2f5c", "#d9422c"], "32", "KURVENÖL", "SCHOTTERFIX"),
+        ("streifen", "#f4ead2", ["#3fa7c9", "#1c2f5c", "#f2b632"], "40", "GRIPWERK", "NADELÖHR"),
+        ("zielflagge", "#1b2230", ["#d9422c", "#f4ead2"], "67", "STAUBFUNK", "GRIPWERK"),
+        ("zacken", "#2b7f6b", ["#f4ead2", "#f2b632", "#14171c"], "50", "NADELÖHR", "KURVENÖL"),
+    ],
 }
 
 

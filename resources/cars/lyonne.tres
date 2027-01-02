@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "lyonne"
+display_name = "Lyonne"
+short_name = "LYONNE"
+tier = "B+"
+tier_col = Color(0.219608, 0.658824, 0.509804, 1)
+tag = "WRC 2000er · Kurz, flink, bleibt ruhig"
+model_path = "res://assets/models/car_lyonne.glb"
+body_color = Color(0.545, 0.584, 0.627, 1)
+accent_color = Color(0.118, 0.196, 0.404, 1)
+max_speed = 35.4
+accel = 25.2
+brake = 30.5
+steer_rate = 2.96
+drift_steer_mult = 1.38
+offroad_grip = 1.22
+boost_mult = 1.07
+wheelspin = 0.45
+gauge_style = "analog_wrc"
+sweet_min = 0.62
+sweet_max = 0.84
+wheel_x = 0.802
+front_z = -1.23
+rear_z = 1.23
+wheel_scale = 0.94

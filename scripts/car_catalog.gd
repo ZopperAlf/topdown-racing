@@ -18,6 +18,11 @@ const PATHS: Array[String] = [
 	"res://resources/cars/hayate_evo.tres",
 	"res://resources/cars/zuffen_rs.tres",
 	"res://resources/cars/firth_rs2.tres",
+	"res://resources/cars/pixie_13.tres",
+	"res://resources/cars/falke_gt.tres",
+	"res://resources/cars/lyonne.tres",
+	"res://resources/cars/torino_37.tres",
+	"res://resources/cars/lyonne_t.tres",
 ]
 const SECRET := 5 # the scooter
 const HIDDEN: Array[int] = [5, 6, 7] # not listed before the player has found them

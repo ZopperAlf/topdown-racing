@@ -1064,6 +1064,13 @@ func _compute_ai_input(delta: float) -> Dictionary:
 	if take_joker and not on_joker and current_s > track.joker_from - 42.0 and speed > 19.0:
 		throttle = 0.0
 		want_brake = true # the turn-off is sharp
+	# The boost after a slide can carry a car straight to the outer rail: brake before that, not after it
+	if boost_timer > 0.0 and speed > 24.0 and not airborne and not on_joker:
+		var here := track.sample_path(current_s, 0.0, take_joker, js)
+		var side_speed := velocity.dot(here["normal"])
+		if lane_lat * side_speed > -2.0 * absf(side_speed) and absf(lane_lat + side_speed * 0.6) > float(here["hw"]) + 1.5:
+			throttle = 0.0
+			want_brake = true
 	# Facing the wrong way or stuck: back onto the road
 	_ai_lost_t = _ai_lost_t + delta if controls_enabled and (speed < 2.5 or absf(angle_err) > 1.9) else 0.0
 	if _ai_lost_t > 1.8:
