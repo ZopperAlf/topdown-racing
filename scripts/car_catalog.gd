@@ -90,6 +90,13 @@ static func in_class(cls: String) -> Array[int]:
 			out.append(i)
 	return out
 
+## The vehicles of the Wüstentour, also before it is open.
+static func desert_cars() -> Array[int]:
+	var out: Array[int] = []
+	for id: String in DESERT_IDS:
+		out.append(index_of(id))
+	return out
+
 ## Cars the rivals in Rallye-Cross choose from when the player drives this one.
 static func rival_pool(idx: int) -> Array[int]:
 	if idx == SECRET:

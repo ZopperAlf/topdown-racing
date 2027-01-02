@@ -26,6 +26,7 @@ static func pages() -> Array:
 			["Checkpoints", "An jedem Checkpoint siehst du, wie viel schneller oder langsamer du als bei deiner Bestzeit bist. Der durchsichtige Geist fährt deine beste Fahrt nach, abschalten kannst du ihn in den Einstellungen."],
 			["Engstellen und offene Stellen", "Die Straße wird mal breiter, mal enger. Wo die Leitplanke fehlt, bremst dich die Wiese, und dahinter liegt der Graben. Dort stehen Zuschauer mitten auf der Strecke und springen erst kurz vor dir zur Seite."],
 			["Meisterschaft", "Alle fünf Etappen eines Landes hintereinander, für die Medaille zählt nur die Gesamtzeit. Für alle Etappen zusammen hast du %d Neustarts." % RallyProgress.CHAMP_RESTARTS],
+			["Service", "In der Meisterschaft bleiben Schäden an Motor, Lenkung, Fahrwerk und Reifen. Zwischen den Etappen kannst du reparieren, das kostet Zeit auf deinem Konto. Leichte Rempler und Tonnen sind frei."],
 		]],
 		["RALLYE-CROSS", [
 			["Darum geht es", "Rundkurs gegen drei Gegner in deiner Autoklasse. Es zählt die Platzierung: Platz 1 bis 3 bringen Gold, Silber und Bronze."],

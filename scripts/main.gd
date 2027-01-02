@@ -59,6 +59,9 @@ var _test_back: Array = [] # mode and car from before
 var champ_active: bool = false
 var champ_times: Array[float] = [] # finished stages
 var champ_restarts: int = RallyProgress.CHAMP_RESTARTS # left
+var champ_damage := CarDamage.new() # state of the car at the start of the running stage, after the finish: now
+var champ_dents: Array[Vector4] = []
+var champ_repairs: float = 0.0 # s spent on the service, part of the total time
 var _ghosts: Dictionary = {} # track id -> GhostRecorder
 var _cam_yaw: float = 0.0
 var ai_car_indices: Array[int] = [0, 2, 3] # only the model, the class is the one of the player
@@ -207,6 +210,8 @@ func _ready() -> void:
 	_randomize_ai_cars()
 	hud.menu_pressed.connect(_return_to_menu)
 	hud.next_pressed.connect(_start_next)
+	hud.service_page.done.connect(_on_service_done)
+	hud.service_page.toggled.connect(sound.play_click)
 	hud.resume_pressed.connect(_toggle_pause)
 	hud.mute_toggled.connect(_toggle_mute)
 	hud.music_toggled.connect(func():
@@ -239,7 +244,10 @@ func _ready() -> void:
 			sound.jukebox.fetch(Career.tune_of(id))
 		if id.begins_with("car_"):
 			hud.car_reveal.prepare(CarCatalogScript.index_of(id.trim_prefix("car_")))
-			sound.prepare_rev(id.trim_prefix("car_")))
+			sound.prepare_rev(id.trim_prefix("car_"))
+		if id == "mode_desert":
+			hud.car_reveal.prepare_fleet(CarCatalogScript.desert_cars(), DESERT_CARD)
+			sound.prepare_rev(DESERT_CARD["lit"]))
 	hud.car_reveal.began.connect(sound.play_result.bind("drop"))
 	hud.car_reveal.lit.connect(sound.rev_up)
 	sound.jukebox.chosen_changed.connect(func(): hud.set_tune_label(sound.jukebox.label(), not sound.jukebox.open.is_empty()))
@@ -365,6 +373,8 @@ func _ghost_of(spec: Dictionary) -> GhostRecorder:
 func _active_ghost() -> GhostRecorder:
 	return _ghost_of(_current_spec()) if mode != GameMode.CROSS and mode != GameMode.ENDURANCE and not _for_fun() else null
 
+const DESERT_CARD := { "head": "NEU IN DER GARAGE", "name": "WÜSTENTOUR", "say": "Buggy, Enduro, Allrad, Truck und Big Bike", "lit": "karawan_v8" }
+
 func _on_unlock_requested(id: String) -> void:
 	if Career.buy(id, save):
 		if not id.begins_with("car_"): # a new car has its own entrance
@@ -377,7 +387,7 @@ func _on_unlock_requested(id: String) -> void:
 			hud.car_reveal.play([idx] as Array[int])
 		if id == "mode_desert":
 			_find_secrets()
-			hud.car_reveal.play(CarCatalogScript.in_class(CarCatalogScript.DESERT))
+			hud.car_reveal.play_fleet(CarCatalogScript.in_class(CarCatalogScript.DESERT), DESERT_CARD)
 		_sync_menu_track()
 	else:
 		sound.play_back()
@@ -621,7 +631,7 @@ func _sync_menu_track(new_track: bool = true) -> void:
 			"badge": spec["difficulty"], "col": TrackCatalog.DIFF_COLORS[spec["difficulty"]],
 		}
 		if is_champ:
-			card.merge({ "name": "Meisterschaft", "desc": "Die Gesamtzeit zählt · %d Neustarts für alle %d Etappen" % [RallyProgress.CHAMP_RESTARTS, list.size()], "badge": "ALLE %d" % list.size(), "col": BauhausPalette.RED }, true)
+			card.merge({ "name": "Meisterschaft", "desc": "Gesamtzeit zählt · %d Neustarts · Schäden bleiben" % RallyProgress.CHAMP_RESTARTS, "badge": "ALLE %d" % list.size(), "col": BauhausPalette.RED }, true)
 		if mode == GameMode.CROSS:
 			var place: int = save.place(track_id)
 			card["desc"] = "%s · %s · %d Runden" % [ScenarioCatalog.get_by_id(spec["biome"]).display_name, spec["desc"], int(spec["laps"])]
@@ -1404,6 +1414,9 @@ func _spawn_cars(attract: bool) -> void:
 		c.controls_enabled = attract
 		if is_p:
 			player_car = c
+			if champ_active:
+				c.damage = champ_damage.copy()
+				c.wear.restore(champ_dents)
 			c.boosted.connect(_on_player_boosted)
 			c.jumped.connect(_on_player_jumped)
 			c.hoofbeat.connect(_on_hoofbeat)
@@ -1470,8 +1483,7 @@ func _start_mode() -> void:
 	sound.jukebox.preview = ""
 	sound.jukebox.pick()
 	champ_active = _is_champ_selected()
-	champ_times.clear()
-	champ_restarts = RallyProgress.CHAMP_RESTARTS
+	_reset_champ()
 	if champ_active:
 		_apply_track_conditions(true)
 	if mode == GameMode.ENDURANCE:
@@ -1497,14 +1509,38 @@ func _restart_current() -> void:
 	if champ_active:
 		if state == GameState.FINISHED:
 			if champ_times.size() >= _menu_tracks().size():
-				champ_times.clear()
-				champ_restarts = RallyProgress.CHAMP_RESTARTS
+				_reset_champ()
+			elif champ_damage.needs_service():
+				_open_service()
+				return
+			else:
+				champ_damage.repair([] as Array[int])
 			track_id = _menu_tracks()[champ_times.size()]["id"]
 			sound.jukebox.pick()
 			_apply_track_conditions(true) # same conditions for everyone
 		elif on_the_way:
 			champ_restarts -= 1
 	_begin_session_async()
+
+func _reset_champ() -> void:
+	champ_times.clear()
+	champ_restarts = RallyProgress.CHAMP_RESTARTS
+	champ_damage = CarDamage.new()
+	champ_dents.clear()
+	champ_repairs = 0.0
+
+func _open_service() -> void:
+	var n: int = champ_times.size()
+	var stages := _menu_tracks()
+	hud.service_page.open(champ_damage, _champ_total(), RallyProgress.champ_targets(_champ_key(), _car_class(), n), str(stages[n]["name"]), stages.size() - n)
+
+func _on_service_done(chosen: Array[int]) -> void:
+	for i: int in chosen:
+		champ_repairs += champ_damage.cost(i)
+	champ_damage.repair(chosen)
+	if not champ_damage.needs_service():
+		champ_dents.clear()
+	_restart_current()
 
 ## What comes after the track just driven: the next one of the list, after the last stage of a country the first one
 ## of the next open country. Empty when there is nothing left or a championship is running.
@@ -1702,6 +1738,8 @@ func _begin_session_after_track() -> void:
 	_launch_sweet_max = float(spec_p.get("sweet_max", 0.85))
 	hud.set_launch_rpm_style(str(spec_p.get("gauge_style", "analog_italy")))
 	hud.show_hud(not _is_circuit(), _laps())
+	hud.show_surface(player_car.offtrack_level)
+	hud.damage_view.show_damage(player_car.damage)
 	hud.set_climb_profile(track.points if mode == GameMode.HILL else [])
 	hud.guide.set_track(track)
 	hud.show_countdown_lights(0, false, "BEREIT")
@@ -2038,6 +2076,7 @@ func _process(delta: float) -> void:
 				_medal_goal_text(),
 				player_car.grade
 			)
+			hud.damage_view.show_damage(player_car.damage)
 			if mode == GameMode.ENDURANCE:
 				if _launch_evaluated:
 					endurance_time_left -= delta
@@ -2214,7 +2253,7 @@ func _relief_zoom() -> float:
 
 ## Best medal that is still possible in the running attempt.
 func _champ_total() -> float:
-	return champ_times.reduce(func(sum: float, t: float) -> float: return sum + t, 0.0)
+	return champ_times.reduce(func(sum: float, t: float) -> float: return sum + t, champ_repairs)
 
 func _medal_goal_text() -> String:
 	if _is_circuit():
@@ -2343,6 +2382,7 @@ func _on_player_landed(_car: CarController, strength: float) -> void:
 	sound.play_land()
 	Haptics.pulse(0.30 + strength * 0.5, 0.10)
 	shake_amount = maxf(shake_amount, 0.24 + strength * 0.40)
+	_tell_damage()
 
 func _on_player_drift_tier(_car: CarController, tier: int) -> void:
 	if state == GameState.RACING:
@@ -2359,6 +2399,12 @@ func _on_player_crashed(_car: CarController, intensity: float, out_of_bounds: bo
 		hud.show_banner("ABFLUG  ·  RESPAWN", BauhausPalette.RED, 1.1)
 	elif intensity >= 0.95:
 		hud.show_banner("UNFALL!", BauhausPalette.ORANGE, 0.95)
+	_tell_damage()
+
+func _tell_damage() -> void:
+	if player_car.damage != null and player_car.damage.news != "":
+		hud.show_banner(player_car.damage.news, BauhausPalette.ORANGE, 1.6)
+		player_car.damage.news = ""
 
 func _on_player_respawned(_car: CarController) -> void:
 	if state == GameState.RACING:
@@ -2527,6 +2573,8 @@ func _show_rally_finish(car: CarController, total_time: float) -> void:
 		var stage_n: int = stages.size()
 		var champ_key: String = _champ_key()
 		champ_times.append(total_time)
+		champ_damage = car.damage.copy()
+		champ_dents = car.wear.dents.duplicate()
 		var total := _champ_total()
 		for i in range(champ_times.size()):
 			rows.append({
@@ -2535,7 +2583,7 @@ func _show_rally_finish(car: CarController, total_time: float) -> void:
 				"color": RallyProgress.MEDAL_COLORS[RallyProgress.medal_for(champ_times[i], RallyProgress.targets(str(stages[i]["id"]), _car_class()))],
 				"is_player": false,
 			})
-		rows.append({ "label": "GESAMT", "time_str": hud.format_time(total), "color": BauhausPalette.YELLOW, "is_player": true })
+		rows.append({ "label": "GESAMT" if champ_repairs == 0.0 else "GESAMT MIT %s s SERVICE" % ServicePage.secs(champ_repairs), "time_str": hud.format_time(total), "color": BauhausPalette.YELLOW, "is_player": true })
 		if champ_times.size() < stage_n:
 			title = "ETAPPE %d / %d GESCHAFFT" % [champ_times.size(), stage_n]
 			again = "NÄCHSTE ETAPPE"

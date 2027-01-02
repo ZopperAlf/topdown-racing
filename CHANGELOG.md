@@ -1,5 +1,15 @@
 # Changelog
 
+## Meisterschaft mit Service, Feinschliff (2027-01-02)
+
+- **Schäden bleiben:** In allen Meisterschaften leiden Motor, Lenkung, Fahrwerk und Reifen unter harten Treffern und sehr harten Landungen, und das Auto fährt entsprechend. Leichte Rempler und umgefahrene Tonnen sind frei, die Fahrhilfe mildert Schäden. Vier kleine Balken über dem Tacho zeigen den Zustand (`scripts/car_damage.gd`).
+- **Service zwischen den Etappen:** Jedes Teil lässt sich einzeln reparieren. Das kostet 1 bis 5 Sekunden auf dem Zeitkonto, die Seite zeigt Gesamtzeit und Medaillenkurs gleich mit. Ohne Schaden geht es direkt weiter. Ein Neustart stellt den Zustand vom Etappenbeginn wieder her. Die Zielzeiten der Meisterschaften sind dafür zwei Prozent großzügiger.
+- **Oasennacht:** Tor 4 steht weiter entfernt, Tor 3 ist keine Haarnadel mehr. Bestzeit und Ghost dieser Etappe beginnen neu.
+- **Zielzeiten** der 14 Strecken mit neuen Brücken und Dörfern neu gemessen.
+- **Wüstentour freischalten:** Alle fünf Fahrzeuge stehen zusammen auf der Bühne statt nacheinander.
+- **Untergrund** wird schon vor dem Start richtig angezeigt.
+- **Kleinerer Download:** Automodelle ohne ungenutzte Zusatzdaten, Ansagen komprimiert.
+
 ## Wüstentour und Stadtmeisterschaft (2027-01-02)
 
 - **Wüstentour** (20 Punkte): Dünenmeer, Salzsee, Felsental und Oasennacht sind offen. Nur die Tore zählen, der Weg dazwischen ist frei. Ein Pfeil und eine kleine Karte zeigen zum nächsten Tor.

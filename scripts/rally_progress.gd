@@ -14,25 +14,25 @@ const MEDAL_COLORS: Array[Color] = [Color(1, 1, 1, 0.16), Color("#C98245"), Colo
 const CLASSES: Array[String] = ["C", "B", "B+", "A", "S", "E", "P"] # E and P are the hidden ones
 const BEST: Dictionary = {
 	"nordic_valley": [30.9, 26.7, 24.2, 24.2, 21.3, 32.6, 40.5],
-	"erntestrasse": [36.6, 31.9, 30.4, 27.7, 26.4, 40.0, 50.2],
-	"muehlenwinkel": [38.6, 32.0, 29.8, 27.8, 26.4, 40.1, 50.2],
-	"huegelland": [42.5, 36.6, 35.3, 32.9, 31.7, 44.3, 60.2],
-	"sonnwend": [45.3, 40.6, 35.7, 34.6, 31.8, 49.1, 60.4],
-	"farnpfad": [40.7, 34.5, 31.4, 28.5, 27.0, 40.2, 51.3],
-	"monsunpiste": [38.4, 32.8, 31.1, 29.8, 28.0, 42.0, 53.2],
-	"schlammgraben": [54.5, 46.8, 42.3, 38.4, 36.4, 53.4, 69.2],
+	"erntestrasse": [35.7, 31.9, 30.4, 27.9, 26.6, 40.0, 50.2],
+	"muehlenwinkel": [39.1, 33.8, 30.2, 29.5, 27.5, 41.8, 52.3],
+	"huegelland": [42.2, 35.7, 34.4, 31.3, 29.9, 43.1, 58.6],
+	"sonnwend": [47.5, 40.6, 36.8, 35.8, 32.4, 50.6, 62.2],
+	"farnpfad": [41.1, 35.4, 32.0, 28.5, 27.0, 40.6, 51.8],
+	"monsunpiste": [38.4, 33.0, 31.1, 29.8, 28.1, 42.1, 53.3],
+	"schlammgraben": [54.5, 46.8, 42.3, 38.4, 36.6, 53.4, 69.2],
 	"pine_ridge": [31.2, 26.7, 24.5, 22.5, 21.3, 31.8, 40.5],
-	"donnerwald": [59.3, 49.9, 45.7, 41.5, 39.3, 61.2, 74.7],
-	"duenenweg": [38.1, 32.1, 30.7, 28.4, 26.7, 38.5, 50.7],
-	"salzpfanne": [50.6, 43.9, 40.2, 38.2, 35.6, 54.3, 67.6],
-	"schlangenschlucht": [44.5, 39.0, 35.1, 33.0, 31.5, 44.8, 59.8],
+	"donnerwald": [58.6, 49.9, 45.7, 40.3, 38.6, 60.5, 73.9],
+	"duenenweg": [38.1, 32.2, 30.7, 27.7, 26.7, 38.5, 50.7],
+	"salzpfanne": [49.8, 43.9, 40.2, 38.0, 35.6, 54.3, 67.6],
+	"schlangenschlucht": [44.5, 38.8, 35.9, 33.1, 32.3, 45.0, 60.1],
 	"amber_canyon": [37.4, 32.1, 30.0, 28.0, 25.8, 38.7, 49.0],
-	"samum": [53.3, 45.0, 42.5, 38.6, 36.1, 53.5, 68.6],
-	"winterdorf": [29.9, 26.5, 24.7, 23.0, 22.2, 31.1, 42.2],
+	"samum": [52.1, 45.0, 42.5, 38.6, 36.3, 53.5, 68.6],
+	"winterdorf": [29.9, 27.0, 25.1, 23.0, 22.3, 31.2, 42.3],
 	"eissee": [48.9, 41.8, 38.6, 37.3, 33.4, 49.1, 63.5],
 	"eislabyrinth": [48.8, 43.6, 39.4, 37.4, 36.1, 51.4, 68.6],
 	"fjord_hairpins": [43.9, 39.0, 35.2, 34.0, 32.3, 46.4, 61.4],
-	"polarnacht": [59.4, 51.0, 47.7, 46.5, 42.6, 64.5, 80.9],
+	"polarnacht": [59.9, 50.9, 47.7, 45.6, 42.6, 64.5, 80.9],
 	"waldpass": [37.2, 32.8, 31.8, 29.7, 28.9, 41.3, 52.0],
 	"nebelpass": [43.8, 37.2, 34.9, 33.0, 30.8, 47.2, 55.4],
 	"canyon_aufstieg": [59.1, 52.0, 48.4, 45.8, 43.4, 66.4, 78.1],
@@ -107,7 +107,7 @@ const DRIVEN_C: Dictionary = {
 ## Bronze, silver and gold as a share of all three together.
 const MEDAL_PACE: Array[float] = [1.35, 1.15, 1.0]
 const NOT_DRIVEN := [0.90, 0.92] # for stages without runs of a real player; class C
-const CHAMP_TIME_MARGIN := 1.04 # clean stages in a row are harder than single best runs
+const CHAMP_TIME_MARGIN := 1.06 # clean stages in a row are harder than single best runs, and repairs cost time
 const CHAMP_RESTARTS := 3 # for all stages of a championship together
 const JOKER_PENALTY := 15.0
 

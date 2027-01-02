@@ -201,6 +201,7 @@ var _prev_rear_r := Vector3.ZERO
 var _has_prev_rear := false
 var throttle_now: float = 0.0 # accelerator as last applied, for the engine sound
 var wear := CarWear.new()
+var damage: CarDamage # only in a championship
 var _engine_smoke: CPUParticles3D
 var offtrack_level: int = 0 # surface id, see SurfaceCatalog
 var on_joker: bool = false # on the detour of a rallycross circuit
@@ -739,6 +740,7 @@ func reset_to_grid(slot_index: int) -> void:
 	next_checkpoint = 0
 	checkpoint_splits.clear()
 	splash_cooldown = 0.0
+	offtrack_level = track.query_surface_at(global_position, track.query_ground(global_position, Vector3.ZERO, get_forward_vec())) # shown before the start
 	smooth_speed_mult = 1.0
 	smooth_drag_add = 0.0
 	smooth_grip_mult = 1.0
@@ -815,7 +817,10 @@ func apply_impact(impulse_vec: Vector3, intensity: float, trigger_tumble: bool, 
 	if pony != "" and not out_bounds:
 		return # nothing throws it off its feet
 	velocity += impulse_vec
-	wear.hit(-(global_transform.basis.inverse() * impulse_vec).rotated(Vector3.UP, -heading), intensity)
+	var hit_from: Vector3 = -(global_transform.basis.inverse() * impulse_vec).rotated(Vector3.UP, -heading)
+	wear.hit(hit_from, intensity)
+	if damage != null and not finished:
+		damage.hit(hit_from, intensity, hit_kind)
 	var clamped_i: float = clampf(intensity, 0.15, 1.5)
 	if _crash_sparks:
 		_crash_sparks.restart()
@@ -1291,6 +1296,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	if lift_drift: # the angle follows the steering and stops before the car spins round
 		turn_input = steer_inertia
 		turn_input *= clampf((0.26 + 0.38 * absf(steer_inertia) - _drift_angle() * signf(steer_inertia)) / 0.22, 0.0, 1.0)
+	if damage != null and not airborne and not finished:
+		turn_input = turn_input * damage.steer() + damage.drift_off()
 	if not crashing:
 		heading += turn_input * car_steer_rate * speed_factor * air_steer_mult * rev_sign * lerpf(1.0, wheel_load, 0.4) * delta
 	if not airborne and not crashing and not finished and fwd_speed > 9.0 and not lift_drift:
@@ -1359,6 +1366,11 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		target_grip_mult = 1.0
 		target_accel_mult = 1.0
 	var blend_r: float = clampf(delta * 6.5, 0.0, 1.0)
+	if damage != null:
+		target_grip_mult *= damage.grip()
+		target_accel_mult *= damage.accel()
+		target_spd_mult *= damage.top_speed()
+		target_drag_add += damage.drag()
 	smooth_speed_mult = lerpf(smooth_speed_mult, target_spd_mult, blend_r)
 	smooth_drag_add = lerpf(smooth_drag_add, target_drag_add, blend_r)
 	smooth_grip_mult = lerpf(smooth_grip_mult, target_grip_mult, blend_r)
@@ -1760,6 +1772,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 				on_ramp_prev = on_deck_now
 				prev_ramp_normal = deck_normal_now if on_deck_now else Vector3.UP
 				squash_y = 1.0 - impact * 0.26
+				if damage != null and not finished:
+					damage.land(impact, track.is_open_field)
 				if impact > 0.28:
 					landed.emit(self, impact)
 				if over_wall:
@@ -2038,7 +2052,7 @@ func _update_visuals(delta: float) -> void:
 	_boost_flame.emitting = boost_timer > 0.0
 	if not airborne:
 		wear.drive(delta, offtrack_level, speed, is_sliding)
-	_engine_smoke.emitting = wear.is_smoking()
+	_engine_smoke.emitting = wear.is_smoking() if damage == null else damage.parts[CarDamage.ENGINE] > 0.5
 
 	# Persistent surface-colored tire marks (burnout launch / rubber / golden sand rut / dark mud track!)
 	if skidmarks != null and pony == "" and not airborne and (is_sliding or wheelspin > 0.22 or offtrack_level > 0 or (braking_visual and speed > 18.0)):

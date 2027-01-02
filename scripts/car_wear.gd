@@ -65,6 +65,15 @@ func hit(from: Vector3, force: float) -> void:
 		dents.append(Vector4(p.x, p.y, p.z, depth))
 	else:
 		dents[at].w = minf(dents[at].w + depth * 0.5, 1.0)
+	_show_dents()
+
+## Dents from an earlier stage that nobody repaired.
+func restore(old: Array[Vector4]) -> void:
+	dents = old.duplicate()
+	if _body != null and not dents.is_empty():
+		_show_dents()
+
+func _show_dents() -> void:
 	var packed := PackedVector4Array(dents)
 	packed.resize(MAX_DENTS)
 	_body.set_shader_parameter("dents", packed)

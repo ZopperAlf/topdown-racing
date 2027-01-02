@@ -2,7 +2,7 @@ class_name CarReveal
 extends ColorRect
 
 ## Title card for a new car: it stands in the dark, then the lights go on, the name drops in and the engine revs once.
-## Any key or tap ends it. Several cars at once (secret codes) come one after the other.
+## Any key or tap ends it. Several cars at once (secret codes) come one after the other, the fleet of a mode together.
 
 signal lit(car_id: String) # the lights go on
 signal began
@@ -11,6 +11,10 @@ signal closed
 const TIME := 5.2
 const LIGHT_AT := 0.95
 const LEAVE := 0.45
+const FLEET := -2 # shown instead of a car index
+## Places of the fleet on the disc: across, towards the camera. The biggest stand behind.
+const FLEET_SPOTS: Array[Vector2] = [Vector2(1.55, 0.55), Vector2(0.05, 1.6), Vector2(-1.65, -0.75), Vector2(0.2, -1.6), Vector2(-1.5, 0.95)]
+const FLEET_SIZE := 0.5
 
 var _svc: SubViewportContainer
 var _cam: Camera3D
@@ -21,6 +25,8 @@ var _face: Control
 var _spec: Dictionary = {}
 var _queue: Array[int] = []
 var _shown: int = -1
+var _fleet: Array[int] = []
+var _fleet_card: Dictionary = {}
 var _t: float = -1.0
 var _warm: int = 0 # frames left of drawing everything almost invisibly, so that the browser does not stall later
 var _top: float = 0.0
@@ -72,6 +78,19 @@ func prepare(idx: int) -> void:
 	_pose(LIGHT_AT + 1.5)
 	set_process(true)
 
+## All of them on one disc under one title: { "head", "name", "say", "lit" = whose engine is heard }
+func prepare_fleet(cars: Array[int], card: Dictionary) -> void:
+	if is_on():
+		return
+	_fleet = cars
+	_fleet_card = card
+	prepare(FLEET)
+
+func play_fleet(cars: Array[int], card: Dictionary) -> void:
+	_fleet = cars
+	_fleet_card = card
+	play([FLEET] as Array[int])
+
 func play(cars: Array[int]) -> void:
 	_queue = cars.duplicate()
 	_warm = 0
@@ -96,6 +115,17 @@ func _put(idx: int) -> void:
 		return
 	_clear()
 	_shown = idx
+	if idx == FLEET:
+		_spec = CarCatalog.get_car(_fleet[0])
+		for i in range(_fleet.size()):
+			var one: Dictionary = CarCatalog.get_car(_fleet[i])
+			var node := CarModel.create_car(one, {})
+			if node != null:
+				node.scale = Vector3.ONE * CarModel.show_scale(one) * FLEET_SIZE
+				node.position = Vector3(FLEET_SPOTS[i].x, 0.0, -FLEET_SPOTS[i].y)
+				node.rotation.y = 0.16 * FLEET_SPOTS[i].x
+				_holder.add_child(node)
+		return
 	_spec = CarCatalog.get_car(idx)
 	var car := CarModel.create_car(_spec, {})
 	if car != null:
@@ -118,7 +148,7 @@ func _process(delta: float) -> void:
 	var before := _t
 	_t += minf(delta, 0.05)
 	if before < LIGHT_AT and _t >= LIGHT_AT:
-		lit.emit(str(_spec["id"]))
+		lit.emit(str(_fleet_card["lit"]) if _shown == FLEET else str(_spec["id"]))
 	if _t >= TIME:
 		if not _queue.is_empty():
 			_next()
@@ -169,4 +199,7 @@ func _draw_face() -> void:
 	var head: String = ("NEUES PONY" if str(_spec.get("pony", "")) != "" else "NEUES GEFÄHRT") if fun else ("NEU IN DER WÜSTENTOUR" if _spec["tier"] == CarCatalog.DESERT else "NEUES AUTO  ·  KLASSE %s" % _spec["tier"])
 	var mid: float = size.y * (0.72 if _is_port() else 0.80)
 	var cols: Array[Color] = [_spec["body"], _spec["accent"], _spec["tier_col"]]
-	TitleCards.draw_title(_face, font, { "head": head, "name": str(_spec["name"]).to_upper(), "say": str(_spec["tag"]), "cols": cols }, since, mid, 128.0 * k, k, 1.0)
+	var text := { "head": head, "name": str(_spec["name"]).to_upper(), "say": str(_spec["tag"]), "cols": cols }
+	if _shown == FLEET:
+		text.merge(_fleet_card, true)
+	TitleCards.draw_title(_face, font, text, since, mid, 128.0 * k, k, 1.0)

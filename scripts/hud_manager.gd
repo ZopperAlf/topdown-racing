@@ -552,6 +552,8 @@ var _min_tap: float = 0.0 # smallest comfortable touch target (viewport units)
 var _finish_buttons: Array[Button] = []
 var cards := TitleCards.new()
 var share_page := SharePage.new()
+var service_page := ServicePage.new()
+var damage_view := DamageView.new()
 var _share_btn: Button
 var car_reveal := CarReveal.new()
 var _car_page := CarPage.new()
@@ -1324,6 +1326,7 @@ func _build_hud() -> void:
 	_br_box = br
 	br.grow_horizontal = Control.GROW_DIRECTION_BEGIN # the slope reading makes it wider
 
+	br.add_child(damage_view)
 	var spd_card := PanelContainer.new()
 	spd_card.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(GLASS_DARK, HAIRLINE, 1, Vector2(0, 6), 6))
 	br.add_child(spd_card)
@@ -1759,6 +1762,12 @@ func _build_settings() -> void:
 		if _share_from != null and is_instance_valid(_share_from) and _share_from.is_visible_in_tree():
 			_share_from.call_deferred("grab_focus")
 	)
+	add_child(service_page)
+	service_page.setup(_make_button, _make_label, format_time)
+	service_page.visibility_changed.connect(func(): cards.visible = not service_page.visible) # the music banner would cover the text
+	service_page.closed.connect(func():
+		_menu_input_guard = 0.25
+		_finish_buttons[0].call_deferred("grab_focus"))
 	car_reveal.setup(_make_car_stage)
 	car_reveal.closed.connect(func(): _menu_input_guard = 0.25)
 
@@ -2304,7 +2313,7 @@ func hide_loading() -> void:
 
 ## Name of the page on top, for notes in the dev mode.
 func page_name() -> String:
-	for p: Array in [[share_page, "Zeiten teilen"], [_help_root, "Hilfe"], [_code_root, "Code"], [_shop, "Werkstatt"], [_car_page, "Autoseite"], [_unlock_root, "Freischaltungen"], [_garage, "Garage"], [_settings_root, "Einstellungen"], [_pause_root, "Pause"], [_finish_root, "Ergebnis"]]:
+	for p: Array in [[share_page, "Zeiten teilen"], [service_page, "Service"], [_help_root, "Hilfe"], [_code_root, "Code"], [_shop, "Werkstatt"], [_car_page, "Autoseite"], [_unlock_root, "Freischaltungen"], [_garage, "Garage"], [_settings_root, "Einstellungen"], [_pause_root, "Pause"], [_finish_root, "Ergebnis"]]:
 		if p[0] != null and (p[0] as Control).visible:
 			return p[1]
 	if _menu_root != null and _menu_root.visible:
@@ -2317,6 +2326,8 @@ func _get_active_nav_buttons() -> Array[Button]:
 		return out
 	if share_page.visible:
 		out.append_array(share_page.nav_buttons())
+	elif service_page.visible:
+		out.append_array(service_page.nav_buttons())
 	elif _help_root and _help_root.visible:
 		out.append_array(_help_btns)
 		out.append(_help_back_btn)
@@ -2442,6 +2453,8 @@ func _handle_menu_back() -> void:
 		return
 	if share_page.visible:
 		share_page.close()
+	elif service_page.visible:
+		service_page.close()
 	elif _help_root and _help_root.visible:
 		close_help()
 	elif _code_root and _code_root.visible:
@@ -2496,7 +2509,7 @@ func _input(event: InputEvent) -> void:
 			if (ke.keycode >= KEY_A and ke.keycode <= KEY_Z) or ke.keycode in [KEY_BACKSPACE, KEY_ENTER, KEY_KP_ENTER]:
 				get_viewport().set_input_as_handled()
 				return
-		if (share_page.visible or _settings_root.visible or _unlock_root.visible or _shop.visible or _garage.visible) and ke.keycode == KEY_ESCAPE:
+		if (share_page.visible or service_page.visible or _settings_root.visible or _unlock_root.visible or _shop.visible or _garage.visible) and ke.keycode == KEY_ESCAPE:
 			_handle_menu_back()
 			get_viewport().set_input_as_handled()
 			return
@@ -2531,7 +2544,7 @@ func _input(event: InputEvent) -> void:
 		var jb := event as InputEventJoypadButton
 		if not jb.pressed:
 			return
-		if (share_page.visible or _settings_root.visible or _unlock_root.visible or _shop.visible or _garage.visible) and jb.button_index == JOY_BUTTON_START:
+		if (share_page.visible or service_page.visible or _settings_root.visible or _unlock_root.visible or _shop.visible or _garage.visible) and jb.button_index == JOY_BUTTON_START:
 			_handle_menu_back()
 			get_viewport().set_input_as_handled()
 			return
@@ -2966,6 +2979,14 @@ func show_banner(text: String, bg: Color = BauhausPalette.BLUE, duration: float 
 	_banner_panel.visible = true
 	_banner_timer = duration
 
+## Also called before the start, when nothing else of the race display moves yet.
+func show_surface(surface_level: int, grade: float = 0.0) -> void:
+	var surf: SurfaceTuning = SurfaceCatalog.get_surface(surface_level)
+	_surface_lbl.text = surf.display_name
+	_surface_lbl.add_theme_color_override("font_color", surf.hud_color)
+	if absf(grade) >= 0.06:
+		_surface_lbl.text += "  %+d%%" % int(roundf(grade * 100.0))
+
 func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_time: float, best_lap: float, speed_kmh: int, drift_charge: float, drift_tier: int, boost_active: bool, wrong_way: bool, is_tt: bool, tt_record: float, surface_level: int = 0, is_rally: bool = false, cp_done: int = 0, cp_total: int = 6, goal_text: String = "", grade: float = 0.0) -> void:
 	_pos_big.text = str(rank)
 	_pos_sub.text = "/" + str(total_racers)
@@ -2978,11 +2999,7 @@ func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_ti
 	_best_lbl.text = "BEST  " + format_time(best_lap if not is_inf(best_lap) else (tt_record if (is_tt or is_rally) else INF))
 	_delta_lbl.text = goal_text
 	_speed_lbl.text = "%03d" % speed_kmh
-	var surf: SurfaceTuning = SurfaceCatalog.get_surface(surface_level)
-	_surface_lbl.text = surf.display_name
-	_surface_lbl.add_theme_color_override("font_color", surf.hud_color)
-	if absf(grade) >= 0.06:
-		_surface_lbl.text += "  %+d%%" % int(roundf(grade * 100.0))
+	show_surface(surface_level, grade)
 	_wrong_way_panel.visible = wrong_way
 
 	var fill_sb := _boost_bar.get_theme_stylebox("fill") as StyleBoxFlat
@@ -3483,6 +3500,7 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_delta_lbl, 28 if is_port else (20 if is_mob else 16))
 	(_delta_lbl.get_parent() as BoxContainer).add_theme_constant_override("separation", 22 if is_port else 14)
 	_set_fs(_surface_lbl, 28 if is_port else (20 if is_mob else 16))
+	damage_view.set_unit(unit if is_mob else 1.25)
 	_set_fs(_speed_lbl, 66 if is_port else (50 if is_mob else 34))
 	_set_fs(_speed_unit_lbl, 28 if is_port else (20 if is_mob else 15))
 	_set_fs(_boost_tag, 26 if is_port else (19 if is_mob else 14))
