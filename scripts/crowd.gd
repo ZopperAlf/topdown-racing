@@ -7,7 +7,7 @@ extends Node3D
 ## Nobody can be hit: whoever is still in the way is moved to the side at once.
 ## Waving, hopping and the flashes happen in the shader; only people near a car cost time here.
 
-const SIZE := 1.3 # a little larger than life, the camera is far away
+const SIZE := 1.0 # life-size like the cars, whose roofs are at about 1.3 m
 const SAFE := 2.5 # closer than this to the path of a car: jump
 const LEAP_TIME := 0.45
 const STAY := 1.6 # s until they dare to come back
