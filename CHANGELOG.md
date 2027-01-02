@@ -1,5 +1,10 @@
 # Changelog
 
+## Auftritt für neue Autos, drei neue Musikstücke (2027-01-02)
+
+- **Neues Auto freigeschaltet:** Es steht erst im Dunkeln, dann gehen die Scheinwerfer der Bühne an, der Name fällt Buchstabe für Buchstabe ins Bild und der Motor dreht einmal hoch, jedes Auto mit seinem eigenen Klang. Das gilt auch für geheime Fahrzeuge. Antippen oder eine Taste überspringt den Auftritt.
+- **Drei neue Musikstücke** sind von Anfang an in allen Modi dabei: TURBOLADER (schnell, Moll, hüpfender Bass), HANDBREMSE (Funk mit Slap-Bass) und NACHBRENNER (das schnellste). Wie alle anderen Stücke laden sie erst bei Bedarf; muss das erste Rennen auf eins warten, läuft dort das Standardstück.
+
 ## Fünf weitere Autos (2027-01-02)
 
 - **Jede Klasse hat jetzt drei Autos.** Neu sind Pixie 1300 (C, 4 Punkte), Falke GT (B, 5), Lyonne (B+, 14), Torino 37 (A, 28) und Lyonne Turbo (S, 48). Jedes hat eigenen Motorklang, eigene Hupe, vier Lackierungen und alle Werkstatt-Teile.

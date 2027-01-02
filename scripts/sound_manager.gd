@@ -190,7 +190,7 @@ func _ready() -> void:
 
 	for kind: String in HITS:
 		_hits[kind] = range(HITS[kind]).map(func(i: int) -> AudioStreamWAV: return load("res://assets/sfx/%s_%d.wav" % [kind, i]))
-	for clip: String in ["land", "water_in", "water_out", "ui_click", "ui_back", "ui_start", "ui_light", "ui_go", "ui_tick", "ui_checkpoint", "ui_lap", "ui_respawn", "ui_unlock", "ui_record", "ui_done", "ui_lose"]:
+	for clip: String in ["land", "water_in", "water_out", "ui_click", "ui_back", "ui_start", "ui_light", "ui_go", "ui_tick", "ui_checkpoint", "ui_lap", "ui_respawn", "ui_unlock", "ui_drop", "ui_record", "ui_done", "ui_lose"]:
 		_hits[clip] = [load("res://assets/sfx/%s.wav" % clip)]
 	for medal: String in MEDALS:
 		_hits["medal_" + medal] = range(2).map(func(i: int) -> AudioStreamWAV: return load("res://assets/sfx/medal_%s_%d.wav" % [medal, i]))
@@ -727,6 +727,33 @@ func _play_clip(kind: String, db: float, pitch: float = 1.0) -> void:
 		i = (i + 1) % clips.size() # never the same one twice in a row
 	_last_hit[kind] = i
 	_play(clips[i], db + (0.0 if kind.begins_with("ui_") else randf_range(-1.5, 1.0)), pitch)
+
+func prepare_rev(car_id: String) -> void:
+	if not EngineSound.profile(car_id).has("silent"):
+		EngineSound.loops_for(car_id)
+
+## A new car introduces itself: two blips of the throttle, a pony neighs.
+func rev_up(car_id: String) -> void:
+	if muted or _app_suspended:
+		return
+	var prof := EngineSound.profile(car_id)
+	if prof.has("silent"):
+		_horn.honk(car_id, car_id, 0.7)
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = EngineSound.loops_for(car_id)[2] # full throttle, high revs
+	var base: float = float(prof["pitch"]) * randf_range(0.97, 1.03)
+	p.pitch_scale = base * 0.45
+	p.volume_db = -30.0
+	add_child(p)
+	p.play()
+	var tw := p.create_tween()
+	for blip: Array in [[0.85, 0.22, 0.60, 0.26], [randf_range(1.18, 1.28), 0.42, 0.42, 1.0]]: # up to, in, down to, in
+		tw.tween_property(p, "pitch_scale", base * float(blip[0]), blip[1]).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.parallel().tween_property(p, "volume_db", -9.0, 0.08)
+		tw.tween_property(p, "pitch_scale", base * float(blip[2]), blip[3]).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.parallel().tween_property(p, "volume_db", -17.0 if blip[3] < 0.5 else -42.0, blip[3])
+	tw.tween_callback(p.queue_free)
 
 ## Called every frame while driving. True when a new honk begins.
 func update_horn(held: bool, car: String, id: String) -> bool:

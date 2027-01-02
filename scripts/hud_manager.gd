@@ -545,6 +545,7 @@ var _min_font: int = 0 # smallest readable font on phones (viewport units)
 var _min_tap: float = 0.0 # smallest comfortable touch target (viewport units)
 var _finish_buttons: Array[Button] = []
 var cards := TitleCards.new()
+var car_reveal := CarReveal.new()
 var _pause_buttons: Array[Button] = []
 var _pacenote_panel: PanelContainer
 var _pacenote_icon: PaceNoteIcon
@@ -580,6 +581,7 @@ func _ready() -> void:
 	_build_pause()
 	_build_settings()
 	add_child(cards)
+	add_child(car_reveal)
 	_build_loading()
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
@@ -1681,6 +1683,8 @@ func _build_settings() -> void:
 		var back: Button = _garage_btn if _menu_setup_open else _shop_open_btn
 		back.call_deferred("grab_focus")
 	)
+	car_reveal.setup(_make_car_stage)
+	car_reveal.closed.connect(func(): _menu_input_guard = 0.25)
 
 ## Page for secret codes. Own letter keys: the keyboard of a phone is unreliable in a browser game.
 func _build_code() -> void:
@@ -2204,6 +2208,8 @@ func hide_loading() -> void:
 
 func _get_active_nav_buttons() -> Array[Button]:
 	var out: Array[Button] = []
+	if car_reveal.is_on():
+		return out
 	if _help_root and _help_root.visible:
 		out.append_array(_help_btns)
 		out.append(_help_back_btn)
@@ -2348,6 +2354,12 @@ func _input(event: InputEvent) -> void:
 			var st: Vector2 = _joy_sticks.get(mo.device, Vector2.ZERO)
 			st[0 if mo.axis == JOY_AXIS_LEFT_X else 1] = mo.axis_value
 			_joy_sticks[mo.device] = st
+	if car_reveal.is_on():
+		if (event is InputEventKey or event is InputEventJoypadButton or event is InputEventMouseButton or event is InputEventScreenTouch) and event.is_pressed() and not event.is_echo():
+			car_reveal.skip()
+		if not event is InputEventJoypadMotion:
+			get_viewport().set_input_as_handled()
+		return
 	var active_list := _get_active_nav_buttons()
 	if active_list.is_empty():
 		return
@@ -3235,6 +3247,7 @@ func _apply_responsive_layout() -> void:
 	_shop_open_btn.custom_minimum_size = Vector2(0.0, 44.0)
 	_shop.layout(vp, is_port, is_mob, unit, _min_font, sm)
 	_garage.layout(vp, is_port, is_mob, unit, _min_font, sm)
+	car_reveal.layout(sm)
 	_unlock_grid.columns = 1 if is_port else 3
 	_set_fs(_unlock_title, 60 if is_port else (40 if is_mob else 32))
 	_set_css(_unlock_info, 15, 13.0, unit)

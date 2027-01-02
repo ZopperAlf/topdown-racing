@@ -53,4 +53,7 @@ const gold = (name, run, chords) => medal(name, 1.75, 0.5, b => { chip(b, 0, [45
 	run.forEach((m, i) => chip(b, 0.18 + i * 0.06, [m], 0.055, 0.7, 0.25)); chip(b, 0.90, chords, 0.62, 0.8, 'sweep'); chip(b, 0.90, [45, 57], 0.40, 0.5, 0.5); snap(b, 0.90, 0.16, 0.45, 4); [93, 100, 96, 105].forEach((m, i) => chip(b, 1.18 + i * 0.07, [m], 0.10, 0.28, 0.12)); });
 gold('medal_gold_0', [69, 72, 76, 72, 76, 81, 76, 81, 84, 81, 84, 88], [81, 84, 88]);
 gold('medal_gold_1', [76, 69, 72, 79, 72, 76, 81, 74, 79, 84, 86, 88], [79, 84, 88]);
+// new car: a riser in the dark, then the blow when the lights go on (0.95 s, see scripts/car_reveal.gd)
+medal('drop', 2.5, 0.55, b => { for (let i = 0; i < 15; i++) chip(b, i * 0.06, [45 + [0, 7, 12, 19][i % 4] + Math.floor(i / 4) * 3], 0.05, 0.18 + i * 0.022, 0.25); snap(b, 0.25, 0.68, 0.10, 3);
+	chip(b, 0.95, [57], 0.55, 1, 0.5, -29); snap(b, 0.95, 0.30, 0.55, 6); chip(b, 0.97, [57, 64, 69, 76], 1.35, 0.6, 'sweep'); chip(b, 0.97, [33, 45], 0.9, 0.5, 0.5); [81, 88, 93, 88, 81].forEach((m, i) => chip(b, 1.35 + i * 0.09, [m], 0.10, 0.22, 0.12)); });
 medal('unlock', 0.55, 0.42, b => { [64, 69, 76].forEach((m, i) => chip(b, i * 0.05, [m], 0.05, 0.8, 0.25)); chip(b, 0.15, [76, 81], 0.34, 0.7, 'sweep'); });

@@ -6,6 +6,8 @@ extends SceneTree
 func _init() -> void:
 	var from: String = OS.get_cmdline_user_args()[0]
 	for id: String in Career.TUNES:
+		if not FileAccess.file_exists("%s/%s.wav" % [from, id]): # only what has been rendered anew
+			continue
 		var s := AudioStreamWAV.load_from_file("%s/%s.wav" % [from, id], { "compress/mode": 2 })
 		for dir: String in ["res://assets/music/extra", "res://export/web/music"]:
 			DirAccess.make_dir_recursive_absolute(dir)

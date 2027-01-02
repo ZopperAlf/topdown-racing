@@ -14,9 +14,9 @@ const CATEGORIES: Array[Dictionary] = [
 	{ "id": "biome", "title": "STRECKEN", "info": "Jedes Land bringt fünf Etappen und eine Meisterschaft mit." },
 	{ "id": "car", "title": "FAHRZEUGE", "info": "Medaillen kannst du mit jedem Auto sammeln. Ein Auto genügt, um in seiner Klasse zu starten." },
 	{ "id": "look", "title": "AUSSEHEN", "info": "Umbauten und Hupen aus der Werkstatt. Wähle ein Auto, um es umzubauen." },
-	{ "id": "tune", "title": "MUSIK", "info": "Jeder Modus und jedes Land bringt ein Stück mit. Freie Stücke kannst du hier anhören." },
+	{ "id": "tune", "title": "MUSIK", "info": "Drei Stücke sind von Anfang an frei, jeder Modus und jedes Land bringt eins mit. Antippen spielt sie ab." },
 ]
-const MAX_ENTRIES := 13 # per category
+const MAX_ENTRIES := 16 # per category, the workshop page has a row per car and one for the rims
 
 const ITEMS: Array[Dictionary] = [
 	{ "id": "mode_random", "title": "ZUFALLSMODUS", "desc": "Tagesstrecke + Musik „Blindflug“", "price": 6, "tune": "blindflug" },
@@ -40,17 +40,19 @@ const ITEMS: Array[Dictionary] = [
 	{ "id": "car_monza_b4", "title": "MONZA B4", "desc": "Auto, Klasse S", "price": 50 },
 ]
 
-## Every mode and landscape brings a tune along (see Jukebox).
+## All tunes besides the two standard ones. Every mode and landscape brings one along (see Jukebox).
 const TUNES := {
 	"blindflug": "BLINDFLUG", "vollkontakt": "VOLLKONTAKT", "gipfelsturm": "GIPFELSTURM",
 	"monsun": "WOLKENBRUCH", "sandsturm": "SANDSTURM", "blitzeis": "BLITZEIS",
+	"turbolader": "TURBOLADER", "handbremse": "HANDBREMSE", "nachbrenner": "NACHBRENNER",
 }
+const FREE_TUNES: Array[String] = ["turbolader", "handbremse", "nachbrenner"] # in the mix from the start
 
 static func tune_of(id: String) -> String:
 	return str(item(id).get("tune", ""))
 
 static func open_tunes(save: SaveGame) -> Array[String]:
-	var out: Array[String] = []
+	var out: Array[String] = FREE_TUNES.duplicate()
 	for it: Dictionary in ITEMS:
 		if it.has("tune") and is_open(it["id"], save):
 			out.append(it["tune"])
@@ -130,10 +132,12 @@ static func entries(category: String, save: SaveGame) -> Array[Dictionary]:
 			var r := CarParts.owned_count("", save)
 			out.append({ "kind": "parts", "id": "rims", "car": -1, "title": "FELGEN", "open": true, "desc": "%d von %d, für alle Autos" % [r.x, r.y], "side": "%d %%" % percent(r) })
 		"tune":
+			for id: String in FREE_TUNES:
+				out.append({ "kind": "tune", "id": id, "title": TUNES[id], "open": true, "desc": "Anhören", "side": "", "base": true })
 			for it: Dictionary in ITEMS:
 				if it.has("tune"):
 					var free: bool = is_open(it["id"], save)
-					out.append({ "kind": "tune", "id": it["tune"], "title": TUNES[it["tune"]], "open": free, "desc": "Kommt mit %s" % it["title"], "side": "ANHÖREN" if free else "–" })
+					out.append({ "kind": "tune", "id": it["tune"], "title": TUNES[it["tune"]], "open": free, "desc": "Anhören" if free else "Kommt mit %s" % it["title"], "side": "" if free else "–" })
 		_:
 			for it: Dictionary in ITEMS:
 				if str(it["id"]).begins_with(category + "_"):
@@ -149,7 +153,8 @@ static func progress(category: String, save: SaveGame) -> Vector2i:
 			sum += CarParts.owned_count(CarCatalog.get_car_resource(i).id, save)
 		return sum + CarParts.owned_count("", save)
 	for e: Dictionary in entries(category, save):
-		sum += Vector2i(1 if e["open"] else 0, 1)
+		if not e.has("base"):
+			sum += Vector2i(1 if e["open"] else 0, 1)
 	return sum
 
 ## Rounded down, so 100 means everything; the first step already shows.

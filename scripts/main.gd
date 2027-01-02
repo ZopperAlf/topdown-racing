@@ -218,7 +218,12 @@ func _ready() -> void:
 	)
 	hud.unlock_armed.connect(func(id: String): # start loading before the second press, then the tune is there at once
 		if Career.tune_of(id) != "":
-			sound.jukebox.fetch(Career.tune_of(id)))
+			sound.jukebox.fetch(Career.tune_of(id))
+		if id.begins_with("car_"):
+			hud.car_reveal.prepare(CarCatalogScript.index_of(id.trim_prefix("car_")))
+			sound.prepare_rev(id.trim_prefix("car_")))
+	hud.car_reveal.began.connect(sound.play_result.bind("drop"))
+	hud.car_reveal.lit.connect(sound.rev_up)
 	sound.jukebox.chosen_changed.connect(func(): hud.set_tune_label(sound.jukebox.label(), not sound.jukebox.open.is_empty()))
 	sound.jukebox.set_open(Career.open_tunes(save))
 	hud.touch_toggled.connect(_toggle_touch_controls)
@@ -322,12 +327,14 @@ func _active_ghost() -> GhostRecorder:
 
 func _on_unlock_requested(id: String) -> void:
 	if Career.buy(id, save):
-		sound.play_result("unlock")
+		if not id.begins_with("car_"): # a new car has its own entrance
+			sound.play_result("unlock")
 		sound.jukebox.set_open(Career.open_tunes(save))
 		sound.jukebox.unlocked(Career.tune_of(id))
 		if id.begins_with("car_"):
-			_on_car_selected(CarCatalogScript.index_of(id.trim_prefix("car_"))) # new cars want to be driven
-			sound.play_result("unlock")
+			var idx: int = CarCatalogScript.index_of(id.trim_prefix("car_"))
+			_on_car_selected(idx) # new cars want to be driven
+			hud.car_reveal.play([idx] as Array[int])
 		_sync_menu_track()
 	else:
 		sound.play_back()
@@ -361,8 +368,10 @@ func _on_code_entered(code: String) -> void:
 		_find_secrets()
 		_on_car_selected(CarCatalogScript.index_of(secret["cars"][0]))
 		hud.set_career(save)
-		sound.play_result("unlock")
 		hud.show_code_result(secret["new"], true)
+		var found: Array[int] = []
+		found.assign((secret["cars"] as Array).map(func(id: String) -> int: return CarCatalogScript.index_of(id)))
+		hud.car_reveal.play(found)
 
 func _on_workshop_event(kind: String) -> void:
 	match kind:
@@ -1588,7 +1597,7 @@ func _update_music() -> void:
 	else:
 		sound.set_crowd(0.0, false, false)
 	if state == GameState.MENU:
-		sound.set_music("menu")
+		sound.set_music("menu", -9.0 if hud.car_reveal.is_on() else 0.0)
 	else:
 		var duck := -9.0 if state == GameState.PAUSED else (-5.0 if state == GameState.COUNTDOWN else -2.0)
 		sound.set_music("race" if _is_circuit() else "rally", duck)

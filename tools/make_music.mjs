@@ -161,6 +161,9 @@ function riff(m, bar, c, line, vol = 46) {
 	const n = 48 + c.root - (c.root > 7 ? 12 : 0);
 	[...line].forEach((d, i) => { if (d !== '.') m.set(2, bar * 16 + i, d === '-' ? { n, v: 0 } : d === 'X' ? { i: power, n, v: vol, fade: 0.25 } : { i: mute, n: n + (d === '^' ? 12 : 0), v: vol * 1.05 }); });
 }
+// single cycles of a sound chip for the leads of the free tunes
+const chipwave = fn => inst(60, 64 * hz(60), 0.5, t => fn((t * hz(60)) % 1), 1 / hz(60));
+const square = chipwave(p => (p < 0.5 ? 1 : -1)), reed = chipwave(p => (p < 0.375 ? 1 : -0.6) + 0.25 * Math.sin(TAU * p));
 const pick = (list, b) => list[b % list.length];
 // intro 4 bars, verse 8, bridge 8, verse 8 with the lead an octave of fury, last 4 bars drive back to the start
 function banger(name, bpm, o) {
@@ -176,10 +179,34 @@ function banger(name, bpm, o) {
 		if (style === 'riff' || style === 'riff2') riff(m, b, c, line); else if (style === 'arp') arps(m, b, c, line, 40); else if (style === 'stab') stabs(m, b, c, line, 56); else pads(m, b, c, 46);
 	});
 	lead(m, 4, o.tA, o.leadA ?? scream, 36); lead(m, 12, o.tB, o.leadB ?? synth, 52); lead(m, 20, o.tA, o.leadA2 ?? scream, 40, o.up ?? 0);
-	if (o.hook) { lead(m, 0, o.hook, o.leadHook ?? synth, 44); lead(m, 28, o.hook, scream, 36); }
+	if (o.hook) { lead(m, 0, o.hook, o.leadHook ?? synth, 44); lead(m, 28, o.hook, o.leadOut ?? scream, 36); }
 	return m;
 }
 const EXTRA = {
+	// free from the start: bright chase with octave bass, G minor, the last verse a whole tone higher
+	turbolader: () => banger('turbolader', 158, { intro: 'Gm Eb F D', A: 'Gm Eb Bb F Gm Eb Cm D', B: 'Eb F Gm Bb Eb F D D', out: 'Gm Eb F D', up: 2,
+		drums: { start: 'K...K...K...K.KK', A: ['K.H.S.H.K.H.S.O.', 'K.H.S.HKK.H.S.OG'], B: ['K.HKS.H.K.HKS.O.'], fill: ['K.H.S.H.KKS.SStu', 'K.KKS.KKSSSSttuu'] },
+		bassA: ['0.1.0.1.0.1.0.15', '0.1.0.1.0.1.5.71'], bassB: ['0.010.010.010.51'], bass: round, bassVol: 40,
+		back: { intro: 'arp', A: 'stab', B: 'arp', A2: 'arp', out: 'riff' }, lines: { arp: ['x.x^x.x^x.x^x.^^', 'x.x^x.x^x.^^x.x^'], stab: ['X.....X...X.....', 'X.....X...X..x.x'], riff: ['X..X..X.X..X..X.'] }, leadA: square, leadA2: reed, leadB: synth, leadHook: square, leadOut: reed,
+		tA: '74:2 79:2 82:3 81:1 79:2 74:2 79:4 | 75:2 79:2 82:6~ 79:2 75:4 | 77:3 74:1 70:2 74:2 77:4 82:4 | 81:3 77:1 72:2 77:2 /84:6~ r:2 | 86:3 82:1 79:2 82:2 86:4 r:2 84:2 | 87:3 86:1 82:2 79:2 82:6~ r:2 | 84:2 87:2 84:2 79:2 75:4 79:4 | 78:2 81:2 86:4 /90:6~ r:2',
+		tB: '79:6~ 75:2 82:6 r:2 | 81:6~ 77:2 84:6 r:2 | 82:3 86:3 91:4~ 86:2 82:4 | 86:4 82:4 77:4 82:4 | 87:2 r:1 87:1 86:2 82:2 79:4 82:4 | 89:2 r:1 89:1 87:2 84:2 81:4 84:4 | 86:3 90:3 93:4~ 90:2 86:2 r:2 | 78:1 81:1 86:1 90:1 78:1 81:1 86:1 90:1 /93:6~ r:2',
+		hook: '79:1 r:1 79:1 r:1 82:2 79:2 86:4 r:4 | 79:1 r:1 79:1 r:1 82:2 79:2 87:4 82:4 | 84:3 81:3 77:2 81:4 84:4 | 78:2 81:2 86:2 81:2 90:6~ r:2' }),
+	// free from the start: funk with slap bass and plenty of gaps, E minor
+	handbremse: () => banger('handbremse', 134, { intro: 'Em Em G B', A: 'Em Em G A Em Em C D', B: 'C D Bm Em C D B B', out: 'Em Em G B',
+		drums: { start: 'k.h.h.h.k.h.h.ss', A: ['k.hgs.h.hkkgs.hg', 'k.hgs.hkhgk.s.og'], B: ['k.h.s.hkk.h.s.o.', 'k.h.s.h.k.hks.og'], fill: ['k.hgs.k.hgk.stut', 'k.hgs.k.ssg.ttuu'] },
+		bassA: ['0.x1..0x.7.0x1.5', '0..1.0x.0.x1.751'], bassB: ['0..1.0.x0..1.57.'], bass: slap, bassVol: 52,
+		back: { intro: 'stab', A: 'stab', B: 'pad', A2: 'arp', out: 'stab' }, lines: { stab: ['....X..x....X.x.', '..X...x...X..X..'], pad: [''], arp: ['..x.^..x..x.^.x.'] }, leadA: reed, leadA2: square, leadB: guitar, leadHook: square, leadOut: square,
+		tA: 'r:2 76:1 79:1 r:2 83:2 81:1 79:1 76:2 r:4 | r:2 76:1 79:1 r:2 86:3 83:1 81:2 79:2 76:2 | r:2 79:2 83:2 86:4 83:2 79:4 | 81:3 85:3 88:4~ 85:2 81:4 | r:2 88:1 86:1 r:2 83:2 86:1 83:1 81:2 79:4 | 76:2 79:2 83:6~ r:2 81:2 79:2 | 79:3 84:3 88:4 84:2 79:4 | 78:2 81:2 86:4 /90:4~ r:4',
+		tB: '79:6~ 76:2 84:8~ | 81:6~ 78:2 86:8~ | 83:3 86:3 90:4 86:2 83:4 | 88:6~ 83:2 79:6 r:2 | 84:2 r:1 84:1 83:2 79:2 76:4 79:4 | 86:2 r:1 86:1 84:2 81:2 78:4 81:4 | 83:4 87:4 90:8~ | 87:1 83:1 78:1 83:1 87:1 83:1 78:1 75:1 71:4 r:4',
+		hook: '76:1 r:2 76:1 r:2 79:2 81:2 83:2 r:4 | 76:1 r:2 76:1 r:2 79:2 86:2 83:2 r:4 | 83:3 79:3 74:2 79:4 83:4 | 78:2 83:2 87:2 83:2 90:4~ r:4' }),
+	// free from the start: the fastest of the three, A minor, the last verse jumps to C minor
+	nachbrenner: () => banger('nachbrenner', 168, { intro: 'Am G F E', A: 'Am G F G Am C Dm E', B: 'F C G Am F C E E', out: 'Am G F E', up: 3,
+		drums: { start: 'K...H...K...H.KK', A: ['K.H.S.H.K.HKS.H.', 'K.HKS.H.K.H.S.O.'], B: ['K.H.S.HKK.H.S.O.', 'K.HKS.HKK.HKS.OG'], fill: ['K.H.S.HKK.S.SSSS', 'K.HKS.KKSSK.SStu'] },
+		bassA: ['0.000.000.000.01', '0.010.010.010.51'], bassB: ['0010001000100015'], bassVol: 36,
+		back: { intro: 'arp', A: 'riff', B: 'arp', A2: 'arp', out: 'arp' }, lines: { arp: ['xx^xx^xxxx^xx^x^', 'xx^xx^xx^^xx^^x^'], riff: ['X...xx.xX...xx^^', 'X...xx.xX.X.X.xx'] }, leadA: reed, leadA2: square, leadB: scream, leadHook: reed, leadOut: reed,
+		tA: '81:4 76:2 81:2 84:4 83:2 81:2 | 83:4 79:2 83:2 86:6~ r:2 | 84:3 81:3 77:2 81:4 84:4 | 86:3 83:3 79:2 83:4 86:4 | 88:4 84:2 81:2 88:2 86:2 84:4 | 88:3 84:3 79:2 84:6~ r:2 | 86:2 81:2 86:2 89:2 86:4 81:4 | 83:2 80:2 83:2 86:2 /88:6~ r:2',
+		tB: '77:2 81:2 84:2 81:2 84:6~ r:2 | 76:2 79:2 84:2 79:2 88:6~ r:2 | 79:2 83:2 86:2 83:2 86:4 83:4 | 84:4 81:4 76:6 r:2 | 89:3 88:1 84:4 81:4 84:4 | 88:3 86:1 84:4 79:4 84:4 | 83:4 80:4 88:8~ | 88:1 83:1 80:1 83:1 88:1 83:1 80:1 83:1 92:6~ r:2',
+		hook: '81:2 r:2 84:2 r:2 88:6~ r:2 | 79:2 r:2 83:2 r:2 86:6~ r:2 | 77:2 81:2 84:2 81:2 89:4 84:4 | 76:2 80:2 83:2 80:2 88:4 83:4' }),
 	// rain forest: breakbeat and toms, A minor
 	monsun: () => banger('monsun', 150, { intro: 'Am Am F G', A: 'Am Am F G Am Am Dm E', B: 'F G Em Am F G E E', out: 'Am Am F G',
 		drums: { start: 'K...t...K..uK.tu', A: ['K.HGS.HKGKH.S.OG', 'K.HKS.HG.KHKS.tu'], B: ['K.H.S.HKK.H.S.O.', 'KKH.S.HK.KH.S.OG'], fill: ['K.HGS.KGSGtttuuS', 'K.KGS.KKS.SSttuu'] },

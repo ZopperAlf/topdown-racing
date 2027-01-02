@@ -47,7 +47,7 @@ static func pages() -> Array:
 			["Freischaltungen", "Am Anfang sind SCHWEDEN, FIRTH und VALENZA frei. Weitere Modi, Länder und Autos kaufst du im Hauptmenü unter FREISCHALTUNGEN."],
 		]],
 		["EXTRAS", [
-			["Musik", "Jeder neue Modus und jedes neue Land bringt ein Musikstück mit, das sofort läuft. Im Rennen laufen alle gemischt, in den Einstellungen kannst du dein Lieblingsstück festlegen."],
+			["Musik", "Drei Stücke sind von Anfang an frei. Jeder neue Modus und jedes neue Land bringt ein Musikstück mit, das sofort läuft. Im Rennen laufen alle gemischt, in den Einstellungen kannst du dein Lieblingsstück festlegen."],
 			["Autos", "Vor dem Start wählst du nur die Klasse. Du fährst dann dein Lieblingsauto aus dieser Klasse, das du in der GARAGE aussuchst. Autos einer Klasse sind gleich schnell, fahren sich aber verschieden."],
 			["Werkstatt", "In der GARAGE kommst du zur Werkstatt. Dort kaufst du Lackierungen, Felgen, Spoiler, Anbauteile und Hupen für deine Autos. Anprobieren und Probehupen ist gratis, Felgen gelten für alle Autos. Nichts davon macht das Auto schneller."],
 			["Speichern", "Zeiten, Punkte, Freischaltungen und Umbauten werden auf diesem Gerät gespeichert. Löschst du die Browserdaten, sind sie weg."],

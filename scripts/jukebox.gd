@@ -89,6 +89,8 @@ func pick() -> void:
 		current = pool.pick_random()
 	if current != "":
 		fetch(current)
+		if choice == MIX and _streams.is_empty(): # first race after the start: nobody waits for a download, the next race has it
+			current = ""
 
 ## The stream, or null while it is on its way.
 func stream(id: String) -> AudioStreamWAV:
