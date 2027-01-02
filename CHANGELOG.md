@@ -1,5 +1,15 @@
 # Changelog
 
+## Streckenenden, Brücken, Dörfer und erste Hinweise (2027-01-02)
+
+- **Streckenenden:** Jede Etappe beginnt und jedes Bergrennen endet an einem Servicepark, Etappen enden in einem Dorf des jeweiligen Landes. Das Auto rollt hinter dem Ziel dort aus (`scripts/stage_end.gd`). Auch der Zufallsmodus hat diese Plätze.
+- **Brücken:** Erntestraße, Hügelland, Regenpiste, Donnerwald, Salzpfanne, Schlangenschlucht und Polarnacht führen über einen Fluss oder eine Straße, ohne Seitenstreifen und zwischen engen Geländern.
+- **Ortsdurchfahrten:** Mühlenwinkel, Sonnwend-Finale, Farnpfad, Schlammgraben, Dünenweg, Samum-Finale, Winterdorf und Polarnacht führen durch eine enge Gasse zwischen Häusern. Die Bestzeiten und Ghosts der geänderten Strecken beginnen neu, Medaillen bleiben.
+- **Schatten:** Hänge und Asphalt im Schatten sind heller, der Asphalt ist nicht mehr fast schwarz.
+- **Erste Fahrt:** Drei kurze Hinweise zu Start, Drift und Zurücksetzen, passend zu Tastatur, Controller oder Touch. Jeder erscheint nur einmal (`scripts/first_hints.gd`).
+- **Deutsche Texte:** BREMSE, MUSIK, SCHUB und RÄDER DREHEN DURCH statt der englischen Reste.
+- `tools/online_times.py` zählt nur Fahrten, die nach der letzten Streckenänderung entstanden sind.
+
 ## Start, Kontrast, Anzeigen und schnelleres Menü (2027-01-02)
 
 - **Start:** Wer bei Grün das Gas einfach gedrückt hält, fährt nach gut einer Sekunde ohne Extra-Schub los. Loslassen und neu Gas geben bleibt der bessere Start.

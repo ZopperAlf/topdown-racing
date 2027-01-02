@@ -1006,7 +1006,7 @@ func _build_menu() -> void:
 
 	set_selected_car(_sel_car_idx)
 
-	var ctrl_lbl := _make_label("WASD / Pfeile / Stick / D-Pad  ·  Enter / A / R2  OK  ·  Q/E / L1/R1  Klasse  ·  R  Reset", 11, Color(0.92, 0.88, 0.80, 0.56))
+	var ctrl_lbl := _make_label("WASD / Pfeile / Stick / Steuerkreuz  ·  Enter / A / R2  OK  ·  Q/E / L1/R1  Klasse  ·  R  Zurücksetzen", 11, Color(0.92, 0.88, 0.80, 0.56))
 	_menu_ctrl_lbl = ctrl_lbl
 	outer_vb.add_child(ctrl_lbl)
 
@@ -2811,6 +2811,9 @@ func update_climb(done: float, metres: float) -> void:
 		_climb_profile.metres = maxi(int(metres), 0)
 		_climb_profile.queue_redraw()
 
+func add_to_race(c: Control) -> void:
+	_hud_root.add_child(c)
+
 func show_hud(is_time_trial: bool, laps: int = 1) -> void:
 	_lap_lbl.text = "RUNDE  1 / %d" % laps if not is_time_trial else "START"
 	_menu_root.visible = false
@@ -2948,7 +2951,7 @@ func update_hud(rank: int, total_racers: int, lap: int, total_laps: int, race_ti
 	var fill_sb := _boost_bar.get_theme_stylebox("fill") as StyleBoxFlat
 	if boost_active:
 		_boost_bar.value = 100.0
-		_boost_tag.text = "BOOST"
+		_boost_tag.text = "SCHUB"
 		fill_sb.bg_color = BauhausPalette.BOOST_CYAN
 	else:
 		_boost_bar.value = clampf(drift_charge / CarController.TIER2_TIME, 0.0, 1.0) * 100.0
@@ -3428,7 +3431,7 @@ func _apply_responsive_layout() -> void:
 
 	if _menu_ctrl_lbl:
 		_menu_ctrl_lbl.visible = not is_mob
-		_menu_ctrl_lbl.text = "WASD / Pfeile / Controller  ·  Enter / A / R2  OK  ·  Esc / B  Zurück  ·  Q/E  Klasse  ·  R  Reset"
+		_menu_ctrl_lbl.text = "WASD / Pfeile / Controller  ·  Enter / A / R2  OK  ·  Esc / B  Zurück  ·  Q/E  Klasse  ·  R  Zurücksetzen"
 		_menu_ctrl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	# 2. Active HUD typography

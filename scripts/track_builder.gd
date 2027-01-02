@@ -89,6 +89,11 @@ var open_l: PackedFloat32Array = [] # 0 = guard rail right behind the shoulder, 
 var open_r: PackedFloat32Array = []
 var open_parts: Array[Dictionary] = [] # { side, a, b }: samples without guard rail
 var narrows: Array[Vector2] = [] # start and end (m)
+var shoulder_w: PackedFloat32Array = [] # ground between road and guard rail, next to nothing on bridges and in villages
+var passages: Array[Dictionary] = [] # bridges and villages: { kind, s, half }, see _find_villages()
+var ends: Array[StageEnd] = [] # yards behind start and finish
+var fixed_crowds: Array = [] # Array[Vector3] each: people who stay where they are
+var _keep_off: PackedVector3Array = [] # x, z, radius of the houses beside the road
 var banks: PackedFloat32Array = [] # sideways tilt of the road: height per metre to the right
 var _surf_id: PackedInt32Array = [] # road surface sections ...
 var _surf_s: PackedFloat32Array = [] # ... and where they begin (m)
@@ -276,6 +281,7 @@ static func endurance_spec(p_seed: int, diff: int, biome: String) -> Dictionary:
 		"seed": p_seed, "diff": diff, "surf": surf, "max_slope": cfg["max_slope"], "crests": [], "streams": [],
 		"puddles": cfg["puddles"] if biome != "wueste" and biome != "schneenacht" else 0,
 		"boulders": cfg["boulders"], "props": cfg["props"], "patches": 2 + diff * 2,
+		"villages": [rng.randf_range(0.22, 0.40)], "bridges": [[rng.randf_range(0.55, 0.82), "lane" if rng.randf() < 0.5 else "river"]],
 	}
 
 func build_begin(p_spec: Dictionary, p_scenario: ScenarioTuning = null) -> void:
@@ -301,6 +307,7 @@ func build_step(step_idx: int) -> Dictionary:
 			_build_spline_chunks()
 			_read_surfaces()
 			_build_joker_line()
+			_plan_ends()
 			_plan_widths()
 			return { "label": "Streckengeometrie…", "progress": 0.14, "done": false }
 		1:
@@ -318,6 +325,9 @@ func build_step(step_idx: int) -> Dictionary:
 			return { "label": "Curbs & Leitplanken…", "progress": 0.64, "done": false }
 		4:
 			_build_start_finish_graphics()
+			_build_bridges()
+			for e: StageEnd in ends:
+				e.build_yard(_ground_mats[0])
 			if str(spec["kind"]) == "test":
 				TestGround.decorate(self)
 			collision_posts.clear()
@@ -352,7 +362,25 @@ func _roads() -> Array[TrackBuilder]:
 	var out: Array[TrackBuilder] = [self]
 	if joker != null:
 		out.append(joker)
+	for e: StageEnd in ends:
+		out.append(e.line)
 	return out
+
+func _plan_ends() -> void:
+	ends.clear()
+	if not is_rally_stage or str(spec["kind"]) == "test":
+		return
+	for at_start: bool in [true, false]:
+		var e := StageEnd.plan(self, at_start)
+		if e == null:
+			continue
+		e.build_line()
+		ends.append(e)
+	for e: StageEnd in ends:
+		for p: Vector3 in e.outline():
+			_bounds = _bounds.expand(Vector2(p.x, p.z))
+			_far_heights.append(p)
+	_update_envelope()
 
 func _read_surfaces() -> void:
 	_surf_id.clear()
@@ -668,6 +696,8 @@ func _sample_spline() -> void:
 	banks.fill(0.0)
 	half_w.resize(sample_n)
 	half_w.fill(ROAD_HALF_WIDTH)
+	shoulder_w.resize(sample_n)
+	shoulder_w.fill(SHOULDER)
 	for side_open: PackedFloat32Array in [open_l, open_r]:
 		side_open.resize(sample_n)
 		side_open.fill(0.0)
@@ -749,6 +779,9 @@ func _plan_widths() -> void:
 		fixed.append(Vector2(f * total_length, 9.0))
 	for rd: Dictionary in _river_defs:
 		fixed.append(Vector2(float(rd["s"]), 40.0))
+	_find_villages()
+	for p: Dictionary in passages:
+		fixed.append(Vector2(float(p["s"]), float(p["half"]) + 16.0))
 	for d: float in ditches:
 		fixed.append(Vector2(d, 14.0))
 	for b: Dictionary in blocks:
@@ -816,6 +849,15 @@ func _plan_widths() -> void:
 	if on_square:
 		for i in range(int(44.0 / ds), int((TestGround.GATE_AT + 14.0) / ds)):
 			want[i] = TestGround.LANES_HALF
+	var beside: PackedFloat32Array = []
+	beside.resize(sample_n)
+	beside.fill(SHOULDER)
+	for p: Dictionary in passages:
+		for i in range(sample_n):
+			if absf(cum_len[i] - float(p["s"])) < float(p["half"]) + 5.0:
+				want[i] = [5.5, 5.2, 4.9, 4.7][level]
+				beside[i] = 1.25
+	shoulder_w = _soften(_soften(beside, 6.0), 4.0)
 	half_w = _soften(_soften(want, 7.0), 5.0)
 	var i0 := -1
 	for i in range(sample_n):
@@ -823,7 +865,7 @@ func _plan_widths() -> void:
 		if tight_here and i0 < 0:
 			i0 = i
 		elif not tight_here and i0 >= 0:
-			if cum_len[i] - cum_len[i0] > 20.0:
+			if cum_len[i] - cum_len[i0] > 20.0 and not in_passage((cum_len[i0] + cum_len[i]) * 0.5, 0.0):
 				narrows.append(Vector2(cum_len[i0], cum_len[i]))
 			i0 = -1
 
@@ -867,7 +909,7 @@ func open_at(i: int, side: float) -> float:
 
 ## Guard rail, or where the ditch begins: distance from the center line.
 func barrier_at(i: int, side: float) -> float:
-	return half_w[i] + SHOULDER + RUN_OFF * open_at(i, side)
+	return half_w[i] + shoulder_w[i] + RUN_OFF * open_at(i, side)
 
 ## True close to a stretch without guard rail.
 func is_open_near(s: float, side: float, reach: float) -> bool:
@@ -960,6 +1002,7 @@ func _query_line(world_pos: Vector3) -> Dictionary:
 	var signed_lat: float = (px - c_pos.x) * n.x + (pz - c_pos.z) * n.z
 	c_pos.y += bank * clampf(signed_lat, -WALL_HALF_WIDTH, WALL_HALF_WIDTH) # road height right below the car
 	var hw: float = lerpf(half_w[ia], half_w[ib], along)
+	var beside: float = lerpf(shoulder_w[ia], shoulder_w[ib], along)
 	var sides: PackedFloat32Array = open_l if signed_lat < 0.0 else open_r
 	var open: float = lerpf(sides[ia], sides[ib], along)
 	if open > 0.0:
@@ -967,7 +1010,7 @@ func _query_line(world_pos: Vector3) -> Dictionary:
 	return {
 		"s": s_val, "pos": c_pos, "tan": tang, "normal": n, "d2": minf(d_prev, d_next), "bank": bank,
 		"lateral": signed_lat, "dist": absf(signed_lat), "slope": slp, "vcurv": vcv,
-		"hw": hw, "open": open, "barrier": hw + SHOULDER + RUN_OFF * open,
+		"hw": hw, "open": open, "barrier": hw + beside + RUN_OFF * open,
 	}
 
 ## Returns the surface ID at a world position, see SurfaceCatalog (4 = puddle, 5 = stream)
@@ -976,6 +1019,8 @@ func query_surface_at(world_pos: Vector3, q: Dictionary) -> int:
 	var lat_dist: float = absf(float(q["lateral"])) - float(q["hw"]) + ROAD_HALF_WIDTH # as if the road had its normal width
 	# Streams take highest priority — match the EXACT visible East-West meandering river sheet!
 	for rd: Dictionary in _river_defs:
+		if rd.has("bridge"):
+			continue
 		var rcz: float = _river_center_z(rd, world_pos.x)
 		if absf(world_pos.z - rcz) <= float(rd["half_w"]) - 0.45 and absf(s - float(rd["s"])) <= 28.0 and lat_dist <= WALL_HALF_WIDTH + 0.5:
 			return 5 # BACH
@@ -1109,6 +1154,7 @@ func _generate_endurance_control_points() -> Array[Vector3]:
 ## Final height profile: fords at the lowest point of their valley, flat start & finish, limited steepness, crests.
 func _prepare_stage_rivers() -> void:
 	_river_defs.clear()
+	passages.clear()
 	crests.clear()
 	ditches.clear()
 	blocks.clear()
@@ -1127,12 +1173,29 @@ func _prepare_stage_rivers() -> void:
 			# The water is level, so the road is too, as far as the river touches it (longer on diagonal fords)
 			var sin_a: float = maxf(absf(tangents[fi].z), 0.5)
 			_flatten(fi, 7.0 / sin_a + WALL_HALF_WIDTH * sqrt(1.0 - sin_a * sin_a) / sin_a, level)
+		var bridged: Dictionary = {} # sample -> "river" or "lane" below
+		for b: Array in spec.get("bridges", []):
+			var fi: int = _find_bridge(float(b[0]), fords)
+			if fi >= 0:
+				fords.append(fi)
+				bridged[fi] = str(b[1])
+				_flatten(fi, 15.0, level)
 		_flatten(0, 11.0, level)
 		_flatten(sample_n - 1, 9.0, level)
 		_limit_slopes(float(spec["max_slope"]), level)
 		_add_crests(fords)
 		_dig_ditches(spec.get("ditches", []))
+		for fi: int in bridged:
+			var sin_a: float = maxf(absf(tangents[fi].z), 0.5)
+			var half: float = (3.2 if bridged[fi] == "lane" else 4.4) + 2.6
+			_river_defs.append({
+				"s": cum_len[fi], "pos": points[fi], "tan": tangents[fi], "normal": normals[fi], "river_z": points[fi].z, "phase_x": points[fi].x,
+				"river_y": points[fi].y - BRIDGE_DROP, "half_w": half - 2.6, "flow": 1.0 if fi % 2 == 0 else -1.0, "bridge": bridged[fi],
+			})
+			passages.append({ "kind": "bridge", "s": cum_len[fi], "half": half / sin_a + 1.0 })
 		for fi: int in fords:
+			if bridged.has(fi):
+				continue
 			var pos: Vector3 = points[fi]
 			_river_defs.append({
 				"s": cum_len[fi],
@@ -1188,7 +1251,10 @@ func _update_envelope() -> void:
 	hi.resize(n)
 	lo.fill(INF)
 	hi.fill(-INF)
-	for p: Vector3 in points:
+	var all: Array[Vector3] = points.duplicate()
+	for e: StageEnd in ends:
+		all.append_array(e.outline())
+	for p: Vector3 in all:
 		var k: int = int((p.z - _bounds.position.y) / 12.0)
 		for j in range(maxi(k - 2, 0), mini(k + 3, n)):
 			lo[j] = minf(lo[j], p.x)
@@ -1222,6 +1288,66 @@ func _find_ford(frac: float) -> int:
 			best_cost = cost
 			best = i
 	return best
+
+const BRIDGE_DROP := 3.0 # m from the road down to the water or lane below
+
+## Straight spot with nothing else in the way of the valley below. -1: none.
+func _find_bridge(frac: float, taken: Array[int]) -> int:
+	var ds: float = total_length / float(sample_n - 1)
+	var mid: int = int(roundf(frac * (sample_n - 1)))
+	var best := -1
+	var best_cost := 9.0
+	for i in range(maxi(mid - int(80.0 / ds), int(70.0 / ds)), mini(mid + int(80.0 / ds), sample_n - 1 - int(70.0 / ds)) + 1):
+		if absf(tangents[i].z) < 0.6 or taken.any(func(f: int) -> bool: return absf(cum_len[f] - cum_len[i]) < 90.0):
+			continue
+		if _checkpoint_fracs().any(func(f: float) -> bool: return absf(f * total_length - cum_len[i]) < 26.0):
+			continue
+		var cost: float = absf(cum_len[i] - cum_len[clampi(mid, 0, sample_n - 1)]) * 0.02 + (1.0 - absf(tangents[i].z)) * 2.0
+		for k in range(-int(18.0 / ds), int(18.0 / ds) + 1):
+			cost += maxf(absf(curvatures[i + k]) - 0.012, 0.0) * 30.0
+		var rd := { "river_z": points[i].z, "phase_x": points[i].x }
+		for j in range(0, sample_n, 2):
+			if absf(cum_len[j] - cum_len[i]) > 40.0 and absf(points[j].z - _river_center_z(rd, points[j].x)) < 24.0:
+				cost = INF
+				break
+		if cost < best_cost:
+			best_cost = cost
+			best = i
+	return best
+
+## Villages need a fairly straight, gentle stretch with room on both sides.
+func _find_villages() -> void:
+	var ds: float = total_length / float(sample_n - 1)
+	for frac: float in spec.get("villages", []):
+		var best := {}
+		var best_cost := INF
+		for half: float in [30.0, 23.0, 17.0]:
+			var s: float = maxf(frac * total_length - 90.0, half + 62.0)
+			while s < minf(frac * total_length + 90.0, total_length - half - 58.0):
+				var at: float = s
+				s += 4.0
+				if crests.any(func(c: float) -> bool: return absf(c - at) < half + 24.0) or _river_defs.any(func(rd: Dictionary) -> bool: return absf(float(rd["s"]) - at) < half + 44.0) \
+						or passages.any(func(p: Dictionary) -> bool: return absf(float(p["s"]) - at) < half + 70.0) or _checkpoint_fracs().any(func(f: float) -> bool: return absf(f * total_length - at) < half + 9.0):
+					continue
+				var cost: float = absf(at - frac * total_length) * 0.004
+				var free := true
+				for i in range(int((at - half - 4.0) / ds), int((at + half + 4.0) / ds) + 1):
+					cost = maxf(cost, absf(curvatures[i]) * 60.0 + absf(slopes[i]) * 6.0)
+					free = free and absf(curvatures[i]) < 0.030 and absf(slopes[i]) < 0.16
+					for side: float in [-1.0, 1.0]:
+						var p: Vector3 = points[i] + normals[i] * side * 20.0
+						free = free and sqrt(_line_closest(p.x, p.z).x) > 19.0
+					if not free:
+						break
+				if free and cost < best_cost:
+					best_cost = cost
+					best = { "kind": "village", "s": at, "half": half }
+			if not best.is_empty():
+				passages.append(best)
+				break
+
+func in_passage(s: float, reach: float) -> bool:
+	return passages.any(func(p: Dictionary) -> bool: return absf(float(p["s"]) - s) < float(p["half"]) + reach)
 
 func _flatten(center: int, half_s: float, level: Array[bool]) -> void:
 	var y: float = points[center].y
@@ -1368,8 +1494,14 @@ func _closest_track_dist_y(x: float, z: float) -> Dictionary:
 	var i1: int = mini(i0 + 1, line.sample_n - 1) if is_rally_stage else (i0 + 1) % line.sample_n
 	var u: float = c.z - floorf(c.z)
 	# Measured as if the road had its normal width, so hills and everything on them keep clear of wide stretches
-	var d: float = sqrt(c.x) - lerpf(line.half_w[i0], line.half_w[i1], u) + ROAD_HALF_WIDTH
+	var d: float = sqrt(c.x) - lerpf(line.half_w[i0] + line.shoulder_w[i0], line.half_w[i1] + line.shoulder_w[i1], u) + WALL_HALF_WIDTH
 	var open: float = lerpf(line.open_at(i0, c.w), line.open_at(i1, c.w), u)
+	for e: StageEnd in ends:
+		var g: float = e.gap(x, z)
+		if g < d:
+			d = g
+			best_y = e.origin.y
+			open = 0.0
 	# Away from the road the hill follows all nearby road sections, otherwise cliffs appear halfway between two of them
 	var far_w: float = smoothstep(lerpf(13.5, 22.5, open), lerpf(44.0, 50.0, open), d)
 	if far_w > 0.0 and not _far_heights.is_empty():
@@ -1423,6 +1555,10 @@ func _ground_height(x: float, z: float, info: Dictionary, sunk: bool = false) ->
 
 func _terrain_height_from_info(x: float, z: float, d: float, base_y: float, from: float = 13.5) -> float:
 	if d <= from:
+		for rd: Dictionary in _river_defs:
+			var dz_b: float = absf(z - _river_center_z(rd, x)) if rd.has("bridge") else INF
+			if dz_b < 42.0: # the valley goes on below the bridge
+				return lerpf(base_y - 2.2, _river_level(rd, x) - 1.3, 1.0 - smoothstep(8.0, 42.0, dz_b))
 		# Safely buried well underneath road, curbs & retaining walls!
 		return base_y - 2.2
 	var blend: float = smoothstep(from, from + 22.5, d)
@@ -1443,7 +1579,7 @@ func _terrain_height_from_info(x: float, z: float, d: float, base_y: float, from
 	var out: float = maxf(side.x, side.y)
 	var tall: float = 1.5 if biome == "schneenacht" or biome == "wueste" else 1.0
 	var valley_wall: float = smoothstep(14.0, 80.0, out) * (18.0 + 7.0 * sin(z * 0.035)) * tall
-	var end_z: float = points[sample_n - 1].z if str(spec["kind"]) != "test" else _bounds.position.y # its road does not end in the north
+	var end_z: float = _end_z() if str(spec["kind"]) != "test" else _bounds.position.y # its road does not end in the north
 	var north_peak: float = (1.0 - smoothstep(end_z - 72.0, end_z - 8.0, z)) * (22.0 + 8.0 * cos(x * 0.045))
 	var rise: float = hills + _terrace(valley_wall, biome) + north_peak + 2.0
 	var drop := 0.0
@@ -1466,6 +1602,14 @@ func _terrain_height_from_info(x: float, z: float, d: float, base_y: float, from
 			var bed_y: float = _river_level(rd, x) + lerpf(-1.3, 0.75, smoothstep(2.4, 6.6, dz_r))
 			h_out = lerpf(h_out, bed_y, carve_t)
 	return h_out
+
+## How far north the last thing of a stage stands.
+func _end_z() -> float:
+	var z: float = points[sample_n - 1].z
+	for e: StageEnd in ends:
+		if e.dir.dot(tangents[sample_n - 1]) > 0.9:
+			z = minf(z, minf(e.at(e.length + e.depth, -e.half).z, e.at(e.length + e.depth, e.half).z))
+	return z
 
 ## Desert mountains rise in steps with flat tops, all others smoothly.
 func _terrace(h: float, biome: String) -> float:
@@ -1533,7 +1677,7 @@ func _build_rolling_terrain() -> void:
 				var a: int = j * stride + i
 				var b: int = a + stride
 				# Skip terrain quads completely inside the solid road+shoulder corridor (zero sand spikes!)
-				var behind_end: bool = not is_circuit and ((grid_p[b] - points[0]).dot(tangents[0]) < 3.0 or (grid_p[a] - points[-1]).dot(tangents[-1]) > -3.0)
+				var behind_end: bool = not is_circuit and ends.size() < 2 and ((grid_p[b] - points[0]).dot(tangents[0]) < 3.0 or (grid_p[a] - points[-1]).dot(tangents[-1]) > -3.0)
 				if not behind_end and grid_d[a] < 10.6 and grid_d[a + 1] < 10.6 and grid_d[b] < 10.6 and grid_d[b + 1] < 10.6:
 					continue
 				var o: int = j0 * stride
@@ -1684,7 +1828,7 @@ func _build_gravel_shoulder() -> void:
 	for side: float in [-1.0, 1.0]:
 		var init_c: float = curvatures[0]
 		var in0: float = half_w[0] - 0.02
-		var init_ow: float = maxf(in0 + 0.25, minf(in0 + 4.4, 0.88 / maxf(absf(init_c), 0.001))) if (side * init_c > 0.005) else in0 + 4.4
+		var init_ow: float = maxf(in0 + 0.25, minf(in0 + shoulder_w[0] + 0.2, 0.88 / maxf(absf(init_c), 0.001))) if (side * init_c > 0.005) else in0 + shoulder_w[0] + 0.2
 		var last_out: Vector3 = points[0] + normals[0] * (side * init_ow) + Vector3(0, sh_y + banks[0] * side * init_ow, 0)
 		for i in range(seg_n):
 			var j: int = mini(i + 1, sample_n - 1) if is_rally_stage else ((i + 1) % sample_n)
@@ -1694,8 +1838,8 @@ func _build_gravel_shoulder() -> void:
 			var c1: Vector3 = points[j] + normals[j] * (side * in_j) + Vector3(0, sh_y + banks[j] * side * in_j, 0)
 			var ci: float = curvatures[i]
 			var cj: float = curvatures[j]
-			var wi: float = maxf(in_i + 0.25, minf(in_i + 4.4, 0.88 / maxf(absf(ci), 0.001))) if (side * ci > 0.005) else in_i + 4.4
-			var wj: float = maxf(in_j + 0.25, minf(in_j + 4.4, 0.88 / maxf(absf(cj), 0.001))) if (side * cj > 0.005) else in_j + 4.4
+			var wi: float = maxf(in_i + 0.25, minf(in_i + shoulder_w[i] + 0.2, 0.88 / maxf(absf(ci), 0.001))) if (side * ci > 0.005) else in_i + shoulder_w[i] + 0.2
+			var wj: float = maxf(in_j + 0.25, minf(in_j + shoulder_w[j] + 0.2, 0.88 / maxf(absf(cj), 0.001))) if (side * cj > 0.005) else in_j + shoulder_w[j] + 0.2
 			var raw_o0: Vector3 = points[i] + normals[i] * (side * wi) + Vector3(0, sh_y + banks[i] * side * wi, 0)
 			var raw_o1: Vector3 = points[j] + normals[j] * (side * wj) + Vector3(0, sh_y + banks[j] * side * wj, 0)
 			var o0: Vector3 = last_out if i > 0 else raw_o0
@@ -1907,8 +2051,8 @@ vec4 ground(int id, vec2 uv, float grain, float patch_n, float clump_n, float pe
 		return vec4(c, 0.08);
 	}
 	// ASPHALT, dry (0) or wet (9)
-	vec3 tarmac_base = vec3(0.115, 0.125, 0.145);
-	vec3 tarmac_worn = vec3(0.082, 0.088, 0.104);
+	vec3 tarmac_base = vec3(0.190, 0.202, 0.226);
+	vec3 tarmac_worn = vec3(0.138, 0.146, 0.166);
 	vec3 paint_cream = vec3(0.96, 0.94, 0.88);
 	vec3 c = mix(tarmac_base, tarmac_worn, patch_n * 0.42);
 	c *= 0.90 + grain * 0.20;
@@ -2036,11 +2180,53 @@ func _add_quad_up(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector
 
 const OPEN_FROM := 0.97 # from here on the guard rail is gone
 
+func _wall_depth(s: float) -> float:
+	for p: Dictionary in passages:
+		var d: float = absf(float(p["s"]) - s) - float(p["half"])
+		if p["kind"] == "bridge" and d < 32.0:
+			return 0.9 if d <= 0.0 else 4.6
+	return 2.6
+
+## Abutments, a pillar and, below, a lane with a van if there is no river.
+func _build_bridges() -> void:
+	for rd: Dictionary in _river_defs:
+		if not rd.has("bridge"):
+			continue
+		var s: float = rd["s"]
+		var half: float = 0.0
+		for p: Dictionary in passages:
+			if p["kind"] == "bridge" and float(p["s"]) == s:
+				half = p["half"]
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for off: float in [-half - 0.8, half + 0.8] + ([0.0] if rd["bridge"] == "river" else []):
+			var q := sample_at_s(s + off)
+			var t: Vector3 = q["tan"]
+			var wide: float = 2.0 * (float(q["hw"]) + 1.9) + (0.5 if off != 0.0 else -1.4)
+			SceneryKit._box(st, Transform3D(Basis(q["normal"], Vector3.UP, t), (q["pos"] as Vector3) + Vector3(0, -2.55, 0)), Vector3(wide, 4.7, 1.7 if off != 0.0 else 1.1), Color("#8E877B") if off != 0.0 else Color("#A39B8D"))
+		if rd["bridge"] == "lane":
+			const PROFILE: Array = [[-4.6, -1.5], [-2.4, 0.0], [2.4, 0.0], [4.6, -1.5]]
+			var x: float = (rd["pos"] as Vector3).x - 190.0
+			while x < (rd["pos"] as Vector3).x + 190.0:
+				for k in range(3):
+					var c: Array[Vector3] = []
+					for e: Array in [[x, PROFILE[k]], [x, PROFILE[k + 1]], [x + 5.0, PROFILE[k + 1]], [x + 5.0, PROFILE[k]]]:
+						c.append(Vector3(e[0], _river_level(rd, e[0]) + e[1][1], _river_center_z(rd, e[0]) + e[1][0]))
+					SceneryKit._quad(st, c[0], c[1], c[2], c[3], Color("#6B675F") if k == 1 else Color("#8A7556"), Vector3.UP)
+				x += 5.0
+		var mi := MeshInstance3D.new()
+		mi.mesh = st.commit()
+		mi.material_override = SceneryKit.paint_material()
+		add_child(mi)
+
 func _build_rally_guardrails() -> void:
 	# Continuous solid Alpine concrete/stone retaining walls matching WALL_HALF_WIDTH exactly!
 	# Zero invisible boundaries: the visible wall IS the physical barrier.
 	var wall_thick := 0.65
 	var wall_h := 1.05
+	var deep: PackedFloat32Array = [] # how far the wall reaches down; bridges have a thin deck
+	for s: float in cum_len:
+		deep.append(_wall_depth(s))
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
@@ -2048,8 +2234,8 @@ func _build_rally_guardrails() -> void:
 	for side: float in [-1.0, 1.0]:
 		var inner_off: float = side * barrier_at(0, side)
 		var outer_off: float = inner_off + side * wall_thick
-		var last_i_b: Vector3 = points[0] + normals[0] * inner_off + Vector3(0, -2.6 + banks[0] * inner_off, 0)
-		var last_o_b: Vector3 = points[0] + normals[0] * outer_off + Vector3(0, -2.6 + banks[0] * outer_off, 0)
+		var last_i_b: Vector3 = points[0] + normals[0] * inner_off + Vector3(0, -deep[0] + banks[0] * inner_off, 0)
+		var last_o_b: Vector3 = points[0] + normals[0] * outer_off + Vector3(0, -deep[0] + banks[0] * outer_off, 0)
 		for i in range(seg_n):
 			var j: int = mini(i + 1, sample_n - 1) if is_rally_stage else ((i + 1) % sample_n)
 			var p0: Vector3 = points[i]
@@ -2070,24 +2256,24 @@ func _build_rally_guardrails() -> void:
 			else:
 				wall_col = Color("#C9C0B0") if (i % 4 < 2) else Color("#B3AA9B")
 
-			var i0_b: Vector3 = last_i_b if i > 0 else (p0 + n0 * inner_off + Vector3(0, -2.6 + banks[i] * inner_off, 0))
-			var o0_b: Vector3 = last_o_b if i > 0 else (p0 + n0 * outer_off + Vector3(0, -2.6 + banks[i] * outer_off, 0))
-			var i1_b: Vector3 = p1 + n1 * inner_j + Vector3(0, -2.6 + banks[j] * inner_j, 0)
-			var o1_b: Vector3 = p1 + n1 * outer_j + Vector3(0, -2.6 + banks[j] * outer_j, 0)
+			var i0_b: Vector3 = last_i_b if i > 0 else (p0 + n0 * inner_off + Vector3(0, -deep[i] + banks[i] * inner_off, 0))
+			var o0_b: Vector3 = last_o_b if i > 0 else (p0 + n0 * outer_off + Vector3(0, -deep[i] + banks[i] * outer_off, 0))
+			var i1_b: Vector3 = p1 + n1 * inner_j + Vector3(0, -deep[j] + banks[j] * inner_j, 0)
+			var o1_b: Vector3 = p1 + n1 * outer_j + Vector3(0, -deep[j] + banks[j] * outer_j, 0)
 
 			# Seamlessly chain vertices on tight inner bends while keeping smooth elevation!
 			if (i1_b - i0_b).dot(tangents[i]) < 0.04:
-				i1_b = Vector3(i0_b.x, p1.y - 2.6 + banks[j] * inner_j, i0_b.z)
+				i1_b = Vector3(i0_b.x, p1.y - deep[j] + banks[j] * inner_j, i0_b.z)
 			if (o1_b - o0_b).dot(tangents[i]) < 0.04:
-				o1_b = Vector3(o0_b.x, p1.y - 2.6 + banks[j] * outer_j, o0_b.z)
+				o1_b = Vector3(o0_b.x, p1.y - deep[j] + banks[j] * outer_j, o0_b.z)
 			last_i_b = i1_b
 			last_o_b = o1_b
 			if _blocked_by_other_road((i0_b + i1_b) * 0.5, WALL_HALF_WIDTH - 0.3) or (open_i >= OPEN_FROM and open_j >= OPEN_FROM):
 				continue
 
 			# Where the rail bends away from the road its end sinks into the ground
-			var top_i := Vector3(0, 2.6 + wall_h - (wall_h + 0.5) * smoothstep(0.72, 1.0, open_i), 0)
-			var top_j := Vector3(0, 2.6 + wall_h - (wall_h + 0.5) * smoothstep(0.72, 1.0, open_j), 0)
+			var top_i := Vector3(0, deep[i] + wall_h - (wall_h + 0.5) * smoothstep(0.72, 1.0, open_i), 0)
+			var top_j := Vector3(0, deep[j] + wall_h - (wall_h + 0.5) * smoothstep(0.72, 1.0, open_j), 0)
 			var i0_t: Vector3 = i0_b + top_i
 			var i1_t: Vector3 = i1_b + top_j
 			var o0_t: Vector3 = o0_b + top_i
@@ -2685,6 +2871,8 @@ func _build_rally_water_features() -> void:
 	post_m.height = 1.65
 
 	for rd: Dictionary in _river_defs:
+		if rd.get("bridge", "") == "lane":
+			continue
 		var s: float = float(rd["s"])
 		var pos: Vector3 = rd["pos"]
 		var tang: Vector3 = rd["tan"]
@@ -2725,6 +2913,8 @@ func _build_rally_water_features() -> void:
 		rmi.material_override = stream_mat
 		rmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(rmi)
+		if rd.has("bridge"):
+			continue
 
 		# Scenic wooden ford depth marker posts anchored to the ACTUAL visible riverbanks!
 		var tz_safe: float = tang.z if absf(tang.z) >= 0.35 else (0.35 if tang.z >= 0.0 else -0.35)
@@ -2785,7 +2975,7 @@ func _build_rally_water_features() -> void:
 			if absf(ps_s - float(rd["s"])) < 28.0 or absf(ppos.z - _river_center_z(rd, ppos.x)) < 20.0:
 				near_river = true
 				break
-		if near_river or _near_split(ps_s) or ditches.any(func(d: float) -> bool: return _lap_dist(d, ps_s) < 16.0):
+		if near_river or in_passage(ps_s, 8.0) or _near_split(ps_s) or ditches.any(func(d: float) -> bool: return _lap_dist(d, ps_s) < 16.0):
 			continue
 		var rad: float = float(ps["r"])
 		var sx: float = float(ps.get("sx", 1.0))
@@ -2934,7 +3124,7 @@ void fragment() {
 		var s: float = lerpf(0.10, 0.90, (float(i) + rng.randf_range(0.3, 0.7)) / float(count)) * total_length
 		if not fixed.is_empty():
 			s = float(fixed[i][0]) * total_length
-		if _near_split(s) or _river_defs.any(func(rd: Dictionary) -> bool: return absf(float(rd["s"]) - s) < 30.0) or ditches.any(func(d: float) -> bool: return _lap_dist(d, s) < 18.0):
+		if in_passage(s, 10.0) or _near_split(s) or _river_defs.any(func(rd: Dictionary) -> bool: return absf(float(rd["s"]) - s) < 30.0) or ditches.any(func(d: float) -> bool: return _lap_dist(d, s) < 18.0):
 			continue
 		var sp := sample_at_s(s)
 		var side: float = -1.0 if rng.randf() < 0.5 else 1.0
@@ -3002,6 +3192,8 @@ func _build_rally_obstacles() -> void:
 			bpos = pos - nor * lat
 		var scale_f: float = rng.randf_range(0.95, 1.40)
 		var rot: float = rng.randf() * TAU
+		if in_passage(s, 10.0):
+			continue
 		var info := { "pos": bpos, "radius": 1.05 * scale_f, "height": 1.9 * scale_f, "kind": "BOULDER", "side": 1 if side > 0.0 else -1, "s": s, "hit": "wood" if solid == "log" else solid }
 		var rk := MeshInstance3D.new()
 		if solid == "log":
@@ -3044,7 +3236,7 @@ func _build_rally_obstacles() -> void:
 		var side_p: float = -1.0 if (pi % 2 == 0) else 1.0
 		# On circuits they line the track limits, rivals would clear them away otherwise
 		var lat_p: float = side_p * ((rng.randf_range(4.2, 8.2) if is_rally_stage else rng.randf_range(7.9, 9.4)) + float(sp_p["hw"]) - ROAD_HALF_WIDTH)
-		if _near_split(s) or near_step:
+		if _near_split(s) or near_step or in_passage(s, 6.0):
 			continue
 		_add_knockable(str(loose[pi % loose.size()]), (sp_p["pos"] as Vector3) + (sp_p["normal"] as Vector3) * lat_p, atan2((sp_p["tan"] as Vector3).x, (sp_p["tan"] as Vector3).z), pi)
 
@@ -3300,6 +3492,10 @@ func _build_fixed_pacenotes() -> void:
 		var sp: float = float(pt["s"])
 		pacenotes.append({ "kind": "ROCK", "dir": int(pt["side"]), "grade": 0, "label": SOFT_NAMES[pt["surface"]], "s": sp, "s_end": sp + 5.0 })
 
+	for p: Dictionary in passages:
+		var from: float = float(p["s"]) - float(p["half"])
+		pacenotes.append({ "kind": "NARROW", "dir": 0, "grade": 0, "label": "BRÜCKE" if p["kind"] == "bridge" else "ORTSDURCHFAHRT", "s": from, "s_end": from + 5.0 })
+
 	for nw: Vector2 in narrows:
 		pacenotes.append({ "kind": "NARROW", "dir": 0, "grade": 0, "label": "ENGSTELLE", "s": nw.x, "s_end": nw.x + 5.0 })
 
@@ -3368,6 +3564,17 @@ func _place_scenic_props() -> void:
 	var area := _bounds.grow_individual(68.0, 55.0, 68.0, 35.0)
 	var size_f: float = clampf(area.get_area() / 105000.0, 0.8, 2.6)
 	var sets: Dictionary = {} # kind -> Array[Transform3D]
+	_keep_off.clear()
+	fixed_crowds.clear()
+	for e: StageEnd in ends:
+		e.furnish(sets)
+	for p: Dictionary in passages:
+		if p["kind"] == "village":
+			_line_with_houses(sets, p)
+	for rd: Dictionary in _river_defs:
+		if rd.get("bridge", "") == "lane":
+			var x: float = (rd["pos"] as Vector3).x + 17.0
+			_put(sets, "van", Vector3(x, _river_level(rd, x), _river_center_z(rd, x)), PI * 0.5, Vector3.ONE)
 
 	# 1. Forest (or palms & rock towers in the desert)
 	var birch_prob: float = scenario.birch_ratio
@@ -3381,7 +3588,7 @@ func _place_scenic_props() -> void:
 		var z: float = rng.randf_range(area.position.y, area.end.y)
 		var info := _closest_track_dist_y(x, z)
 		var d: float = float(info["d"])
-		if float(info["clear"]) < 15.5 or (sin(x * 0.075 + 0.5) * cos(z * 0.085 - 0.2) < -0.25 and d < 30.0):
+		if _in_river(x, z) or float(info["clear"]) < 15.5 or (sin(x * 0.075 + 0.5) * cos(z * 0.085 - 0.2) < -0.25 and d < 30.0):
 			continue
 		var y: float = _ground_height(x, z, info) - 0.12
 		# The forest gets thinner towards the top of a mountain
@@ -3413,7 +3620,7 @@ func _place_scenic_props() -> void:
 		var z: float = rng.randf_range(area.position.y, area.end.y)
 		var info := _closest_track_dist_y(x, z)
 		var d: float = float(info["d"])
-		if float(info["clear"]) < 14.5 or d > 58.0:
+		if _in_river(x, z) or float(info["clear"]) < 14.5 or d > 58.0:
 			continue
 		var sc: float = rng.randf_range(0.75, 1.75)
 		var y: float = _ground_height(x, z, info) - 0.22
@@ -3444,6 +3651,8 @@ func _place_scenic_props() -> void:
 			_scatter(sets, rng, "phonebox", int(2.0 * per_km) + 1, 15.0, 17.0, 1.0, 1.1)
 			_fences(sets, 0.45, "stonewall")
 			for rd: Dictionary in _river_defs:
+				if rd.has("bridge"):
+					continue
 				var side: float = 1.0 if int(float(rd["s"])) % 2 == 0 else -1.0
 				var p: Vector3 = (rd["pos"] as Vector3) + (rd["normal"] as Vector3) * (side * 19.0)
 				var z_mid: float = _river_center_z(rd, p.x)
@@ -3473,6 +3682,9 @@ func _place_scenic_props() -> void:
 	add_child(crowd)
 	crowd.setup(self, biome, stands, clampf(tree_scale, 0.6, 1.0), sets)
 
+func _in_river(x: float, z: float) -> bool:
+	return _river_defs.any(func(rd: Dictionary) -> bool: return absf(z - _river_center_z(rd, x)) < 8.5)
+
 func _scenery_parts(kind: String) -> Array[Dictionary]:
 	var files := { "pine": "prop_pine", "birch": "prop_birch", "rock": "prop_boulder" }
 	var base: String = kind.trim_suffix("_snow")
@@ -3481,12 +3693,55 @@ func _scenery_parts(kind: String) -> Array[Dictionary]:
 	var parts := _get_mesh_parts("res://assets/models/%s.glb" % files[base])
 	return SceneryKit.snowy(parts, kind) if kind != base else parts
 
+## Houses on both sides of the road, close behind the wall, on terraces. The ground itself lies lower there.
+func _line_with_houses(sets: Dictionary, p: Dictionary) -> void:
+	var kinds: Array = StageEnd.VILLAGES[scenario.id]["row"]
+	var s0: float = float(p["s"]) - float(p["half"])
+	var placed: Array[Vector3] = []
+	for side: float in [-1.0, 1.0]:
+		var s: float = s0
+		var k: int = 0 if side < 0.0 else 1
+		while s < s0 + float(p["half"]) * 2.0 - 5.0:
+			var people: bool = k == 2
+			var kind: String = kinds[k % kinds.size()]
+			k += 1
+			var box := AABB(Vector3(-3.0, 0, -1.6), Vector3(6.0, 1.0, 3.2)) if people else SceneryKit.mesh(kind).get_aabb()
+			var wide: float = box.size.x + 1.0
+			var at: float = s + wide * 0.5
+			var q := sample_at_s(at)
+			s += wide + 0.8
+			if s > s0 + float(p["half"]) * 2.0 + 4.0:
+				break
+			var nor: Vector3 = (q["normal"] as Vector3) * -side # towards the road
+			var along: Vector3 = Vector3.UP.cross(nor)
+			var lat: float = barrier_at(clampi(cum_len.bsearch(at), 0, sample_n - 1), side) + 1.0
+			var yaw: float = atan2(nor.x, nor.z)
+			var mid: Vector3 = (q["pos"] as Vector3) - nor * (lat + box.size.z * 0.5)
+			_put(sets, "plinth", mid + Vector3(0, -1.75, 0), yaw, Vector3(wide, 3.6, box.size.z + 0.6))
+			if people:
+				var spots: Array[Vector3] = []
+				for i in range(7):
+					spots.append(mid + along * (float(i) * 0.85 - 2.55) + nor * (0.9 * sin(float(i) * 2.3)) + Vector3(0, 0.07, 0))
+				fixed_crowds.append(spots)
+			else:
+				var c: Vector3 = box.get_center()
+				_put(sets, kind, mid - along * c.x - nor * c.z + Vector3(0, 0.05, 0), yaw, Vector3.ONE)
+			placed.append(Vector3(mid.x, mid.z, maxf(wide, box.size.z) * 0.5 + 1.5))
+	for e: float in [s0 + 1.0, s0 + float(p["half"]) * 2.0 - 1.0]:
+		var q := sample_at_s(e)
+		var t: Vector3 = q["tan"]
+		_put(sets, "bunting", q["pos"], atan2(t.x, t.z), Vector3((float(q["hw"]) + 2.1) / 6.0, 1.0, 1.0))
+	_keep_off.append_array(placed)
+
 func _put(sets: Dictionary, kind: String, pos: Vector3, yaw: float, size: Vector3) -> void:
+	for o: Vector3 in _keep_off:
+		if Vector2(pos.x - o.x, pos.z - o.y).length() < o.z + 2.0:
+			return
 	if not sets.has(kind):
 		sets[kind] = [] as Array[Transform3D]
 	(sets[kind] as Array[Transform3D]).append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(size), pos))
 
-const BUILDINGS: Array[String] = ["farm", "stuga", "maypole", "logs", "cottage", "castle", "phonebox", "mesa", "arch", "kasbah", "berber", "hut", "rorbu", "stave"]
+const BUILDINGS: Array[String] = ["plinth", "service_a", "service_b", "service_c", "van", "farm", "stuga", "maypole", "logs", "cottage", "castle", "phonebox", "mesa", "arch", "kasbah", "berber", "hut", "rorbu", "stave"]
 
 ## Random spots beside the road, turned towards it.
 func _scatter(sets: Dictionary, rng: RandomNumberGenerator, kind: String, count: int, near: float, far: float, sc_min: float, sc_max: float) -> void:

@@ -18,6 +18,7 @@ var last_class: String = "B"
 var _medals: Dictionary = {} # best medal already paid per track, not derived from the times: those are older than the career
 var car_medals: Dictionary = {} # car id -> { track key: best medal of this car }, only shown, coins are paid per track
 var seen_lands: Array = [] # countries whose title card has been shown
+var hints: int = 0 # hints of the first race already shown, see FirstHints
 var daily: Dictionary = {} # { date, metres, rest }
 var _times: Dictionary = {}
 var old_times: Dictionary = {} # best times from before the last fresh start, only for the text file of the dev mode
@@ -134,6 +135,7 @@ func load_file() -> void:
 		if str(b.get("lamps", "")) == "none":
 			b.erase("lamps") # no car has lamps ex works any more
 	seen_lands = d.get("seen_lands", [])
+	hints = int(d.get("hints", 0 if seen_lands.is_empty() else FirstHints.DONE)) # whoever has driven before knows all that
 	favourites = d.get("favourites", {})
 	last_class = str(d.get("last_class", "B"))
 	if int(d.get("times_rev", 0)) < TIMES_REV:
@@ -150,7 +152,7 @@ func _start_times_afresh() -> void:
 func store() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({ "times_rev": TIMES_REV, "old_times": old_times, "times": _times, "places": _places, "champs": _champs, "daily": daily, "points": points, "unlocked": unlocked, "medals": _medals, "car_medals": car_medals, "parts": parts, "builds": builds, "seen_lands": seen_lands, "favourites": favourites, "last_class": last_class }))
+		f.store_string(JSON.stringify({ "times_rev": TIMES_REV, "old_times": old_times, "times": _times, "places": _places, "champs": _champs, "daily": daily, "points": points, "unlocked": unlocked, "medals": _medals, "car_medals": car_medals, "parts": parts, "builds": builds, "seen_lands": seen_lands, "hints": hints, "favourites": favourites, "last_class": last_class }))
 		f.close()
 
 func _take_over_old_results() -> void:

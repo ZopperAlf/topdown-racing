@@ -139,6 +139,7 @@ var lap_start_time: float = 0.0
 var best_lap_time: float = INF
 var lap_times: Array[float] = []
 var finished: bool = false
+const ROLL_OUT := 26.0 # m behind the finish of a stage
 var _tail_yaw: float = 0.0
 var _cool_speed: float = 0.0 # after the finish of a circuit: easy lap, slows down gently
 var wrong_way: bool = false
@@ -908,9 +909,10 @@ func _physics_process(delta: float) -> void:
 			steer = easy["steer"]
 			want_brake = easy["brake"]
 	elif finished:
-		# Graceful coast & celebrate
+		# Roll on towards the yard behind the finish
 		throttle = 0.0
-		want_brake = speed > 4.0
+		var past: float = (global_position - track.points[-1]).dot(track.tangents[-1])
+		want_brake = speed > maxf(sqrt(18.0 * maxf(ROLL_OUT - past, 0.0)), 1.5)
 
 	if crashing:
 		crash_timer -= delta

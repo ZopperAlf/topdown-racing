@@ -74,6 +74,8 @@ func setup(p_track: TrackBuilder, p_biome: String, grandstands: Array[Transform3
 	for part: Dictionary in track.open_parts:
 		_fill_open_part(part, rng, density)
 	_fill_platforms(rng, density)
+	for spots: Array[Vector3] in track.fixed_crowds:
+		_add_group(spots, spots[0].lerp(spots[-1], 0.5) + (track.query_closest(spots[0])["pos"] as Vector3) - spots[0], rng, true)
 	for xf: Transform3D in grandstands:
 		_fill_grandstand(xf, rng, density)
 	if not _stands.is_empty():
@@ -191,7 +193,7 @@ func _fill_platforms(rng: RandomNumberGenerator, density: float) -> void:
 		s += 95.0 / density
 	var used: Array[float] = []
 	for at: float in wanted:
-		if used.any(func(o: float) -> bool: return absf(o - at) < 32.0) or track._near_split(at):
+		if used.any(func(o: float) -> bool: return absf(o - at) < 32.0) or track._near_split(at) or track.in_passage(at, 10.0):
 			continue
 		var first: float = -1.0 if rng.randf() < 0.5 else 1.0
 		for side: float in [first, -first]:

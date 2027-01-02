@@ -2,7 +2,7 @@ class_name TitleCards
 extends Control
 
 ## Two things in the style of the old home computers: the title card when a country is driven for the first time,
-## and the small "NOW PLAYING" banner when another tune begins. Both are drawn by hand over the HUD.
+## and the small "MUSIK" banner when another tune begins. Both are drawn by hand over the HUD.
 
 const REVEAL_TIME := 4.6
 const BANNER_TIME := 4.8
@@ -128,7 +128,7 @@ func _draw_tune() -> void:
 	var k := _scale()
 	var big: int = int(22.0 * k)
 	var small: int = int(12.0 * k)
-	var w: float = maxf(font.get_string_size(_tune, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x, font.get_string_size("NOW PLAYING", HORIZONTAL_ALIGNMENT_LEFT, -1, small).x) + 66.0 * k
+	var w: float = maxf(font.get_string_size(_tune, HORIZONTAL_ALIGNMENT_LEFT, -1, big).x, font.get_string_size("MUSIK", HORIZONTAL_ALIGNMENT_LEFT, -1, small).x) + 66.0 * k
 	var h: float = 56.0 * k
 	var show: float = ease_out(_tune_t / 0.45) * ease_out((BANNER_TIME - _tune_t) / 0.35)
 	# Race: from the left edge, below the checkpoints. Menu: from above, between title and buttons
@@ -140,5 +140,5 @@ func _draw_tune() -> void:
 		var level: int = 1 + int(absf(sin(_tune_t * (5.3 + 1.7 * float(i)) + float(i) * 1.9)) * 4.99)
 		for s in range(level):
 			draw_rect(Rect2(at + Vector2(14.0 + 8.0 * float(i), 40.0 - 6.5 * float(s)) * k, Vector2(6.0, 4.5) * k), BauhausPalette.RED if s == 4 else (BauhausPalette.YELLOW if s == 3 else BauhausPalette.TEAL))
-	draw_string(font, at + Vector2(54.0, 19.0) * k, "NOW PLAYING", HORIZONTAL_ALIGNMENT_LEFT, -1, small, BauhausPalette.YELLOW)
+	draw_string(font, at + Vector2(54.0, 19.0) * k, "MUSIK", HORIZONTAL_ALIGNMENT_LEFT, -1, small, BauhausPalette.YELLOW)
 	draw_string(font, at + Vector2(54.0, 43.0) * k, _tune, HORIZONTAL_ALIGNMENT_LEFT, -1, big, BauhausPalette.CREAM)

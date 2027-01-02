@@ -10,6 +10,8 @@ extends RefCounted
 ##          S sand, N snow, I ice
 ## crests:  short jump crests [share, metres]      streams: fords (share), moved to the valley floor nearby
 ## puddles, boulders, props, patches: number of puddles, solid obstacles, movable obstacles, soft spots
+## villages: shares where the road squeezes between houses; bridges: [share, "river" or "lane" below]; both look for a
+##          good spot nearby and are left out if there is none
 ## time / weather: conditions; the biome's own ones if missing
 ## rev:     raised when the course changes: old times and ghosts no longer count, medals stay
 ## legacy:  number of the stage before 2027-01: keeps its saved times and ghost
@@ -29,61 +31,61 @@ const RALLY: Array[Dictionary] = [
 		"max_slope": 0.19, "crests": [], "streams": [0.47, 0.74], "puddles": 4, "boulders": 2, "props": 10, "patches": 0,
 	},
 	{
-		"id": "erntestrasse", "rev": 2, "name": "Erntestraße", "biome": "sonnenwald", "difficulty": "LEICHT",
+		"id": "erntestrasse", "rev": 3, "name": "Erntestraße", "biome": "sonnenwald", "difficulty": "LEICHT",
 		"desc": "Feldwege · rechtwinklige Abzweige und Schikanen",
 		"path": [["S", 90], ["R", 62, 36], ["S", 50], ["L", 88, 26], ["S", 80], ["R", 40, 44], ["S", 20], ["L", 58, 30], ["S", 90], ["R", 90, 24], ["S", 34], ["L", 86, 26], ["S", 100], ["R", 30, 50], ["S", 16], ["L", 44, 34], ["S", 60], ["R", 76, 28], ["S", 80]],
 		"h": [[0, 0], [0.12, 4], [0.28, 11], [0.4, 5], [0.55, 9], [0.68, 15], [0.82, 6], [1, 3]],
 		"surf": [[0, "A"], [0.3, "K"], [0.62, "A"]],
-		"max_slope": 0.16, "crests": [[0.454, 1.1], [0.676, 1.2]], "streams": [], "puddles": 2, "boulders": 4, "props": 16, "patches": 0,
+		"max_slope": 0.16, "crests": [[0.454, 1.1], [0.676, 1.2]], "streams": [], "puddles": 2, "boulders": 4, "props": 16, "patches": 0, "bridges": [[0.42, "lane"]],
 	},
 	{
-		"id": "muehlenwinkel", "name": "Mühlenwinkel", "biome": "sonnenwald", "difficulty": "MITTEL",
+		"id": "muehlenwinkel", "rev": 2, "name": "Mühlenwinkel", "biome": "sonnenwald", "difficulty": "MITTEL",
 		"desc": "Eng und technisch · Furt an der Mühle", "time": "morning", "weather": "fog",
 		"path": [["S", 50], ["R", 44, 30], ["S", 30], ["R", 40, 26], ["S", 40], ["L", 164, 24], ["S", 100], ["R", 86, 26], ["S", 50], ["R", 70, 24], ["S", 66], ["L", 120, 22], ["S", 24], ["L", 36, 40], ["S", 60], ["R", 80, 28], ["S", 70]],
 		"h": [[0, 3], [0.15, 8], [0.3, 13], [0.5, 1], [0.66, 9], [0.82, 15], [1, 11]],
 		"surf": [[0, "A"], [0.1, "K"], [0.45, "E"], [0.7, "K"]],
-		"max_slope": 0.21, "crests": [], "streams": [0.5], "puddles": 5, "boulders": 6, "props": 16, "patches": 1,
+		"max_slope": 0.21, "crests": [], "streams": [0.5], "puddles": 5, "boulders": 6, "props": 16, "patches": 1, "villages": [0.25],
 	},
 	{
-		"id": "huegelland", "rev": 2, "name": "Hügelland", "biome": "sonnenwald", "difficulty": "SCHWER",
+		"id": "huegelland", "rev": 3, "name": "Hügelland", "biome": "sonnenwald", "difficulty": "SCHWER",
 		"desc": "Auf und ab · fünf Sprungkuppen", "time": "day",
 		"path": [["S", 90], ["L", 56, 34], ["S", 40], ["R", 88, 28], ["S", 60], ["L", 70, 30], ["S", 24], ["R", 44, 36], ["S", 60], ["L", 92, 26], ["S", 36], ["R", 104, 26], ["S", 50], ["L", 58, 32], ["S", 20], ["R", 46, 32], ["S", 80]],
 		"h": [[0, 0], [0.1, 14], [0.2, 4], [0.32, 24], [0.44, 7], [0.55, 27], [0.66, 9], [0.78, 31], [0.9, 12], [1, 10]],
 		"surf": [[0, "K"], [0.55, "E"], [0.75, "K"]],
-		"max_slope": 0.32, "crests": [[0.054, 1.3], [0.312, 1.4], [0.51, 1.4], [0.752, 1.5], [0.941, 1.2]], "streams": [], "puddles": 2, "boulders": 7, "props": 18, "patches": 0,
+		"max_slope": 0.32, "crests": [[0.054, 1.3], [0.312, 1.4], [0.51, 1.4], [0.752, 1.5], [0.941, 1.2]], "streams": [], "puddles": 2, "boulders": 7, "props": 18, "patches": 0, "bridges": [[0.6, "river"]],
 	},
 	{
-		"id": "sonnwend", "rev": 2, "name": "Sonnwend-Finale", "biome": "sonnenwald", "difficulty": "EXPERTE",
+		"id": "sonnwend", "rev": 3, "name": "Sonnwend-Finale", "biome": "sonnenwald", "difficulty": "EXPERTE",
 		"desc": "Langes Finale · alles auf einer Strecke", "weather": "rain",
 		"path": [["S", 80], ["R", 50, 44], ["S", 24], ["L", 84, 30], ["S", 40], ["R", 95, 28], ["S", 20], ["L", 100, 25], ["S", 50], ["R", 62, 32], ["S", 16], ["L", 44, 34], ["S", 80], ["R", 88, 26], ["S", 24], ["L", 92, 26], ["S", 36], ["R", 98, 26], ["S", 30], ["L", 62, 32], ["S", 14], ["R", 48, 32], ["S", 90]],
 		"h": [[0, 0], [0.1, 9], [0.22, 2], [0.36, 20], [0.48, 28], [0.58, 10], [0.68, 1], [0.8, 17], [0.9, 24], [1, 18]],
 		"surf": [[0, "W"], [0.2, "K"], [0.45, "E"], [0.6, "W"], [0.74, "K"]],
-		"max_slope": 0.27, "crests": [[0.221, 1.2], [0.54, 1.3], [0.946, 1.2]], "streams": [0.22, 0.68], "puddles": 8, "boulders": 10, "props": 24, "patches": 2,
+		"max_slope": 0.27, "crests": [[0.221, 1.2], [0.54, 1.3], [0.946, 1.2]], "streams": [0.22, 0.68], "puddles": 8, "boulders": 10, "props": 24, "patches": 2, "villages": [0.42],
 	},
 	# --- WALES ---
 	{
-		"id": "farnpfad", "rev": 2, "name": "Farnpfad", "biome": "regenwald", "difficulty": "LEICHT",
+		"id": "farnpfad", "rev": 3, "name": "Farnpfad", "biome": "regenwald", "difficulty": "LEICHT",
 		"desc": "Kurvenfolgen durch dichtes Grün · 2 Bäche",
 		"path": [["S", 60], ["L", 48, 36], ["S", 24], ["R", 70, 32], ["S", 40], ["R", 68, 34], ["S", 50], ["L", 116, 28], ["S", 36], ["R", 56, 34], ["S", 16], ["L", 62, 30], ["S", 60], ["R", 96, 28], ["S", 30], ["L", 70, 34], ["S", 70]],
 		"h": [[0, 4], [0.14, 9], [0.32, 0], [0.5, 12], [0.7, 1], [0.86, 9], [1, 7]],
 		"surf": [[0, "E"], [0.3, "M"], [0.45, "E"], [0.8, "K"]],
-		"max_slope": 0.2, "crests": [], "streams": [0.32, 0.7], "puddles": 6, "boulders": 4, "props": 10, "patches": 2,
+		"max_slope": 0.2, "crests": [], "streams": [0.32, 0.7], "puddles": 6, "boulders": 4, "props": 10, "patches": 2, "villages": [0.52],
 	},
 	{
-		"id": "monsunpiste", "rev": 2, "name": "Regenpiste", "biome": "regenwald", "difficulty": "MITTEL",
+		"id": "monsunpiste", "rev": 3, "name": "Regenpiste", "biome": "regenwald", "difficulty": "MITTEL",
 		"desc": "Nasser Asphalt · Kurvenfolgen mit Aquaplaning", "weather": "rain",
 		"path": [["S", 110], ["L", 56, 40], ["S", 24], ["R", 94, 28], ["S", 80], ["L", 40, 50], ["S", 16], ["R", 62, 32], ["S", 90], ["L", 110, 25], ["S", 40], ["R", 76, 28], ["S", 20], ["L", 48, 36], ["S", 100], ["R", 84, 28], ["S", 30], ["L", 62, 34], ["S", 80]],
 		"h": [[0, 0], [0.2, 10], [0.36, 2], [0.55, 14], [0.72, 3], [0.88, 11], [1, 8]],
 		"surf": [[0, "W"], [0.42, "K"], [0.58, "W"]],
-		"max_slope": 0.17, "crests": [[0.272, 1.1]], "streams": [0.72], "puddles": 8, "boulders": 6, "props": 14, "patches": 0,
+		"max_slope": 0.17, "crests": [[0.272, 1.1]], "streams": [0.72], "puddles": 8, "boulders": 6, "props": 14, "patches": 0, "bridges": [[0.45, "river"]],
 	},
 	{
-		"id": "schlammgraben", "name": "Schlammgraben", "biome": "regenwald", "difficulty": "SCHWER",
+		"id": "schlammgraben", "rev": 2, "name": "Schlammgraben", "biome": "regenwald", "difficulty": "SCHWER",
 		"desc": "Tiefer Matsch · enge Kehren · umgestürzte Bäume", "weather": "storm",
 		"path": [["S", 46], ["L", 84, 26], ["S", 56], ["R", 84, 24], ["S", 34], ["R", 76, 26], ["S", 90], ["L", 156, 24], ["S", 70], ["R", 80, 24], ["S", 60], ["L", 50, 30], ["S", 24], ["R", 128, 24], ["S", 40], ["L", 78, 34], ["S", 60]],
 		"h": [[0, 8], [0.16, 14], [0.34, 2], [0.52, 11], [0.7, 0], [0.85, 10], [1, 12]],
 		"surf": [[0, "E"], [0.14, "M"], [0.5, "E"], [0.62, "M"], [0.9, "E"]],
-		"max_slope": 0.23, "crests": [], "streams": [0.34, 0.7], "puddles": 7, "boulders": 8, "props": 14, "patches": 4,
+		"max_slope": 0.23, "crests": [], "streams": [0.34, 0.7], "puddles": 7, "boulders": 8, "props": 14, "patches": 4, "villages": [0.5],
 	},
 	{
 		"id": "pine_ridge", "name": "Pine Ridge", "biome": "regenwald", "difficulty": "SCHWER", "legacy": 1,
@@ -93,37 +95,37 @@ const RALLY: Array[Dictionary] = [
 		"max_slope": 0.30, "crests": [[0.85, 1.1]], "streams": [0.55], "puddles": 5, "boulders": 5, "props": 16, "patches": 0,
 	},
 	{
-		"id": "donnerwald", "name": "Donnerwald", "biome": "regenwald", "difficulty": "EXPERTE",
+		"id": "donnerwald", "rev": 2, "name": "Donnerwald", "biome": "regenwald", "difficulty": "EXPERTE",
 		"desc": "Langes Finale · Gewitter bei Nacht", "time": "night", "weather": "storm",
 		"path": [["S", 90], ["L", 50, 60], ["S", 60], ["R", 96, 36], ["S", 50], ["L", 110, 26], ["S", 36], ["R", 84, 32], ["S", 110], ["L", 40, 90], ["S", 90], ["R", 78, 40], ["S", 30], ["L", 104, 26], ["S", 44], ["R", 92, 30], ["S", 60], ["L", 46, 70], ["S", 110]],
 		"h": [[0, 0], [0.12, 13], [0.26, 3], [0.4, 22], [0.5, 27], [0.64, 1], [0.78, 20], [0.9, 29], [1, 22]],
 		"surf": [[0, "W"], [0.18, "M"], [0.36, "E"], [0.5, "K"], [0.66, "M"], [0.82, "W"]],
-		"max_slope": 0.28, "crests": [[0.45, 1.2], [0.92, 1.3]], "streams": [0.26, 0.64], "puddles": 8, "boulders": 9, "props": 20, "patches": 4,
+		"max_slope": 0.28, "crests": [[0.45, 1.2], [0.92, 1.3]], "streams": [0.26, 0.64], "puddles": 8, "boulders": 9, "props": 20, "patches": 4, "bridges": [[0.5, "lane"]],
 	},
 	# --- WÜSTE ---
 	{
-		"id": "duenenweg", "rev": 2, "name": "Dünenweg", "biome": "wueste", "difficulty": "LEICHT",
+		"id": "duenenweg", "rev": 3, "name": "Dünenweg", "biome": "wueste", "difficulty": "LEICHT",
 		"desc": "Kurven und weiche Wellen über die Dünen",
 		"path": [["S", 70], ["R", 50, 36], ["S", 24], ["L", 66, 32], ["S", 50], ["R", 92, 28], ["S", 60], ["L", 104, 30], ["S", 40], ["R", 64, 32], ["S", 20], ["L", 40, 40], ["S", 70], ["R", 76, 30], ["S", 30], ["L", 58, 34], ["S", 70]],
 		"h": [[0, 0], [0.12, 7], [0.22, 2], [0.34, 10], [0.46, 3], [0.58, 12], [0.7, 4], [0.84, 11], [1, 5]],
 		"surf": [[0, "S"], [0.35, "K"], [0.6, "S"]],
-		"max_slope": 0.2, "crests": [[0.527, 1.1]], "streams": [], "puddles": 0, "boulders": 4, "props": 12, "patches": 2,
+		"max_slope": 0.2, "crests": [[0.527, 1.1]], "streams": [], "puddles": 0, "boulders": 4, "props": 12, "patches": 2, "villages": [0.72],
 	},
 	{
-		"id": "salzpfanne", "rev": 2, "name": "Salzpfanne", "biome": "wueste", "difficulty": "MITTEL",
+		"id": "salzpfanne", "rev": 3, "name": "Salzpfanne", "biome": "wueste", "difficulty": "MITTEL",
 		"desc": "Vollgas, dann hart bremsen · Schikanen im Salz", "time": "day",
 		"path": [["S", 150], ["L", 40, 60], ["S", 18], ["R", 72, 30], ["S", 18], ["L", 44, 36], ["S", 140], ["R", 96, 26], ["S", 60], ["L", 58, 40], ["S", 120], ["R", 34, 50], ["S", 14], ["L", 66, 28], ["S", 14], ["R", 40, 40], ["S", 130], ["L", 84, 28], ["S", 30], ["R", 62, 34], ["S", 110]],
 		"h": [[0, 0], [0.25, 3], [0.5, 0], [0.72, 5], [1, 1]],
 		"surf": [[0, "A"], [0.12, "K"], [0.5, "A"], [0.66, "K"]],
-		"max_slope": 0.12, "crests": [[0.306, 1.2], [0.751, 1.3]], "streams": [], "puddles": 0, "boulders": 7, "props": 22, "patches": 2,
+		"max_slope": 0.12, "crests": [[0.306, 1.2], [0.751, 1.3]], "streams": [], "puddles": 0, "boulders": 7, "props": 22, "patches": 2, "bridges": [[0.5, "lane"]],
 	},
 	{
-		"id": "schlangenschlucht", "name": "Schlangenschlucht", "biome": "wueste", "difficulty": "SCHWER",
+		"id": "schlangenschlucht", "rev": 2, "name": "Schlangenschlucht", "biome": "wueste", "difficulty": "SCHWER",
 		"desc": "Enge Schlucht · Felsen auf der Straße", "time": "sunset",
 		"path": [["S", 44], ["R", 60, 24], ["S", 14], ["L", 112, 22], ["S", 16], ["R", 104, 22], ["S", 14], ["L", 100, 22], ["S", 18], ["R", 132, 23], ["S", 80], ["L", 88, 24], ["S", 40], ["L", 72, 24], ["S", 70], ["R", 120, 22], ["S", 18], ["L", 96, 22], ["S", 20], ["R", 52, 30], ["S", 70]],
 		"h": [[0, 6], [0.2, 16], [0.38, 2], [0.56, 12], [0.72, 22], [0.88, 8], [1, 6]],
 		"surf": [[0, "K"], [0.25, "S"], [0.5, "K"], [0.75, "S"]],
-		"max_slope": 0.25, "crests": [], "streams": [], "puddles": 0, "boulders": 11, "props": 16, "patches": 3,
+		"max_slope": 0.25, "crests": [], "streams": [], "puddles": 0, "boulders": 11, "props": 16, "patches": 3, "bridges": [[0.5, "river"]],
 	},
 	{
 		"id": "amber_canyon", "name": "Amber Canyon", "biome": "wueste", "difficulty": "SCHWER", "legacy": 2,
@@ -133,21 +135,21 @@ const RALLY: Array[Dictionary] = [
 		"max_slope": 0.36, "crests": [[0.24, 1.3], [0.58, 1.4], [0.90, 1.3]], "streams": [], "puddles": 0, "boulders": 9, "props": 20, "patches": 0,
 	},
 	{
-		"id": "samum", "rev": 2, "name": "Samum-Finale", "biome": "wueste", "difficulty": "EXPERTE",
+		"id": "samum", "rev": 3, "name": "Samum-Finale", "biome": "wueste", "difficulty": "EXPERTE",
 		"desc": "Langes Finale mitten im Sandsturm", "weather": "sand",
 		"path": [["S", 110], ["R", 44, 50], ["S", 20], ["L", 90, 30], ["S", 50], ["R", 108, 28], ["S", 24], ["L", 94, 26], ["S", 90], ["R", 62, 34], ["S", 14], ["L", 58, 34], ["S", 80], ["R", 96, 26], ["S", 24], ["L", 102, 25], ["S", 36], ["R", 66, 30], ["S", 14], ["L", 52, 34], ["S", 90], ["R", 58, 40], ["S", 90]],
 		"h": [[0, 0], [0.12, 8], [0.24, 0], [0.38, 24], [0.48, 33], [0.6, 12], [0.7, 4], [0.82, 22], [0.92, 30], [1, 24]],
 		"surf": [[0, "A"], [0.15, "S"], [0.42, "K"], [0.56, "A"], [0.72, "S"], [0.9, "K"]],
-		"max_slope": 0.3, "crests": [[0.219, 1.3], [0.548, 1.4], [0.955, 1.3]], "streams": [], "puddles": 0, "boulders": 12, "props": 26, "patches": 5,
+		"max_slope": 0.3, "crests": [[0.219, 1.3], [0.548, 1.4], [0.955, 1.3]], "streams": [], "puddles": 0, "boulders": 12, "props": 26, "patches": 5, "villages": [0.35],
 	},
 	# --- NORWEGEN ---
 	{
-		"id": "winterdorf", "rev": 2, "name": "Winterdorf", "biome": "schneenacht", "difficulty": "LEICHT",
+		"id": "winterdorf", "rev": 3, "name": "Winterdorf", "biome": "schneenacht", "difficulty": "LEICHT",
 		"desc": "Geräumte Straße durch das verschneite Dorf", "time": "day",
 		"path": [["S", 60], ["L", 52, 34], ["S", 22], ["R", 84, 30], ["S", 46], ["L", 72, 30], ["S", 18], ["R", 50, 34], ["S", 56], ["L", 80, 28], ["S", 30], ["R", 88, 28], ["S", 40], ["L", 40, 44], ["S", 70]],
 		"h": [[0, 0], [0.18, 9], [0.36, 2], [0.55, 12], [0.74, 4], [0.88, 10], [1, 8]],
 		"surf": [[0, "A"], [0.18, "N"], [0.55, "A"], [0.7, "N"]],
-		"max_slope": 0.17, "crests": [], "streams": [0.36], "puddles": 0, "boulders": 4, "props": 12, "patches": 2,
+		"max_slope": 0.17, "crests": [], "streams": [0.36], "puddles": 0, "boulders": 4, "props": 12, "patches": 2, "villages": [0.6],
 	},
 	{
 		"id": "eissee", "rev": 2, "name": "Gefrorener See", "biome": "schneenacht", "difficulty": "MITTEL",
@@ -173,12 +175,12 @@ const RALLY: Array[Dictionary] = [
 		"max_slope": 0.33, "crests": [[0.50, 1.2]], "streams": [0.77], "puddles": 0, "boulders": 11, "props": 24, "patches": 1,
 	},
 	{
-		"id": "polarnacht", "name": "Polarnacht", "biome": "schneenacht", "difficulty": "EXPERTE",
+		"id": "polarnacht", "rev": 2, "name": "Polarnacht", "biome": "schneenacht", "difficulty": "EXPERTE",
 		"desc": "Langes Finale · Schneesturm im Scheinwerferlicht", "weather": "snow",
 		"path": [["S", 110], ["R", 46, 70], ["S", 90], ["L", 92, 40], ["S", 40], ["R", 104, 28], ["S", 34], ["L", 86, 32], ["S", 120], ["R", 44, 90], ["S", 110], ["L", 84, 40], ["S", 30], ["R", 100, 27], ["S", 40], ["L", 88, 32], ["S", 50], ["R", 64, 56], ["S", 110]],
 		"h": [[0, 0], [0.12, 12], [0.24, 3], [0.38, 26], [0.5, 36], [0.62, 16], [0.72, 6], [0.84, 24], [0.94, 32], [1, 30]],
 		"surf": [[0, "A"], [0.12, "N"], [0.3, "I"], [0.36, "N"], [0.52, "A"], [0.64, "N"], [0.76, "I"], [0.82, "N"]],
-		"max_slope": 0.28, "crests": [[0.13, 1.2], [0.54, 1.3], [0.93, 1.2]], "streams": [0.24], "puddles": 0, "boulders": 9, "props": 24, "patches": 5,
+		"max_slope": 0.28, "crests": [[0.13, 1.2], [0.54, 1.3], [0.93, 1.2]], "streams": [0.24], "puddles": 0, "boulders": 9, "props": 24, "patches": 5, "bridges": [[0.6, "river"]], "villages": [0.42],
 	},
 ]
 

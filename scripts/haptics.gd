@@ -42,6 +42,12 @@ static func track_device(event: InputEvent) -> void:
 		_pad = -1
 		_touch = false
 
+static func uses_touch() -> bool:
+	return _touch
+
+static func uses_pad() -> bool:
+	return _pad >= 0
+
 ## strength 0..1
 static func pulse(strength: float, seconds: float) -> void:
 	if not is_enabled():

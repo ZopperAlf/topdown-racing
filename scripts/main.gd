@@ -50,6 +50,7 @@ var menu_index: Array[int] = [0, 0, 0] # selection per mode; in Rallye the entry
 var _conditions_id: String = "" # track whose time of day & weather are set
 var _built_id: String = ""
 var sand_particles: CPUParticles3D
+var hints := FirstHints.new()
 var testing: bool = false # on the test track of the workshop: no times, medals or points
 var _test_area: int = 0
 var _test_lane: int = 0
@@ -76,6 +77,9 @@ var _lightning_timer: float = 4.0
 var _lightning_flash: float = 0.0
 var _base_sun_energy: float = 1.65
 var _base_ambient_energy: float = 0.36
+var _scene_ambient: float = 0.36 # before shadows are brightened
+const DAY_FILL := { "wueste": 0.12, "regenwald": 0.22 } # light that reaches the shadows by day, more on dark ground
+const DAY_SHADOW := 0.72
 var time_of_day: String = "sunset"
 var weather: String = "clear"
 var cam_fov_override: float = BASE_CAM_FOV
@@ -180,6 +184,7 @@ func _ready() -> void:
 
 	hud = HudManager.new()
 	add_child(hud)
+	hud.add_to_race(hints)
 	hud.start_pressed.connect(_start_mode)
 	hud.endurance_diff_selected.connect(_on_endurance_diff_selected)
 	hud.biome_selected.connect(_on_biome_selected)
@@ -1120,6 +1125,12 @@ func _apply_atmosphere() -> void:
 	snow_particles.emitting = weather == "snow"
 	sand_particles.emitting = weather == "sand"
 	_base_sun_energy = key_sun.light_energy
+	_scene_ambient = world_env.ambient_light_energy
+	if time_of_day != "night": # the low sun throws long shadows over the road: what lies in them stays readable
+		var fill: float = DAY_FILL.get(active_scenario.id if active_scenario != null else "", 0.15 if time_of_day == "day" else 0.34)
+		world_env.ambient_light_color = world_env.ambient_light_color.lerp(Color.WHITE, 0.25)
+		world_env.ambient_light_energy = maxf(world_env.ambient_light_energy, fill / world_env.ambient_light_color.srgb_to_linear().get_luminance())
+	key_sun.shadow_opacity = minf(float(GraphicsSettings.get_profile().get("shadow_opacity", 0.88)), 0.88 if time_of_day == "night" else DAY_SHADOW)
 	_base_ambient_energy = world_env.ambient_light_energy
 	_sync_headlights()
 	_sync_puddle_sky()
@@ -1136,7 +1147,7 @@ func _light_mountain() -> void:
 		var sun: Color = Color("#3A4A6A") if night else Color.WHITE.lerp(key_sun.light_color, 0.5)
 		track.mountain_view.set_light(haze, sun, key_sun.basis.z, world_env.fog_density)
 	if not night:
-		world_env.ambient_light_energy *= 2.2
+		world_env.ambient_light_energy = maxf(world_env.ambient_light_energy, _scene_ambient * 2.2)
 		_base_ambient_energy = world_env.ambient_light_energy
 
 func _sync_puddle_sky() -> void:
@@ -1664,6 +1675,7 @@ func _begin_session_after_track() -> void:
 		touch_controls.set_active_allowed(true)
 	for c in cars:
 		c.controls_enabled = false
+	hints.clear()
 	_reveal_t = -1.0
 	var land: String = str(track.spec["biome"])
 	if not testing and not save.seen_lands.has(land):
@@ -1850,6 +1862,8 @@ func _process(delta: float) -> void:
 			if player_car != null:
 				sound.update_car_audio(0.0, false, false, false, true) # idling
 			hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "BELIEBIGE TASTE / TIPPEN", BauhausPalette.CREAM)
+			if player_car != null and player_car.pony == "":
+				hints.at_line(save)
 			return
 		countdown_timer -= delta
 		# Start RPM mini-game: HOLD forward to rev up, TAP repeatedly to keep needle in Sweet Spot!
@@ -1910,6 +1924,8 @@ func _process(delta: float) -> void:
 
 	elif state == GameState.RACING:
 		race_elapsed += delta
+		if not testing:
+			hints.step(save, player_car, track, delta)
 		# Await fresh forward press after GREEN to release player car & score the RPM launch!
 		if not _launch_evaluated and player_car != null:
 			_launch_timeout -= delta
@@ -1945,7 +1961,7 @@ func _process(delta: float) -> void:
 				elif score_rpm > _launch_sweet_max:
 					player_car.wheelspin = maxf(player_car.wheelspin, 1.38)
 					hud.show_countdown_lights(3, true, "ÜBERDREHT!")
-					hud.update_launch_rpm(score_rpm, _launch_sweet_min, _launch_sweet_max, "STARKER WHEELSPIN!", Color("#FF7566"))
+					hud.update_launch_rpm(score_rpm, _launch_sweet_min, _launch_sweet_max, "RÄDER DREHEN DURCH!", Color("#FF7566"))
 				elif score_rpm >= 0.48:
 					player_car.trigger_boost(0.28, 1.07, 1.6)
 					player_car.wheelspin = maxf(player_car.wheelspin, 0.85)

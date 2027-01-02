@@ -8,6 +8,8 @@ import json, math, os, re, statistics, subprocess, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CLASSES = ["C", "B", "B+", "A", "S", "E", "P"]
 TOO_FAST = 0.8  # of the gold time: nobody drives that, somebody typed it
+CHANGED = dict.fromkeys(["erntestrasse", "huegelland", "muehlenwinkel", "sonnwend", "farnpfad", "monsunpiste", "schlammgraben", "donnerwald", "duenenweg",
+                         "salzpfanne", "schlangenschlucht", "samum", "winterdorf", "polarnacht"], 1798895216)  # course changed: older game versions do not count
 FEW = 10  # below this a suggestion would be guesswork
 
 
@@ -28,18 +30,25 @@ def rows():
     if len(sys.argv) > 1:
         text = open(sys.argv[1], encoding="utf8").read()
     else:
-        sql = "SELECT track, class, car, time, try, touch, assist FROM runs WHERE kind != 'cross'"
+        sql = "SELECT track, class, car, time, try, touch, assist, version FROM runs WHERE kind != 'cross'"
         cmd = ["npx.cmd" if os.name == "nt" else "npx", "wrangler", "d1", "execute", "turbo-gravel", "--remote", "--json", "--command", sql]
         text = subprocess.run(cmd, cwd=os.path.join(ROOT, "server"), capture_output=True, text=True, encoding="utf8", check=True).stdout
     return json.loads(text[text.index("["):])[0]["results"]
 
 
+def built(version):
+    head = str(version).split("|")[0]
+    return int(head) if head.isdigit() else 0
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf8")
-    goals, groups, odd = medals(), {}, 0
+    goals, groups, odd, old = medals(), {}, 0, 0
     for r in rows():
         g = goals(r["track"], r["class"])
-        if g is None or r["time"] < g[2] * TOO_FAST:
+        if built(r.get("version")) < CHANGED.get(r["track"], 0):
+            old += 1
+        elif g is None or r["time"] < g[2] * TOO_FAST:
             odd += 1
         else:
             groups.setdefault((r["track"], r["class"]), []).append(r)
@@ -49,7 +58,7 @@ def main():
         share = lambda goal: 100 * sum(x <= goal for x in times) / len(times)
         fast = times[max(0, math.ceil(len(times) * 0.1) - 1)]  # the best tenth, not the single best
         print(f"{t:19}{c:4}{len(times):4}{fast:9.2f}{statistics.median(times):8.2f}{g[2]:7.1f}{share(g[2]):8.0f}{share(g[1]):9.0f}{share(g[0]):9.0f}" + ("" if len(times) >= FEW else "   wenig Daten"))
-    print(f"{sum(map(len, groups.values()))} Fahrten, {odd} unglaubwürdige oder unbekannte weggelassen")
+    print(f"{sum(map(len, groups.values()))} Fahrten, {odd} unglaubwürdige oder unbekannte und {old} von früheren Streckenfassungen weggelassen")
 
 
 if __name__ == "__main__":

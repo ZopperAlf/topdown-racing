@@ -203,7 +203,7 @@ func _build_ui() -> void:
 	_pad_left  = _create_pad("steer_left",  Color("#1D222B"), "",      "left")
 	_pad_right = _create_pad("steer_right", Color("#1D222B"), "",      "right")
 	_pad_gas   = _create_pad("accelerate",  Color("#2D6B59"), "GAS",   "",     28)
-	_pad_brake = _create_pad("brake",       Color("#9E3022"), "BRK",   "",     24)
+	_pad_brake = _create_pad("brake",       Color("#9E3022"), "BREMSE", "",   20)
 	_pad_reset = _create_pad("_reset",      Color("#1D222B"), "",      "reset", 24, true)
 	_pad_pause = _create_pad("_pause",      Color("#1D222B"), "",      "pause", 24, true)
 	_pad_fs    = _create_pad("_fullscreen", Color("#2A5988"), "",      "fullscreen", 24, true)
@@ -215,7 +215,7 @@ func _layout_pads() -> void:
 	_is_portrait = vp.y > vp.x * 1.02
 
 	if _is_portrait:
-		# Extra-large single-row Portrait thumb zones: [ ◀ ] [ ▶ ]   [ BRK ] [ GAS ] (no Drift button!)
+		# Extra-large single-row Portrait thumb zones: [ ◀ ] [ ▶ ]   [ BREMSE ] [ GAS ] (no Drift button!)
 		var w: float = vp.x
 		var gap: float = 18.0
 		var margin: float = 24.0
@@ -241,10 +241,10 @@ func _layout_pads() -> void:
 		_set_pad_rect(_pad_horn,  Control.PRESET_BOTTOM_LEFT, margin, top - gap - u_sz, margin + u_sz, top - gap)
 
 		_set_pad_font_size(_pad_gas, 56)
-		_set_pad_font_size(_pad_brake, 48)
+		_set_pad_font_size(_pad_brake, 34)
 		_set_all_corner_radius(30)
 	else:
-		# Clean Landscape ergonomic layout: [ ◀ ] [ ▶ ] on left, [ BRK ] [ GAS ] on right
+		# Clean Landscape ergonomic layout: [ ◀ ] [ ▶ ] on left, [ BREMSE ] [ GAS ] on right
 		_set_pad_rect(_pad_left,  Control.PRESET_BOTTOM_LEFT,   28.0, -178.0, 178.0, -28.0)
 		_set_pad_rect(_pad_right, Control.PRESET_BOTTOM_LEFT,  196.0, -178.0, 346.0, -28.0)
 		_set_pad_rect(_pad_gas,   Control.PRESET_BOTTOM_RIGHT, -180.0, -190.0,  -28.0, -28.0)
@@ -258,7 +258,7 @@ func _layout_pads() -> void:
 		_set_pad_rect(_pad_horn,  Control.PRESET_BOTTOM_LEFT, 28.0, -196.0 - l_sz, 28.0 + l_sz, -196.0)
 
 		_set_pad_font_size(_pad_gas, 28)
-		_set_pad_font_size(_pad_brake, 24)
+		_set_pad_font_size(_pad_brake, 20)
 		_set_all_corner_radius(20)
 
 func _set_all_corner_radius(rad: int) -> void:

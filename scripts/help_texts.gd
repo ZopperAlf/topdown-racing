@@ -16,7 +16,7 @@ static func pages() -> Array:
 		]],
 		["STEUERUNG", [
 			["Tastatur", "WASD oder Pfeile: fahren und lenken  ·  Leertaste oder Umschalt: Drift\nH: Hupe  ·  R: zurück auf die Strecke  ·  Esc: Pause"],
-			["Handy", "Links lenken, du kannst den Daumen zwischen den Pfeilen schieben. Rechts GAS und BRK. Drift: in der Kurve GAS kurz loslassen und wieder drücken, zum Beenden genauso. Über der Lenkung sitzt die Hupe, oben rechts zurücksetzen und Pause."],
+			["Handy", "Links lenken, du kannst den Daumen zwischen den Pfeilen schieben. Rechts GAS und BREMSE. Drift: in der Kurve GAS kurz loslassen und wieder drücken, zum Beenden genauso. Über der Lenkung sitzt die Hupe, oben rechts zurücksetzen und Pause."],
 			["Fahrhilfe", "Kurzes Antippen der Lenkung richtet das Auto gerade zur Strecke aus. An und aus in den Einstellungen."],
 			["Schlittern", "Unter Gas kommt das Heck in der Kurve herum. Lenke gegen oder geh kurz vom Gas. FIRTH, ALPEN und MONZA sind am wildesten, SAPPORO und VALENZA am gutmütigsten."],
 			["Controller", "Gamepads funktionieren auch. Im Menü wählst du mit Steuerkreuz und A, zurück geht es mit B. Gehupt wird mit R1."],

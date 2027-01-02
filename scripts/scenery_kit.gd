@@ -251,6 +251,32 @@ static func parts(kind: String) -> Array[Dictionary]:
 			_box(st, _at(0, -0.45, 1.01), Vector3(6.6, 0.62, 0.05), Color("#D9422C"))
 			for x: float in [-2.2, 0.0, 2.2]:
 				_box(st, _at(x, -0.45, 1.03), Vector3(1.1, 0.62, 0.05), Color("#F5EFE0"))
+		"service_a", "service_b", "service_c": # van of a rally team with its awning, tyres and tools
+			var team: Color = { "service_a": Color("#2F6FB5"), "service_b": Color("#D9422C"), "service_c": Color("#E3A72B") }[kind]
+			_van(st, _at(-3.1, 0, 0.2), Color("#F1EDE4"), team)
+			for x: float in [-1.4, 3.6]:
+				for z: float in [-2.3, 2.3]:
+					_box(st, _at(x, 1.35, z), Vector3(0.1, 2.7, 0.1), Color("#8D9298"))
+			for k in range(4):
+				_box(st, _at(-0.775 + 1.25 * float(k), 2.78, 0), Vector3(1.25, 0.14, 4.9), team if k % 2 == 0 else Color("#F5EFE0"))
+			_box(st, _at(1.1, 0.07, 0), Vector3(4.6, 0.06, 4.2), Color("#3A3F46"))
+			_box(st, _at(0.2, 0.55, -1.7), Vector3(1.9, 0.9, 0.7), team.darkened(0.25))
+			for k in range(6):
+				_cyl(st, _at(2.9, 0.22 + 0.26 * float(k % 3), -1.6 + 0.95 * float(k / 3)), 0.42, 0.42, 0.24, 10, Color("#22252A"), Color("#4A4E55"))
+		"van":
+			_van(st, Transform3D.IDENTITY, Color("#E8E2D4"), Color("#3C8C6E"))
+		"plinth": # stone terrace, one metre on each side, scaled to what stands on it
+			_box(st, Transform3D.IDENTITY, Vector3.ONE, Color("#8E877B"))
+		"bunting": # little flags across the road, 12 m wide
+			for x: float in [-6.0, 6.0]:
+				_box(st, _at(x, 2.6, 0), Vector3(0.16, 7.2, 0.16), Color("#F5EFE0"))
+			var cols: Array[Color] = [Color("#D9422C"), Color("#F5EFE0"), Color("#2F6FB5"), Color("#E3A72B")]
+			for k in range(14):
+				var x0: float = -6.0 + 12.0 * float(k) / 14.0
+				var x1: float = x0 + 12.0 / 14.0
+				var y0: float = 6.1 - 0.9 * (1.0 - pow(x0 / 6.0, 2.0))
+				var y1: float = 6.1 - 0.9 * (1.0 - pow(x1 / 6.0, 2.0))
+				_tri(st, Vector3(x0 + 0.08, y0, 0), Vector3(x1 - 0.08, y1, 0), Vector3((x0 + x1) * 0.5, minf(y0, y1) - 0.75, 0.25), cols[k % 4], Vector3(0, 0, 1))
 		"pole_sonnenwald":
 			_pole(st, 1.5, 0.08, Color("#F07A1E"), Color("#F7F4EC"))
 		"pole_regenwald":
@@ -426,6 +452,16 @@ static func _ring(st: SurfaceTool, xf: Transform3D, radius: float, thick: float,
 		_box(st, xf * Transform3D(Basis(Vector3.BACK, a), Vector3(cos(a), sin(a), 0) * radius), Vector3(thick, radius * 0.66, thick), spots if i % 5 == 0 else col)
 
 ## Marker at the edge of stretches without guard rail; the origin is its center like with all movable things
+## Nose along +Z.
+static func _van(st: SurfaceTool, at: Transform3D, body: Color, stripe: Color) -> void:
+	_box(st, at * _at(0, 1.35, -0.5), Vector3(2.0, 1.9, 3.6), body)
+	_box(st, at * _at(0, 0.95, 1.9), Vector3(2.0, 1.1, 1.3), body)
+	_box(st, at * _at(0, 1.75, 1.42, Vector3(-0.5, 0, 0)), Vector3(1.8, 0.95, 0.12), Color("#2A3440"))
+	_box(st, at * _at(0, 1.2, -0.5), Vector3(2.06, 0.34, 3.5), stripe)
+	for x: float in [-0.95, 0.95]:
+		for z: float in [-1.5, 1.7]:
+			_cyl(st, at * _at(x, 0.42, z, Vector3(0, 0, PI * 0.5)), 0.42, 0.42, 0.3, 10, Color("#1E2126"), Color("#7C828A"))
+
 static func _pole(st: SurfaceTool, tall: float, r: float, col: Color, band: Color) -> void:
 	for k in range(5):
 		_cyl(st, _at(0, -0.56 + tall * (float(k) + 0.5) / 5.0, 0), r, r, tall / 5.0, 6, band if k % 2 else col, col)
