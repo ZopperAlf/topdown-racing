@@ -7,6 +7,13 @@ extends RefCounted
 const SAVE_PATH := "user://bauhaus_gp_ghost.json"
 const SAMPLE_INTERVAL := 0.05 # 20 Hz
 
+## File of a track. The ghosts from before the fresh start of all times stay untouched under their old names.
+static func path_of(spec: Dictionary) -> String:
+	return "user://bauhaus_gp_ghost2_%s.json" % SaveGame.time_key(spec["id"])
+
+static func old_path_of(spec: Dictionary, key: String) -> String:
+	return "user://bauhaus_gp_ghost_stage_%d.json" % int(spec["legacy"]) if spec.has("legacy") else "user://bauhaus_gp_ghost_%s.json" % key
+
 var best_time: float = INF
 var best_lap: float = INF
 var best_frames: Array = []

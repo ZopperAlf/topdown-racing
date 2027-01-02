@@ -39,6 +39,14 @@ const CLIMB_PUNCH := 1.35 # pull out of hairpins on mountain roads, fades out wi
 const COOL_DOWN_SPEED := 19.0
 const CLIMB_LOSS := 0.7 # share of that on mountain roads
 const TIER1_TIME := 0.72
+## Drift without the brake: lift the gas for a moment and press it again while steering. It lasts as long as gas and steering are held.
+const LIFT_MAX := 0.30 # s without gas that still count as a short lift, longer is just slowing down
+const LIFT_ARMED := 0.35 # s after it in which the steering may follow
+const LIFT_HOLD := 0.30 # s without steering or gas before the drift ends, so that a thumb can change sides
+## Push after a drift of the player, [seconds, kick in m/s] per step: a small reward, not a second engine.
+const DRIFT_PUSH: Array[Array] = [[0.30, 0.5], [0.50, 1.0]]
+const DRIFT_SHARE := 0.15
+const LIFT_FROM := 12.5 # m/s, about 60 km/h
 const TIER2_TIME := 1.60
 
 var car_index: int = 0
@@ -97,9 +105,14 @@ var drift_dir: float = 0.0
 var drift_charge: float = 0.0
 var drift_tier: int = 0
 var brake_drift_hold: float = 0.0
+var lift_drift: bool = false
+var _lift_t: float = 0.0
+var _lift_armed: float = 0.0
+var _lift_loose: float = 0.0
 var drift_blend: float = 0.0
 var visual_slip: float = 0.0
 var boost_timer: float = 0.0
+var boost_share: float = 1.0 # 1 = the full push of a boost pad, the drift of the player gives far less
 var boost_power: float = 0.0
 var boost_pad_cooldown: float = 0.0
 var steer_visual: float = 0.0
@@ -666,6 +679,9 @@ func reset_to_grid(slot_index: int) -> void:
 	drift_charge = 0.0
 	drift_tier = 0
 	brake_drift_hold = 0.0
+	lift_drift = false
+	_lift_t = 0.0
+	_lift_armed = 0.0
 	drift_blend = 0.0
 	wheelspin = 0.0
 	visual_slip = 0.0
@@ -746,6 +762,9 @@ func reset_to_track(silent: bool = false) -> void:
 	drift_charge = 0.0
 	drift_tier = 0
 	brake_drift_hold = 0.0
+	lift_drift = false
+	_lift_t = 0.0
+	_lift_armed = 0.0
 	drift_blend = 0.0
 	wheelspin = 0.0
 	crashing = false
@@ -867,6 +886,7 @@ func _physics_process(delta: float) -> void:
 				throttle = Input.get_action_strength("accelerate")
 				want_brake = Input.is_action_pressed("brake")
 				steer = Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
+				_watch_lift(throttle, steer, delta)
 				_help_straighten(steer, delta)
 	elif finished and not track.is_rally_stage:
 		_cool_speed = move_toward(_cool_speed, COOL_DOWN_SPEED, 6.0 * delta)
@@ -905,6 +925,31 @@ func _run_pony(steer: float, delta: float) -> void:
 		_brain.limit = minf(_brain.limit, _cool_speed)
 	velocity = get_forward_vec() * velocity.length() # never slides
 	spin_vel = 0.0
+
+func _watch_lift(throttle: float, steer: float, delta: float) -> void:
+	_lift_armed = maxf(_lift_armed - delta, 0.0)
+	if throttle < 0.25:
+		_lift_t += delta
+	else:
+		if _lift_t > 0.0 and _lift_t <= LIFT_MAX:
+			_lift_armed = LIFT_ARMED
+		_lift_t = 0.0
+	if Input.is_action_just_pressed("drift"): # the key does the same at once
+		_lift_armed = LIFT_ARMED
+	if lift_drift:
+		var held: bool = throttle >= 0.25 and steer * drift_dir > 0.15
+		_lift_loose = 0.0 if held else _lift_loose + delta
+		if _lift_loose > LIFT_HOLD or airborne or velocity.dot(get_forward_vec()) < 10.0:
+			lift_drift = false
+	elif _lift_armed > 0.0 and absf(steer) > 0.28 and not airborne and velocity.dot(get_forward_vec()) > LIFT_FROM:
+		lift_drift = true
+		drift_dir = signf(steer)
+		_lift_armed = 0.0
+		_lift_loose = 0.0
+
+## How far the nose points into the turn, away from where the car is going.
+func _drift_angle() -> float:
+	return atan2(velocity.dot(get_right_vec()) * drift_dir, maxf(velocity.dot(get_forward_vec()), 0.1))
 
 func _help_straighten(steer: float, delta: float) -> void:
 	if not DriveAssist.is_enabled() or airborne or drifting or Input.is_action_pressed("drift") or speed < 6.0:
@@ -1128,7 +1173,10 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	var steer_load := clampf((absf(steer_inertia) - 0.22) / 0.78, 0.0, 1.0) * clampf((fwd_speed - 9.5) / 16.0, 0.0, 1.0)
 
 	var braking_in_turn: bool = (not airborne and want_brake and absf(steer) > 0.28 and fwd_speed > 12.5)
-	if braking_in_turn:
+	if lift_drift:
+		brake_drift_hold = 0.0
+		drift_blend = move_toward(drift_blend, 0.9, delta * 4.0)
+	elif braking_in_turn:
 		brake_drift_hold = 0.36
 		drift_dir = signf(steer)
 		drift_blend = move_toward(drift_blend, 1.0, delta * 2.2)
@@ -1153,7 +1201,10 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		if not drifting:
 			drifting = true
 			drift_dir = signf(steer) if absf(steer) > 0.1 else drift_dir
-		drift_charge += delta * (0.70 + 0.55 * absf(steer)) * drift_blend
+		if lift_drift: # only a car that really slides fills the bar
+			drift_charge += delta * 1.15 * clampf(_drift_angle() / 0.30, 0.0, 1.0)
+		else:
+			drift_charge += delta * (0.70 + 0.55 * absf(steer)) * drift_blend
 		var new_tier := 0
 		if drift_charge >= TIER2_TIME:
 			new_tier = 2
@@ -1164,7 +1215,13 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 			drift_tier_reached.emit(self, drift_tier)
 	else:
 		if drifting:
-			if drift_tier == 2:
+			if drift_tier > 0 and is_player and not is_ai:
+				var push: Array = DRIFT_PUSH[drift_tier - 1]
+				if boost_timer <= 0.0:
+					boost_share = DRIFT_SHARE
+				boost_timer = maxf(boost_timer, push[0])
+				velocity += get_forward_vec() * float(push[1])
+			elif drift_tier == 2:
 				trigger_boost(1.05, 1.34 * car_boost_mult)
 			elif drift_tier == 1:
 				trigger_boost(0.70, 1.22 * car_boost_mult)
@@ -1184,9 +1241,11 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	var base_steer_mult := lerpf(1.0, 1.14, steer_load)
 	var peak_drift_mult := lerpf(1.0, car_drift_steer_mult, 0.72)
 	var air_steer_mult := 0.22 if airborne else lerpf(base_steer_mult, peak_drift_mult, drift_blend)
+	if lift_drift: # the angle follows the steering and stops before the car spins round
+		turn_input *= clampf((0.26 + 0.38 * absf(steer_inertia) - _drift_angle()) / 0.22, 0.0, 1.0)
 	if not crashing:
 		heading += turn_input * car_steer_rate * speed_factor * air_steer_mult * rev_sign * lerpf(1.0, wheel_load, 0.4) * delta
-	if not airborne and not crashing and not finished and fwd_speed > 9.0:
+	if not airborne and not crashing and not finished and fwd_speed > 9.0 and not lift_drift:
 		var slide: float = velocity.dot(get_right_vec())
 		var tail: float = clampf((absf(slide) - TAIL_FROM) / 9.0, 0.0, 1.0) * lerpf(0.35, 1.0, throttle) * (0.5 + 0.55 * car_wheelspin_factor)
 		if is_player and DriveAssist.is_enabled():
@@ -1261,15 +1320,16 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	# Mountain roads climb all the time: there the car is geared for it, ramps are felt but do not choke it
 	var max_spd := car_max_speed * (ai_skill * ai_rubber_band if is_ai else 1.0) * grade_speed_factor(grade * (CLIMB_LOSS if track.is_climb() else 1.0), car_accel)
 	if boost_timer > 0.0:
-		max_spd *= maxf(boost_power, 1.25)
-		smooth_speed_mult = maxf(smooth_speed_mult, 0.88)
+		max_spd *= lerpf(1.0, maxf(boost_power, 1.25), boost_share)
+		if boost_share >= 1.0:
+			smooth_speed_mult = maxf(smooth_speed_mult, 0.88)
 	else:
 		max_spd *= smooth_speed_mult
 	if pony != "":
 		max_spd = minf(car_max_speed * (1.25 if boost_timer > 0.0 else 1.0), _brain.limit)
 
 	if not airborne:
-		var accel_val := car_accel * (1.55 if boost_timer > 0.0 else 1.0) * smooth_accel_mult * clampf(wheel_load, 0.5, 1.0)
+		var accel_val := car_accel * (1.0 + 0.55 * boost_share if boost_timer > 0.0 else 1.0) * smooth_accel_mult * clampf(wheel_load, 0.5, 1.0)
 		if track.is_climb():
 			accel_val *= lerpf(CLIMB_PUNCH, 1.0, clampf(fwd_speed / 24.0, 0.0, 1.0))
 		if throttle > 0.01:
@@ -1282,7 +1342,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 			else:
 				velocity -= fwd * (car_accel * 0.72 * delta)
 		if boost_timer > 0.0:
-			velocity += fwd * (24.0 * car_boost_mult * delta)
+			velocity += fwd * (24.0 * car_boost_mult * boost_share * delta)
 
 		# Launch wheelspin (scaled per car: wild Escort RWD / Quattro turbo chirp vs grippy Impreza AWD!)
 		var target_ws := 0.0
@@ -1297,8 +1357,12 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		var lat_spd := velocity.dot(right)
 		var base_grip := lerpf(lerpf(3.9, 1.85, steer_load), 1.45, drift_blend)
 		var grip := base_grip * smooth_grip_mult * wheel_load
-		lat_spd *= exp(-grip * delta)
 		var cur_fwd := velocity.dot(fwd)
+		if lift_drift:
+			grip = 2.5 * smooth_grip_mult * wheel_load
+			var keep: float = lat_spd * lat_spd * (1.0 - exp(-2.0 * grip * delta)) * 0.75 # sliding round the bend costs little speed
+			cur_fwd = sqrt(cur_fwd * cur_fwd + keep) if cur_fwd > 0.0 else cur_fwd
+		lat_spd *= exp(-grip * delta)
 		var drag := (0.42 if throttle > 0.01 else 1.85) + smooth_drag_add + drift_blend * 0.14
 		if steer_load > 0.35 and drift_blend < 0.2:
 			drag += steer_load * 0.10
@@ -1378,6 +1442,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 					apply_impact(bounce_imp, clampf(impact_spd / 14.0, 0.25, 1.3), severe, false)
 				if drifting and impact_spd > 7.5:
 					drifting = false
+					lift_drift = false
 					drift_charge = 0.0
 					drift_tier = 0
 
@@ -1411,6 +1476,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 						apply_impact(push_n * minf(imp_p * 0.38, 8.0), clampf(imp_p / 11.0, 0.35, 1.45), severe_p, false)
 					if drifting and imp_p > 6.5:
 						drifting = false
+						lift_drift = false
 						drift_charge = 0.0
 						drift_tier = 0
 
@@ -1722,6 +1788,7 @@ func set_revving_at_line(throttle_amt: float, delta: float) -> void:
 
 func trigger_boost(duration: float, power: float, impulse_kick: float = 8.5) -> void:
 	boost_timer = maxf(boost_timer, duration)
+	boost_share = 1.0
 	boost_power = maxf(boost_power, power)
 	velocity += get_forward_vec() * impulse_kick
 	squash_y = 0.88

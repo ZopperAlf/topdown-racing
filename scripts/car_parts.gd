@@ -94,7 +94,7 @@ static func key(car: String, slot: String, id: String) -> String:
 	return "rims/" + id if slot == "rims" else "%s/%s/%s" % [car, slot, id]
 
 static func is_owned(car: String, slot: String, id: String, save: SaveGame) -> bool:
-	return price(car, slot, id) == 0 or save.parts.has(key(car, slot, id))
+	return price(car, slot, id) == 0 or Career.all_open or save.parts.has(key(car, slot, id))
 
 ## (bought, all) parts that cost something: of this car without rims, or the rims if no car is given.
 static func owned_count(car: String, save: SaveGame) -> Vector2i:
@@ -121,6 +121,14 @@ static func fit(car: String, slot: String, id: String, save: SaveGame) -> void:
 	else:
 		b[slot] = id
 	save.builds[car] = b
+	save.store()
+
+## After the dev mode: takes off everything that was never bought.
+static func strip_unpaid(save: SaveGame) -> void:
+	for car: String in save.builds:
+		for slot: String in (save.builds[car] as Dictionary).keys():
+			if not is_owned(car, slot, str(save.builds[car][slot]), save):
+				(save.builds[car] as Dictionary).erase(slot)
 	save.store()
 
 ## Look for a rival: nearly always a livery, some parts, now and then a wide body.

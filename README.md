@@ -19,18 +19,18 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 ## Steuerung
 **PC:**
 - `WASD` / `Pfeiltasten` — Fahren & Menü-Navigation
-- `Space` / `Shift` — Drift & Drift-Boost aufladen
+- Gas in der Kurve ganz kurz loslassen und wieder drücken (oder `Space` / `Shift`) — Drift & Drift-Boost aufladen
 - `H` — Hupe (Controller: R1)
 - `R` — Auto zurück auf die Strecke setzen
 - `Esc` — Pause / Menü
 
 **Smartphone / Touch (Web & Android):**
 - Links: `◀` / `▶` (Lenken, mit Daumen-Slide)
-- Rechts: `GAS`, `BRK` (Multi-Touch, manuelles Gas; in der Kurve bremsen = Drift)
+- Rechts: `GAS`, `BRK` (Multi-Touch, manuelles Gas; in der Kurve GAS kurz loslassen und wieder drücken = Drift)
 - Über der Lenkung: Hupe
 - Oben rechts: `↺` (Reset), `⏸` (Pause)
 
-**Dev-Modus:** Der Code `DEV` (Einstellungen → Code) blendet überall den Knopf FEEDBACK ein, am PC auch `F8`. Notizen merken sich Strecke, Position und Auto und lassen sich als Text kopieren.
+**Dev-Modus:** Der Code `DEV` (Einstellungen → Code) blendet überall den Knopf FEEDBACK ein, am PC auch `F8`. Notizen merken sich Strecke, Position und Auto. Solange er an ist, sind alle Modi, Strecken, Autos und Teile frei, und jede Zieldurchfahrt wird mit Auto, Klasse, Zeit und Abstand zu Gold notiert. ALS DATEI oder `F9` speichert alles als Textdatei.
 
 ## Projekt öffnen & exportieren
 1. `project.godot` in **Godot 4.8** öffnen und mit **F5** starten.

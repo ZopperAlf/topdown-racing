@@ -151,6 +151,7 @@ func _ready() -> void:
 	add_child(sound)
 
 	save.load_file()
+	Career.all_open = FeedbackPage.is_on()
 	_find_secrets()
 	var last: int = Career.favourite(save.last_class, save)
 	selected_car_index = last if last >= 0 else 1
@@ -240,6 +241,7 @@ func _ready() -> void:
 
 	add_child(feedback)
 	feedback.context = _feedback_context
+	feedback.more_text = _old_times_text
 	feedback.in_race = func() -> bool: return hud.page_name() == "Fahrt"
 	feedback.setup(hud._make_button, hud._make_label)
 	feedback.opening.connect(func():
@@ -326,7 +328,7 @@ func _laps() -> int:
 func _ghost_of(spec: Dictionary) -> GhostRecorder:
 	var id: String = spec["id"]
 	if not _ghosts.has(id):
-		var g := GhostRecorder.new("user://bauhaus_gp_ghost_stage_%d.json" % int(spec["legacy"]) if spec.has("legacy") else "user://bauhaus_gp_ghost_%s.json" % SaveGame.time_key(id))
+		var g := GhostRecorder.new(GhostRecorder.path_of(spec))
 		g.load_best()
 		_ghosts[id] = g
 	return _ghosts[id]
@@ -383,10 +385,49 @@ func _feedback_context() -> Dictionary:
 	c["build"] = str(JavaScriptBridge.eval("localStorage.getItem('bauhaus_gp_version')||''", true)) if OS.has_feature("web") else "desktop"
 	return c
 
+## Everything is open while the dev mode is on. Afterwards only what has been bought.
+func _set_dev_mode(on: bool) -> void:
+	Career.all_open = on
+	if not on:
+		CarParts.strip_unpaid(save)
+		if not Career.is_open("car_" + _car_id(), save):
+			var left: int = Career.favourite(_car_class(), save)
+			_on_car_selected(left if left >= 0 else 1)
+	sound.jukebox.set_open(Career.open_tunes(save))
+	hud.set_career(save)
+	hud.show_code_result("DEV-MODUS AN. Alles ist frei, deine Zeiten werden mitgeschrieben. Knopf FEEDBACK oder F8: Notizen. F9: alles als Textdatei." if on else "DEV-MODUS AUS. Notizen und Fahrten bleiben gespeichert.", true)
+
+## For the dev mode: every finish with the goals it was measured against.
+func _log_run(total_time: float, medal: int, place: int = 0) -> void:
+	if not feedback.enabled:
+		return
+	var run := { "kind": KINDS[mode], "track": track_id, "name": _current_spec()["name"], "car": _car_id(), "class": _car_class(), "time": snappedf(total_time, 0.01), "medal": medal,
+		"place": place, "stage": champ_times.size() + 1 if champ_active else 0, "goals": [] if place > 0 else RallyProgress.targets(track_id, _car_class()),
+		"splits": player_car.checkpoint_splits.map(func(t: float) -> float: return snappedf(t, 0.01)), "assist": DriveAssist.is_enabled() }
+	run.merge(_feedback_context()) # weather, device, build; what is in there already stays
+	feedback.add_run(run)
+
+## Best times from before the fresh start. The ghost of that run knows the car.
+func _old_times_text() -> String:
+	var out := ""
+	for t: Dictionary in TrackCatalog.of_kind("rally", "") + TrackCatalog.of_kind("hill", ""):
+		var key: String = SaveGame.time_key(t["id"])
+		if not save.old_times.has(key):
+			continue
+		var was: float = save.old_times[key]
+		out += "%s (%s)  %.2f s" % [t["name"], t["id"], was]
+		var g := GhostRecorder.new(GhostRecorder.old_path_of(t, key))
+		g.load_best()
+		if g.best_car >= 0 and absf(g.best_time - was) < 0.02:
+			var cls: String = CarCatalogScript.get_car_resource(g.best_car).tier
+			out += "  %s, Klasse %s  ·  Gold heute %.1f s" % [CarCatalogScript.get_car_resource(g.best_car).id, cls, float(RallyProgress.targets(t["id"], cls)[2])]
+		out += "\n"
+	return "" if out == "" else "\nALTE BESTZEITEN VOR DEM ZURÜCKSETZEN\n" + out
+
 func _on_code_entered(code: String) -> void:
 	if code.strip_edges().to_upper() == "DEV":
 		sound.play_click()
-		hud.show_code_result("DEV-MODUS AN. Der Knopf FEEDBACK ist jetzt überall da, am PC auch Taste F8." if feedback.toggle() else "DEV-MODUS AUS. Deine Notizen bleiben gespeichert.", true)
+		_set_dev_mode(feedback.toggle())
 		return
 	var secret := Career.secret_of(code)
 	if secret.is_empty():
@@ -574,7 +615,7 @@ func _recover_car_medals() -> void:
 		if save.medal(key) == RallyProgress.NONE:
 			continue
 		# The ghost file of that time: many courses and their file names have changed since
-		var g := GhostRecorder.new("user://bauhaus_gp_ghost_stage_%d.json" % int(t["legacy"]) if t.has("legacy") else "user://bauhaus_gp_ghost_%s.json" % key)
+		var g := GhostRecorder.new(GhostRecorder.old_path_of(t, key))
 		g.load_best()
 		if g.best_car >= 0:
 			save.set_car_medal(CarCatalogScript.get_car_resource(g.best_car).id, key, save.medal(key))
@@ -1721,6 +1762,8 @@ func _process(delta: float) -> void:
 		else:
 			state = GameState.RACING
 			sound.play_go()
+			if mode != GameMode.ENDURANCE:
+				feedback.count_start(track_id, _car_id())
 			_launch_rpm_at_go = _launch_rpm
 			_launch_evaluated = false
 			_launch_timeout = 1.60
@@ -2269,6 +2312,7 @@ func _show_cross_finish(car: CarController) -> void:
 	if car.joker_count == 0:
 		sub = "* JOKER-RUNDE VERGESSEN: +%d SEKUNDEN" % int(RallyProgress.JOKER_PENALTY)
 	var medal: int = RallyProgress.medal_for_place(place)
+	_log_run(_cross_result(car), medal, place)
 	hud.set_next("" if _next_choice().is_empty() else ("NÄCHSTE ETAPPE" if mode == GameMode.RALLY else "NÄCHSTE STRECKE"))
 	hud.show_finish(title, sub, rows, false, medal)
 	hud.show_coins(_pay(_medal_key(), medal), save)
@@ -2277,6 +2321,7 @@ func _show_rally_finish(car: CarController, total_time: float) -> void:
 	var targets: Array = RallyProgress.targets(track_id, _car_class())
 	var medal: int = RallyProgress.medal_for(total_time, targets)
 	var is_rec: bool = not _for_fun() and save.add_time(track_id, total_time)
+	_log_run(total_time, medal)
 	var coins: Array[int] = _pay(_medal_key(), medal)
 	if _active_ghost() != null:
 		_active_ghost().save_if_better(total_time, INF, selected_car_index, car.checkpoint_splits)

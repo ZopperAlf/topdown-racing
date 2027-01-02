@@ -86,8 +86,10 @@ static func item(id: String) -> Dictionary:
 static func price(id: String) -> int:
 	return int(item(id).get("price", 0))
 
+static var all_open: bool = false # dev mode: everything can be used, nothing of it is saved as bought
+
 static func is_open(id: String, save: SaveGame) -> bool:
-	return (item(id).is_empty() and not _is_secret(id)) or save.unlocked.has(id)
+	return ((all_open or item(id).is_empty()) and not _is_secret(id)) or save.unlocked.has(id)
 
 ## The car the player drives in this class: the chosen one or the first that is open. -1 = the class is still locked.
 static func favourite(cls: String, save: SaveGame) -> int:

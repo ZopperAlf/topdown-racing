@@ -20,6 +20,8 @@ var car_medals: Dictionary = {} # car id -> { track key: best medal of this car 
 var seen_lands: Array = [] # countries whose title card has been shown
 var daily: Dictionary = {} # { date, metres, rest }
 var _times: Dictionary = {}
+var old_times: Dictionary = {} # best times from before the last fresh start, only for the text file of the dev mode
+const TIMES_REV := 1 # one more: everybody starts again without best times, medals and points stay
 var _places: Dictionary = {}
 var _champs: Dictionary = {}
 
@@ -114,8 +116,10 @@ func load_file() -> void:
 	var d := _read(PATH)
 	if d.is_empty():
 		_take_over_old_results()
+		_start_times_afresh()
 		return
 	_times = d.get("times", {})
+	old_times = d.get("old_times", {})
 	_places = d.get("places", {})
 	_champs = d.get("champs", {})
 	daily = d.get("daily", {})
@@ -132,11 +136,21 @@ func load_file() -> void:
 	seen_lands = d.get("seen_lands", [])
 	favourites = d.get("favourites", {})
 	last_class = str(d.get("last_class", "B"))
+	if int(d.get("times_rev", 0)) < TIMES_REV:
+		_start_times_afresh()
+
+func _start_times_afresh() -> void:
+	if _times.is_empty() and _champs.is_empty():
+		return
+	old_times = _times
+	_times = {}
+	_champs = {}
+	store()
 
 func store() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({ "times": _times, "places": _places, "champs": _champs, "daily": daily, "points": points, "unlocked": unlocked, "medals": _medals, "car_medals": car_medals, "parts": parts, "builds": builds, "seen_lands": seen_lands, "favourites": favourites, "last_class": last_class }))
+		f.store_string(JSON.stringify({ "times_rev": TIMES_REV, "old_times": old_times, "times": _times, "places": _places, "champs": _champs, "daily": daily, "points": points, "unlocked": unlocked, "medals": _medals, "car_medals": car_medals, "parts": parts, "builds": builds, "seen_lands": seen_lands, "favourites": favourites, "last_class": last_class }))
 		f.close()
 
 func _take_over_old_results() -> void:

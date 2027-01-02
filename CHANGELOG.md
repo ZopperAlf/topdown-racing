@@ -1,5 +1,14 @@
 # Changelog
 
+## Neuer Drift, Dev-Modus schreibt Zeiten mit, Bestzeiten auf null (2027-01-02)
+
+- **Neuer Drift:** In der Kurve das Gas ganz kurz loslassen und wieder drücken. Er hält, solange Gas und Lenkung gehalten werden, der Winkel folgt der Lenkung. Damit ist der Turbo am Handy nur mit GAS und Lenkung erreichbar. Vorher endete ein Drift fast immer, bevor die erste Stufe voll war. Der Schub danach ist bewusst klein (`DRIFT_PUSH` und `DRIFT_SHARE` in `scripts/car_controller.gd`).
+- **Fahrten:** Im Dev-Modus wird jede Zieldurchfahrt notiert: Strecke, Auto, Klasse, Zeit, Abstand zu Gold, Medaille, wievielter Versuch, Zwischenzeiten.
+- **Alles frei:** Solange der Dev-Modus an ist, sind alle Modi, Länder, käuflichen Autos, Teile und Musikstücke benutzbar. Nichts davon wird gekauft, nach dem Ausschalten gilt wieder der alte Stand.
+- **Textdatei:** ALS DATEI auf der Feedback-Seite oder F9 speichert Notizen und Fahrten in einer Datei.
+- **Drift-Tasten:** Leertaste und Umschalt starten ihn sofort. Bisher taten sie nichts, obwohl die Hilfe sie nannte.
+- **Bestzeiten zurückgesetzt:** Alle Etappen-, Berg- und Meisterschaftszeiten und ihre Ghosts beginnen neu. Medaillen, Punkte und Freischaltungen bleiben. Die alten Zeiten stehen noch in der Textdatei.
+
 ## Medaillenzeiten je Klasse, Dev-Modus für Feedback (2027-01-02)
 
 - **Neue Medaillenzeiten:** Jede Klasse hat jetzt auf jeder Etappe und jedem Pass eine eigene, gemessene Zeit statt eines festen Aufschlags. In rund 9000 Simulationsfahrten suchte ein Testfahrer mit allen Autos die schnellste saubere Fahrt. Gold verlangt genau diese Zeit, Silber erlaubt 13 %, Bronze 28 % mehr. Deutlich leichter werden Hügelland, Winterdorf und Eissee, schwerer werden Nebelpass und Schlangenschlucht. Verdiente Medaillen bleiben (`scripts/rally_progress.gd`).
