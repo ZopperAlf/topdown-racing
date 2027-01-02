@@ -546,6 +546,7 @@ var _min_tap: float = 0.0 # smallest comfortable touch target (viewport units)
 var _finish_buttons: Array[Button] = []
 var cards := TitleCards.new()
 var car_reveal := CarReveal.new()
+var _car_page := CarPage.new()
 var _pause_buttons: Array[Button] = []
 var _pacenote_panel: PanelContainer
 var _pacenote_icon: PaceNoteIcon
@@ -1683,6 +1684,16 @@ func _build_settings() -> void:
 		var back: Button = _garage_btn if _menu_setup_open else _shop_open_btn
 		back.call_deferred("grab_focus")
 	)
+	add_child(_car_page)
+	_car_page.setup(_make_button, _make_label, _make_car_stage)
+	_car_page.armed.connect(func(id: String): unlock_armed.emit(id))
+	_car_page.bought.connect(func(id: String): unlock_requested.emit(id))
+	_car_page.picked.connect(func(i: int): car_selected.emit(i))
+	_car_page.closed.connect(func():
+		_menu_input_guard = 0.25
+		_refresh_unlocks()
+		_unlock_btns[_car_page_from].call_deferred("grab_focus")
+	)
 	car_reveal.setup(_make_car_stage)
 	car_reveal.closed.connect(func(): _menu_input_guard = 0.25)
 
@@ -1916,6 +1927,10 @@ func _show_unlock_tab(i: int) -> void:
 func _on_unlock_pressed(i: int) -> void:
 	var e: Dictionary = _unlock_entries[i]
 	match str(e["kind"]):
+		"item" when str(e["id"]).begins_with("car_"):
+			_menu_input_guard = 0.25
+			_car_page_from = i
+			_car_page.open(_save, CarCatalogScript.index_of(str(e["id"]).trim_prefix("car_")), _sel_car_idx)
 		"item":
 			_press_item(i, e["id"], e["title"])
 		"parts":
@@ -1932,6 +1947,8 @@ func _on_unlock_pressed(i: int) -> void:
 				tune_tried.emit(e["id"]) # answers with show_tune_state()
 			else:
 				_unlock_info.text = "%s: %s" % [e["title"], e["desc"]]
+
+var _car_page_from: int = 0 # row it was opened from
 
 ## Two presses buy, so that nobody spends points by accident.
 func _press_item(i: int, id: String, title: String) -> void:
@@ -2206,6 +2223,15 @@ func hide_loading() -> void:
 	if _loading_root != null:
 		_loading_root.visible = false
 
+## Name of the page on top, for notes in the dev mode.
+func page_name() -> String:
+	for p: Array in [[_help_root, "Hilfe"], [_code_root, "Code"], [_shop, "Werkstatt"], [_car_page, "Autoseite"], [_unlock_root, "Freischaltungen"], [_garage, "Garage"], [_settings_root, "Einstellungen"], [_pause_root, "Pause"], [_finish_root, "Ergebnis"]]:
+		if p[0] != null and (p[0] as Control).visible:
+			return p[1]
+	if _menu_root != null and _menu_root.visible:
+		return "Streckenwahl" if _menu_setup_open else "Menü"
+	return "Fahrt"
+
 func _get_active_nav_buttons() -> Array[Button]:
 	var out: Array[Button] = []
 	if car_reveal.is_on():
@@ -2218,6 +2244,8 @@ func _get_active_nav_buttons() -> Array[Button]:
 		out.append(_code_back_btn)
 	elif _shop and _shop.visible:
 		out.append_array(_shop.nav_buttons())
+	elif _car_page.visible:
+		out.append_array(_car_page.nav_buttons())
 	elif _unlock_root and _unlock_root.visible:
 		out.append_array(_unlock_tab_btns)
 		out.append_array(_unlock_btns.filter(func(ub: Button) -> bool: return ub.visible))
@@ -2332,6 +2360,8 @@ func _handle_menu_back() -> void:
 		close_code()
 	elif _shop and _shop.visible:
 		_shop.close()
+	elif _car_page.visible:
+		_car_page.close()
 	elif _unlock_root and _unlock_root.visible:
 		close_unlocks()
 	elif _garage and _garage.visible:
@@ -3248,6 +3278,7 @@ func _apply_responsive_layout() -> void:
 	_shop.layout(vp, is_port, is_mob, unit, _min_font, sm)
 	_garage.layout(vp, is_port, is_mob, unit, _min_font, sm)
 	car_reveal.layout(sm)
+	_car_page.layout(vp, is_port, unit, _min_font, sm)
 	_unlock_grid.columns = 1 if is_port else 3
 	_set_fs(_unlock_title, 60 if is_port else (40 if is_mob else 32))
 	_set_css(_unlock_info, 15, 13.0, unit)

@@ -79,6 +79,7 @@ var cam_dist_override: float = DEFAULT_CAM_DIST
 var _cam_grade: float = 0.0
 var cam_zoom_strength: float = DEFAULT_CAM_ZOOM
 var _dev_overlay: CanvasLayer = null
+var feedback := FeedbackPage.new() # dev mode, see there
 
 var cars: Array[CarController] = []
 var player_car: CarController
@@ -237,6 +238,15 @@ func _ready() -> void:
 	touch_controls.reset_pressed.connect(_on_touch_reset)
 	hud.set_touch_ui_state(touch_controls.force_enabled)
 
+	add_child(feedback)
+	feedback.context = _feedback_context
+	feedback.in_race = func() -> bool: return hud.page_name() == "Fahrt"
+	feedback.setup(hud._make_button, hud._make_label)
+	feedback.opening.connect(func():
+		if state == GameState.RACING or state == GameState.COUNTDOWN:
+			_toggle_pause()
+	)
+
 	if OS.is_debug_build():
 		var dev_script := load("res://scripts/dev_overlay.gd") as GDScript
 		if dev_script != null:
@@ -353,7 +363,31 @@ func _for_fun() -> bool:
 func _pay(key: String, medal: int, per_medal: int = 1) -> Array[int]:
 	return ([] as Array[int]) if _for_fun() else Career.pay(key, medal, save, _car_id(), per_medal)
 
+## Everything that helps to find the spot of a note again.
+func _feedback_context() -> Dictionary:
+	var c := { "page": hud.page_name(), "car": _car_id(), "class": _car_class() }
+	if state == GameState.PAUSED:
+		c["page"] = "Pause"
+	if state != GameState.MENU and track != null and is_instance_valid(player_car):
+		var p := player_car
+		c["track"] = track_id if mode != GameMode.ENDURANCE else "random"
+		if mode == GameMode.ENDURANCE:
+			c.merge({ "seed": active_endurance_seed, "diff": selected_endurance_diff, "land": TrackCatalog.BIOMES[menu_biome], "daily": daily_active })
+		c.merge({
+			"s": roundi(p.current_s), "percent": roundi(100.0 * p.current_s / maxf(track.total_length, 1.0)), "lat": snappedf(p.lane_lat, 0.1), "lap": p.lap,
+			"time": snappedf(p.race_time, 0.01), "speed": snappedf(p.speed, 0.1), "heading": roundi(rad_to_deg(p.heading)), "pos": "%.0f/%.0f/%.0f" % [p.global_position.x, p.global_position.y, p.global_position.z],
+			"champ": champ_times.size() if champ_active else -1,
+		})
+	var vp: Vector2i = get_window().size
+	c.merge({ "weather": weather, "tod": time_of_day, "fps": roundi(Engine.get_frames_per_second()), "gfx": GraphicsSettings.label(), "window": "%dx%d" % [vp.x, vp.y], "touch": touch_controls != null and touch_controls.force_enabled })
+	c["build"] = str(JavaScriptBridge.eval("localStorage.getItem('bauhaus_gp_version')||''", true)) if OS.has_feature("web") else "desktop"
+	return c
+
 func _on_code_entered(code: String) -> void:
+	if code.strip_edges().to_upper() == "DEV":
+		sound.play_click()
+		hud.show_code_result("DEV-MODUS AN. Der Knopf FEEDBACK ist jetzt überall da, am PC auch Taste F8." if feedback.toggle() else "DEV-MODUS AUS. Deine Notizen bleiben gespeichert.", true)
+		return
 	var secret := Career.secret_of(code)
 	if secret.is_empty():
 		sound.play_back()

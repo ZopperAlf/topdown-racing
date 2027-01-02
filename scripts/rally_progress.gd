@@ -8,43 +8,45 @@ enum { NONE, BRONZE, SILVER, GOLD }
 const MEDAL_NAMES: Array[String] = ["", "BRONZE", "SILBER", "GOLD"]
 const MEDAL_COLORS: Array[Color] = [Color(1, 1, 1, 0.16), Color("#C98245"), Color("#C9D3DE"), Color("#FFC93C")]
 
-## Target times in seconds per track for the fastest class: bronze, silver, gold. Rallye-Cross counts places instead.
-const TARGETS: Dictionary = {
-	"nordic_valley": [30.0, 26.0, 22.5],
-	"erntestrasse": [33.5, 29.5, 26.0],
-	"muehlenwinkel": [34.0, 31.5, 28.0],
-	"huegelland": [34.0, 30.0, 26.5],
-	"sonnwend": [41.5, 36.5, 32.5],
-	"farnpfad": [34.0, 30.0, 26.5],
-	"monsunpiste": [34.0, 30.0, 26.5],
-	"schlammgraben": [43.0, 39.0, 33.5],
-	"pine_ridge": [28.5, 25.0, 22.0],
-	"donnerwald": [49.0, 44.0, 37.0],
-	"duenenweg": [31.5, 27.5, 24.5],
-	"salzpfanne": [41.0, 36.0, 32.0],
-	"schlangenschlucht": [37.5, 36.5, 33.0],
-	"amber_canyon": [33.5, 29.5, 26.0],
-	"samum": [45.0, 39.5, 35.0],
-	"winterdorf": [24.5, 21.5, 19.0],
-	"eissee": [37.0, 33.0, 29.0],
-	"eislabyrinth": [42.5, 39.0, 33.0],
-	"fjord_hairpins": [41.5, 37.5, 33.5],
-	"polarnacht": [48.5, 45.0, 39.0],
-	"waldpass": [35.5, 31.5, 28.0],
-	"nebelpass": [47.5, 42.5, 37.5],
-	"canyon_aufstieg": [53.5, 47.5, 42.0],
-	"gletscherpass": [63.0, 56.0, 49.5],
+## Quickest clean run in seconds per track and class, found by simulation: every car drove every track many times while
+## corner speed and line were improved bit by bit. Only the ponies (P) have free, generous times. Order as in CLASSES. Rallye-Cross counts places instead.
+## To be measured again when tracks or the handling change.
+const CLASSES: Array[String] = ["C", "B", "B+", "A", "S", "E", "P"] # E and P are the hidden ones
+const BEST: Dictionary = {
+	"nordic_valley": [30.9, 26.7, 24.2, 24.2, 21.3, 32.6, 40.5],
+	"erntestrasse": [36.6, 31.9, 30.4, 27.7, 26.4, 40.0, 50.2],
+	"muehlenwinkel": [38.6, 32.0, 29.8, 27.8, 26.4, 40.1, 50.2],
+	"huegelland": [42.5, 36.6, 35.3, 32.9, 31.7, 44.3, 60.2],
+	"sonnwend": [45.3, 40.6, 35.7, 34.6, 31.8, 49.1, 60.4],
+	"farnpfad": [40.7, 34.5, 31.4, 28.5, 27.0, 40.2, 51.3],
+	"monsunpiste": [38.4, 32.8, 31.1, 29.8, 28.0, 42.0, 53.2],
+	"schlammgraben": [54.5, 46.8, 42.3, 38.4, 36.4, 53.4, 69.2],
+	"pine_ridge": [31.2, 26.7, 24.5, 22.5, 21.3, 31.8, 40.5],
+	"donnerwald": [59.3, 49.9, 45.7, 41.5, 39.3, 61.2, 74.7],
+	"duenenweg": [38.1, 32.1, 30.7, 28.4, 26.7, 38.5, 50.7],
+	"salzpfanne": [50.6, 43.9, 40.2, 38.2, 35.6, 54.3, 67.6],
+	"schlangenschlucht": [44.5, 39.0, 35.1, 33.0, 31.5, 44.8, 59.8],
+	"amber_canyon": [37.4, 32.1, 30.0, 28.0, 25.8, 38.7, 49.0],
+	"samum": [53.3, 45.0, 42.5, 38.6, 36.1, 53.5, 68.6],
+	"winterdorf": [29.9, 26.5, 24.7, 23.0, 22.2, 31.1, 42.2],
+	"eissee": [48.9, 41.8, 38.6, 37.3, 33.4, 49.1, 63.5],
+	"eislabyrinth": [48.8, 43.6, 39.4, 37.4, 36.1, 51.4, 68.6],
+	"fjord_hairpins": [43.9, 39.0, 35.2, 34.0, 32.3, 46.4, 61.4],
+	"polarnacht": [59.4, 51.0, 47.7, 46.5, 42.6, 64.5, 80.9],
+	"waldpass": [37.2, 32.8, 31.8, 29.7, 28.9, 41.3, 52.0],
+	"nebelpass": [43.8, 37.2, 34.9, 33.0, 30.8, 47.2, 55.4],
+	"canyon_aufstieg": [59.1, 52.0, 48.4, 45.8, 43.4, 66.4, 78.1],
+	"gletscherpass": [65.9, 57.1, 53.9, 52.5, 49.2, 69.5, 88.6],
 }
-## How much more time the slower classes get on stages and on mountain roads (power counts more uphill).
-## Measured with the same driver in every car on all tracks.
-const CLASS_PACE: Dictionary = { "E": [1.50, 1.40], "P": [1.90, 1.80], "C": [1.44, 1.33], "B": [1.21, 1.17], "B+": [1.12, 1.12], "A": [1.065, 1.06], "S": [1.0, 1.0] }
+## Bronze, silver and gold as a share of that run.
+const MEDAL_PACE: Array[float] = [1.28, 1.13, 1.0]
 const CHAMP_TIME_MARGIN := 1.04 # clean stages in a row are harder than single best runs
 const CHAMP_RESTARTS := 3 # for all stages of a championship together
 const JOKER_PENALTY := 15.0
 
 static func targets(track_id: String, car_class: String) -> Array:
-	var pace: float = CLASS_PACE[car_class][1 if str(TrackCatalog.by_id(track_id).get("kind", "")) == "hill" else 0]
-	return (TARGETS[track_id] as Array).map(func(t: float) -> float: return roundf(t * pace * 2.0) * 0.5)
+	var best: float = BEST[track_id][CLASSES.find(car_class)]
+	return MEDAL_PACE.map(func(p: float) -> float: return ceilf(best * p * 2.0) * 0.5)
 
 ## For the whole championship or, while it is running, for the first stages of it.
 static func champ_targets(biome: String, car_class: String, stages: int = 99) -> Array:

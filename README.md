@@ -14,7 +14,7 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 
 **Werkstatt:** Eigene Autos umbauen: Lackierungen mit Startnummern und erfundenen Sponsoren, Front, Haube und Dach, Seite mit Wide Body, Heck, Auspuff, Spoiler, Felgen und Hupen. Die Kamera fährt an das jeweilige Teil, Anprobieren kostet nichts. Nichts davon macht schneller, Zeiten bleiben vergleichbar (Teile und Preise in `scripts/car_parts.gd`).
 
-**Autoklassen:** Im Menü wählst du nur die Klasse (C, B, B+, A, S) und fährst dein Lieblingsauto daraus, das du in der **Garage** festlegst. Jede Klasse hat drei gleich schnelle Autos mit eigenem Fahrverhalten (Modelle aus `tools/make_cars.py`) und eigene Zielzeiten, Gold ist also mit jedem Auto möglich. Der **Co-Pilot** sagt Kurven und Hindernisse über Funk an (abschaltbar in den Einstellungen).
+**Autoklassen:** Im Menü wählst du nur die Klasse (C, B, B+, A, S) und fährst dein aktuelles Auto daraus, das du in der **Garage** festlegst. Jede Klasse hat drei gleich schnelle Autos mit eigenem Fahrverhalten (Modelle aus `tools/make_cars.py`) und auf jeder Strecke eigene, per Simulation gemessene Zielzeiten (`scripts/rally_progress.gd`), Gold ist also mit jedem Auto möglich. Der **Co-Pilot** sagt Kurven und Hindernisse über Funk an (abschaltbar in den Einstellungen).
 
 ## Steuerung
 **PC:**
@@ -29,6 +29,8 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 - Rechts: `GAS`, `BRK` (Multi-Touch, manuelles Gas; in der Kurve bremsen = Drift)
 - Über der Lenkung: Hupe
 - Oben rechts: `↺` (Reset), `⏸` (Pause)
+
+**Dev-Modus:** Der Code `DEV` (Einstellungen → Code) blendet überall den Knopf FEEDBACK ein, am PC auch `F8`. Notizen merken sich Strecke, Position und Auto und lassen sich als Text kopieren.
 
 ## Projekt öffnen & exportieren
 1. `project.godot` in **Godot 4.8** öffnen und mit **F5** starten.

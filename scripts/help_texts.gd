@@ -42,13 +42,13 @@ static func pages() -> Array:
 			["Tagesstrecke", "Jeden Tag eine Strecke, die für alle gleich ist. Du kannst sie beliebig oft versuchen."],
 		]],
 		["MÜNZEN", [
-			["Medaillen", "Auf Etappen und Pässen gibt es Bronze, Silber und Gold für Zielzeiten, im Rallye-Cross für die Plätze, im Zufallsmodus für die Entfernung. Während der Fahrt siehst du, welche Medaille noch drin ist. Jede Autoklasse (C, B, B+, A, S) hat eigene Zielzeiten: Auch im FIRTH ist Gold möglich. Die Reihen im Menü zeigen die beste Medaille jeder Etappe und die Medaille jedes Autos auf der gewählten Strecke."],
+			["Medaillen", "Auf Etappen und Pässen gibt es Bronze, Silber und Gold für Zielzeiten, im Rallye-Cross für die Plätze, im Zufallsmodus für die Entfernung. Während der Fahrt siehst du, welche Medaille noch drin ist. Jede Autoklasse (C, B, B+, A, S) hat auf jeder Strecke eigene Zielzeiten: Auch im FIRTH ist Gold möglich. Die Reihen im Menü zeigen die beste Medaille jeder Etappe und die Medaille jedes Autos auf der gewählten Strecke."],
 			["Münzen", "Jede neue Medaille bringt ihre Münze: Bronze zählt %d, Silber %d und Gold %d Punkte. Gold auf Anhieb bringt alle drei. Meisterschaften zahlen doppelt. Danach gibt es für jede Zielankunft eine Bronzemünze." % [v[1], v[2], v[3]]],
-			["Freischaltungen", "Am Anfang sind SCHWEDEN, FIRTH und VALENZA frei. Weitere Modi, Länder und Autos kaufst du im Hauptmenü unter FREISCHALTUNGEN."],
+			["Freischaltungen", "Am Anfang sind SCHWEDEN, FIRTH und VALENZA frei. Weitere Modi, Länder und Autos kaufst du im Hauptmenü unter FREISCHALTUNGEN. Jedes Auto hat dort eine Seite mit Werten und der Geschichte seines Vorbilds."],
 		]],
 		["EXTRAS", [
 			["Musik", "Drei Stücke sind von Anfang an frei. Jeder neue Modus und jedes neue Land bringt ein Musikstück mit, das sofort läuft. Im Rennen laufen alle gemischt, in den Einstellungen kannst du dein Lieblingsstück festlegen."],
-			["Autos", "Vor dem Start wählst du nur die Klasse. Du fährst dann dein Lieblingsauto aus dieser Klasse, das du in der GARAGE aussuchst. Autos einer Klasse sind gleich schnell, fahren sich aber verschieden."],
+			["Autos", "Vor dem Start wählst du nur die Klasse. Du fährst dann dein aktuelles Auto dieser Klasse, das du in der GARAGE aussuchst. Autos einer Klasse sind gleich schnell, fahren sich aber verschieden."],
 			["Werkstatt", "In der GARAGE kommst du zur Werkstatt. Dort kaufst du Lackierungen, Felgen, Spoiler, Anbauteile und Hupen für deine Autos. Anprobieren und Probehupen ist gratis, Felgen gelten für alle Autos. Nichts davon macht das Auto schneller."],
 			["Speichern", "Zeiten, Punkte, Freischaltungen und Umbauten werden auf diesem Gerät gespeichert. Löschst du die Browserdaten, sind sie weg."],
 		]],

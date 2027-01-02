@@ -1,7 +1,7 @@
 class_name Garage
 extends ColorRect
 
-## The own cars on one page. A tap makes a car the favourite of its class: the menu only asks for the class and
+## The own cars on one page. A tap makes a car the current one of its class: the menu only asks for the class and
 ## then drives this one. Locked cars are not listed, a button leads to the page where they are sold.
 
 signal picked(car_idx: int)
@@ -58,7 +58,7 @@ func setup(make_button: Callable, make_label: Callable, stage: Callable) -> void
 
 	_panel = VBoxContainer.new()
 	add_child(_panel)
-	_hint = make_label.call("In jeder Klasse fährst du dein Lieblingsauto. Tippe es an.", 14, BauhausPalette.YELLOW)
+	_hint = make_label.call("Tippe ein Auto an, um es zu fahren. Jede Klasse merkt sich ihr aktuelles Auto.", 14, BauhausPalette.YELLOW)
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_panel.add_child(_hint)
 	_scroll = ScrollContainer.new()
@@ -136,7 +136,7 @@ func _paint(b: Button, idx: int) -> void:
 	var spec := CarCatalog.get_car(idx)
 	var cls := CarCatalog.class_of(idx)
 	var is_fav: bool = Career.favourite(cls, _save) == idx
-	b.text = "%s   %s\n%s" % [cls, spec["name"], "FÄHRST DU JETZT" if idx == _car else ("LIEBLINGSAUTO" if is_fav else "WÄHLEN")]
+	b.text = "%s   %s\n%s" % [cls, spec["name"], "FÄHRST DU JETZT" if idx == _car else ("AKTUELLES AUTO" if is_fav else "WÄHLEN")]
 	var col: Color = spec["tier_col"]
 	var bg := IDLE_COL.lerp(col, 0.55 if idx == _car else (0.24 if is_fav else 0.06))
 	for st: Array in [["normal", 0.0], ["hover", 0.10], ["pressed", -0.08], ["focus", 0.10]]:

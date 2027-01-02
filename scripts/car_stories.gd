@@ -1,0 +1,62 @@
+class_name CarStories
+extends RefCounted
+
+## What the page of a car tells: the real car behind it, its place in rallying and how it drives in the game.
+## The facts in "story" were looked up, not guessed: check them again when changing a number.
+
+const ALL: Dictionary = {
+	"firth_mk2": { "model": "Ford Escort RS1800 (Mk II)", "land": "Großbritannien", "drive": "Heckantrieb",
+		"story": "Der Held der Privatfahrer: einfach, robust, immer quer. Von 1975 bis 1979 gewann der Escort jedes Jahr die britische RAC Rallye, 1979 die Markenwertung. 1981 wurde Ari Vatanen damit Weltmeister, obwohl der Audi quattro schon mitfuhr.",
+		"feel": "Leicht und mit viel Schlupf an der Hinterachse. Das Heck kommt gern und bleibt lange draußen. Ideal, um Driften zu lernen." },
+	"meteora_hf": { "model": "Lancia Stratos HF", "land": "Italien", "drive": "Mittelmotor, Heckantrieb",
+		"story": "Das erste Auto, das von Anfang an nur für den Rallyesport entworfen wurde. Mit V6 von Ferrari und extrem kurzem Radstand holte der Keil 1974, 1975 und 1976 drei Markentitel in Folge.",
+		"feel": "Dreht fast auf der Stelle ein und wirkt nervös. Auf Asphalt eine Waffe, abseits der Straße schnell überfordert." },
+	"pixie_13": { "model": "Mini Cooper S", "land": "Großbritannien", "drive": "Frontantrieb",
+		"story": "David gegen Goliath: Der Winzling gewann 1964, 1965 und 1967 die Rallye Monte Carlo. 1966 lag er ebenfalls vorn, wurde aber wegen seiner Scheinwerfer disqualifiziert.",
+		"feel": "Wenig Kraft, aber die direkteste Lenkung der Klasse. Halte den Schwung, denn jeder Bremser kostet doppelt." },
+	"valenza_hf": { "model": "Lancia Delta HF Integrale", "land": "Italien", "drive": "Allrad",
+		"story": "Das erfolgreichste Rallyeauto seiner Zeit. Der kantige Italiener gewann mit seinen Entwicklungsstufen von 1987 bis 1992 sechs Markentitel nacheinander.",
+		"feel": "Präzise und gutmütig. Lenkt sauber ein, rutscht wenig und kommt mit jedem Belag zurecht." },
+	"bavaro_m": { "model": "BMW M3 (E30)", "land": "Deutschland", "drive": "Heckantrieb",
+		"story": "Eigentlich ein Tourenwagen für die Rundstrecke. 1987 schlug er auf Korsika trotzdem die Allradler: Bernard Béguin holte den einzigen WM-Laufsieg des M3, zugleich den ersten für das Team Prodrive.",
+		"feel": "Fühlt sich auf Asphalt zu Hause und lässt sich schön mit dem Gas lenken. Auf losem Boden brauchst du Geduld." },
+	"falke_gt": { "model": "VW Golf GTI 16V", "land": "Deutschland", "drive": "Frontantrieb",
+		"story": "Der Alltagsheld: Kenneth Eriksson wurde 1986 mit dem Golf Weltmeister der seriennahen Gruppe A. 1987 gewann er sogar die harte Rallye Elfenbeinküste.",
+		"feel": "Zieht sich an den Vorderrädern aus der Kurve und bleibt dabei ruhig. Driftet kaum, verzeiht dafür viel." },
+	"sapporo_b22": { "model": "Subaru Impreza 22B", "land": "Japan", "drive": "Allrad",
+		"story": "Blau, Gold und Boxer-Sound: Der Impreza machte Colin McRae 1995 zum Weltmeister und Subaru von 1995 bis 1997 dreimal zum Markenmeister. Das Sondermodell 22B feierte genau das.",
+		"feel": "König auf Schotter und im Wasser. Schiebt beim Einlenken etwas, beschleunigt dann aber auf jedem Boden." },
+	"hayate_evo": { "model": "Mitsubishi Lancer Evolution", "land": "Japan", "drive": "Allrad",
+		"story": "Der große Rivale des Impreza. Tommi Mäkinen gewann mit dem „Evo“ von 1996 bis 1999 vier Fahrertitel in Folge, 1998 kam der Markentitel dazu.",
+		"feel": "Lenkt messerscharf ein und hat viel Traktion. Will präzise gefahren werden und mag keine langen Drifts." },
+	"lyonne": { "model": "Peugeot 206 WRC", "land": "Frankreich", "drive": "Allrad",
+		"story": "Klein, kurz und überlegen: Mit dem 206 WRC kehrte Peugeot an die Spitze zurück. Drei Markentitel von 2000 bis 2002, dazu zwei Fahrertitel für Marcus Grönholm.",
+		"feel": "Bleibt auch auf schlechtem Boden ruhig und verliert kaum Traktion. Ein sicherer Begleiter für enge Schotterwege." },
+	"alpen_4s": { "model": "Audi quattro", "land": "Deutschland", "drive": "Allrad",
+		"story": "Das Auto, das alles veränderte: Der quattro brachte Turbo und Allradantrieb an die Spitze. Michèle Mouton gewann damit 1981 als erste Frau einen WM-Lauf, 1982 und 1984 folgten die Markentitel.",
+		"feel": "Brachialer Schub, aber schwer um die Nase. Früh bremsen, früh querstellen und dann Vollgas." },
+	"zuffen_rs": { "model": "Porsche 911 SC RS", "land": "Deutschland", "drive": "Heckmotor, Heckantrieb",
+		"story": "Der 911 gewann schon 1968 und 1978 die Rallye Monte Carlo. Den leichten SC RS baute Porsche 1984 in Kleinserie für die Gruppe B. Henri Toivonen wurde damit Zweiter der Europameisterschaft.",
+		"feel": "Der Motor sitzt hinter der Achse: Gehst du in der Kurve vom Gas, schwenkt das Heck herum. Schwierig, aber herrlich im Drift." },
+	"torino_37": { "model": "Lancia Rally 037", "land": "Italien", "drive": "Mittelmotor, Heckantrieb",
+		"story": "Der letzte Sieger alter Schule: 1983 schlug der 037 die Allrad-Audis und holte den Markentitel. Seitdem hat das kein Auto mit nur einer Antriebsachse mehr geschafft.",
+		"feel": "Hängt spontan am Gas und wechselt zackig die Richtung. Auf Asphalt stark, auf Schotter ein Tanz." },
+	"monza_b4": { "model": "Lancia Delta S4", "land": "Italien", "drive": "Mittelmotor, Allrad",
+		"story": "Kompressor und Turbo zugleich: Der S4 gewann 1985 gleich bei seinem WM-Debüt, der RAC Rallye. Er steht für den Wahnsinn der Gruppe B, die nach schweren Unfällen Ende 1986 endete.",
+		"feel": "Das stärkste Auto im Spiel. Schiebt ohne Pause, bremst am besten und verlangt schnelle Hände." },
+	"firth_rs2": { "model": "Ford RS200", "land": "Großbritannien", "drive": "Mittelmotor, Allrad",
+		"story": "Von Grund auf für die Gruppe B gebaut, aber zu spät fertig. In seiner einzigen WM-Saison 1986 blieb ein dritter Platz in Schweden das beste Ergebnis. Dann wurde die Klasse verboten.",
+		"feel": "Ausgewogen und auf Schotter das beste Auto der Klasse S. Hier bekommt es die Karriere, die es nie hatte." },
+	"lyonne_t": { "model": "Peugeot 205 Turbo 16", "land": "Frankreich", "drive": "Mittelmotor, Allrad",
+		"story": "Der Meister der Gruppe B: Marken- und Fahrertitel 1985 mit Timo Salonen und 1986 mit Juha Kankkunen. Danach gewann der Kleine aus Frankreich noch zweimal die Rallye Dakar.",
+		"feel": "Kompakt und bissig. Lenkt sehr direkt ein und zieht dich mit Gewalt wieder heraus." },
+	"e_scooter": { "model": "Leihroller aus der Innenstadt", "land": "Gehweg", "drive": "Nabenmotor",
+		"story": "Keine Rallye-Erfolge, dafür mehrere Verwarnungen. Die Gruppe B hat ihn nie eingeladen.", "feel": "Wendig, leise und völlig ungeeignet für Schotter." },
+	"pony_mucki": { "model": "Shetlandpony", "land": "Schottland", "drive": "Allhuf",
+		"story": "Seine Vorfahren zogen Karren auf den Shetlandinseln. Mucki zieht lieber in die Ferne.", "feel": "Läuft fast von allein und hält sich gern an den Weg." },
+	"pony_macki": { "model": "Shetlandpony, schlecht gelaunt", "land": "Schottland", "drive": "Allhuf mit Feuer",
+		"story": "Gleiche Insel, anderer Charakter. Woher die Feuerspur kommt, fragt besser niemand.", "feel": "Läuft fast von allein, nur mit mehr Nachdruck." },
+}
+
+static func of(id: String) -> Dictionary:
+	return ALL.get(id, { "model": "–", "land": "–", "drive": "–", "story": "", "feel": "" })

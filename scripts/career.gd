@@ -12,7 +12,7 @@ const RANDOM_STEPS: Array[float] = [1.0 / 3.0, 2.0 / 3.0, 1.0] # part of a rando
 const CATEGORIES: Array[Dictionary] = [
 	{ "id": "mode", "title": "MODI", "info": "Münzen gibt es in jedem Modus: Bronze zählt {1}, Silber {2}, Gold {3} Punkte." },
 	{ "id": "biome", "title": "STRECKEN", "info": "Jedes Land bringt fünf Etappen und eine Meisterschaft mit." },
-	{ "id": "car", "title": "FAHRZEUGE", "info": "Medaillen kannst du mit jedem Auto sammeln. Ein Auto genügt, um in seiner Klasse zu starten." },
+	{ "id": "car", "title": "FAHRZEUGE", "info": "Tippe ein Auto an: Werte, Vorbild und Fahrverhalten. Ein Auto genügt, um in seiner Klasse zu starten." },
 	{ "id": "look", "title": "AUSSEHEN", "info": "Umbauten und Hupen aus der Werkstatt. Wähle ein Auto, um es umzubauen." },
 	{ "id": "tune", "title": "MUSIK", "info": "Drei Stücke sind von Anfang an frei, jeder Modus und jedes Land bringt eins mit. Antippen spielt sie ab." },
 ]
