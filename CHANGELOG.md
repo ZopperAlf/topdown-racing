@@ -1,5 +1,11 @@
 # Changelog
 
+## Drift frei lenkbar, Medaillenzeiten nach echten Fahrten (2027-01-02)
+
+- **Drift:** Während des Drifts lenkt man frei in beide Richtungen. Er endet mit dem Schub, wenn man das Gas noch einmal kurz loslässt und wieder drückt (oder `Space` / `Shift`). Langes Gaswegnehmen, Bremsen, ein harter Aufprall oder 1,5 Sekunden Geradeausfahrt beenden ihn ohne Schub.
+- **Gold ist deutlich schwerer:** Die gemessenen Zeiten der Simulation waren zu langsam. Echte Bestzeiten auf 19 Etappen geben jetzt pro Strecke vor, wie schnell Gold sein muss, umgerechnet auf alle Klassen (`DRIVEN` in `scripts/rally_progress.gd`). Klasse C hat eigene Werte aus 20 lockeren Fahrten, Gold liegt dort etwa 3 % darunter (`DRIVEN_C`). Erntestraße und die vier Pässe nutzen den Durchschnitt.
+- Silber erlaubt jetzt 15 % und Bronze 35 % mehr Zeit als Gold, damit der Einstieg machbar bleibt. Die Ponys behalten ihre Zeiten, verdiente Medaillen bleiben.
+
 ## Neuer Drift, Dev-Modus schreibt Zeiten mit, Bestzeiten auf null (2027-01-02)
 
 - **Neuer Drift:** In der Kurve das Gas ganz kurz loslassen und wieder drücken. Er hält, solange Gas und Lenkung gehalten werden, der Winkel folgt der Lenkung. Damit ist der Turbo am Handy nur mit GAS und Lenkung erreichbar. Vorher endete ein Drift fast immer, bevor die erste Stufe voll war. Der Schub danach ist bewusst klein (`DRIFT_PUSH` und `DRIFT_SHARE` in `scripts/car_controller.gd`).

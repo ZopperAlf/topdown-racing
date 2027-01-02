@@ -39,14 +39,17 @@ const CLIMB_PUNCH := 1.35 # pull out of hairpins on mountain roads, fades out wi
 const COOL_DOWN_SPEED := 19.0
 const CLIMB_LOSS := 0.7 # share of that on mountain roads
 const TIER1_TIME := 0.72
-## Drift without the brake: lift the gas for a moment and press it again while steering. It lasts as long as gas and steering are held.
-const LIFT_MAX := 0.30 # s without gas that still count as a short lift, longer is just slowing down
+## Drift without the brake: lift the gas for a moment and press it again while steering. The car can then be steered freely,
+## to both sides. The same short lift ends the drift and pays the push; every other end pays nothing.
+const LIFT_MAX := 0.35 # s without gas that still count as a short lift, longer is just slowing down
 const LIFT_ARMED := 0.35 # s after it in which the steering may follow
-const LIFT_HOLD := 0.30 # s without steering or gas before the drift ends, so that a thumb can change sides
+const LIFT_MIN := 0.30 # s a drift lasts at least, a hasty double tap does not end it at once
+const LIFT_END := 8.5 # m/s forwards, slower than this it is over
+const LIFT_STRAIGHT := 1.5 # s of driving straight on after which the drift is over
 ## Push after a drift of the player, [seconds, kick in m/s] per step: a small reward, not a second engine.
 const DRIFT_PUSH: Array[Array] = [[0.30, 0.5], [0.50, 1.0]]
 const DRIFT_SHARE := 0.15
-const LIFT_FROM := 12.5 # m/s, about 60 km/h
+const LIFT_FROM := 12.0 # m/s, about 60 km/h
 const TIER2_TIME := 1.60
 
 var car_index: int = 0
@@ -109,6 +112,8 @@ var lift_drift: bool = false
 var _lift_t: float = 0.0
 var _lift_armed: float = 0.0
 var _lift_loose: float = 0.0
+var _lift_age: float = 0.0
+var _lift_exit: int = 0 # until the grip is back: 1 = ended with the push, 2 = without
 var drift_blend: float = 0.0
 var visual_slip: float = 0.0
 var boost_timer: float = 0.0
@@ -680,6 +685,7 @@ func reset_to_grid(slot_index: int) -> void:
 	drift_tier = 0
 	brake_drift_hold = 0.0
 	lift_drift = false
+	_lift_exit = 0
 	_lift_t = 0.0
 	_lift_armed = 0.0
 	drift_blend = 0.0
@@ -763,6 +769,7 @@ func reset_to_track(silent: bool = false) -> void:
 	drift_tier = 0
 	brake_drift_hold = 0.0
 	lift_drift = false
+	_lift_exit = 0
 	_lift_t = 0.0
 	_lift_armed = 0.0
 	drift_blend = 0.0
@@ -803,6 +810,8 @@ func apply_impact(impulse_vec: Vector3, intensity: float, trigger_tumble: bool, 
 
 	if trigger_tumble and not crashing:
 		crashing = true
+		if lift_drift:
+			_end_lift(2)
 		crash_out_of_bounds = out_bounds
 		crash_timer = 1.15 if out_bounds else 0.95
 		drifting = false
@@ -886,7 +895,7 @@ func _physics_process(delta: float) -> void:
 				throttle = Input.get_action_strength("accelerate")
 				want_brake = Input.is_action_pressed("brake")
 				steer = Input.get_action_strength("steer_left") - Input.get_action_strength("steer_right")
-				_watch_lift(throttle, steer, delta)
+				_watch_lift(throttle, steer, want_brake, delta)
 				_help_straighten(steer, delta)
 	elif finished and not track.is_rally_stage:
 		_cool_speed = move_toward(_cool_speed, COOL_DOWN_SPEED, 6.0 * delta)
@@ -926,30 +935,41 @@ func _run_pony(steer: float, delta: float) -> void:
 	velocity = get_forward_vec() * velocity.length() # never slides
 	spin_vel = 0.0
 
-func _watch_lift(throttle: float, steer: float, delta: float) -> void:
+func _watch_lift(throttle: float, steer: float, want_brake: bool, delta: float) -> void:
 	_lift_armed = maxf(_lift_armed - delta, 0.0)
+	var tapped: bool = Input.is_action_just_pressed("drift") # the key does the same at once
 	if throttle < 0.25:
 		_lift_t += delta
 	else:
-		if _lift_t > 0.0 and _lift_t <= LIFT_MAX:
-			_lift_armed = LIFT_ARMED
+		tapped = tapped or (_lift_t > 0.0 and _lift_t <= LIFT_MAX)
 		_lift_t = 0.0
-	if Input.is_action_just_pressed("drift"): # the key does the same at once
-		_lift_armed = LIFT_ARMED
 	if lift_drift:
-		var held: bool = throttle >= 0.25 and steer * drift_dir > 0.15
-		_lift_loose = 0.0 if held else _lift_loose + delta
-		if _lift_loose > LIFT_HOLD or airborne or velocity.dot(get_forward_vec()) < 10.0:
-			lift_drift = false
-	elif _lift_armed > 0.0 and absf(steer) > 0.28 and not airborne and velocity.dot(get_forward_vec()) > LIFT_FROM:
+		_lift_loose = _lift_loose + delta if absf(steer) < 0.15 and absf(_drift_angle()) < 0.12 else 0.0
+		_lift_age += delta
+		if tapped and _lift_age > LIFT_MIN:
+			_end_lift(1)
+		elif _lift_t > LIFT_MAX or _lift_loose > LIFT_STRAIGHT or want_brake or airborne or velocity.dot(get_forward_vec()) < LIFT_END:
+			_end_lift(2)
+		elif absf(steer) > 0.28:
+			drift_dir = signf(steer)
+		return
+	if tapped:
+		_lift_armed = LIFT_ARMED
+	if _lift_armed > 0.0 and absf(steer) > 0.28 and not airborne and not want_brake and velocity.length() > LIFT_FROM and velocity.dot(get_forward_vec()) > LIFT_END:
 		lift_drift = true
 		drift_dir = signf(steer)
+		_lift_exit = 0
 		_lift_armed = 0.0
 		_lift_loose = 0.0
+		_lift_age = 0.0
 
-## How far the nose points into the turn, away from where the car is going.
+func _end_lift(how: int) -> void:
+	lift_drift = false
+	_lift_exit = how
+
+## How far the nose points away from where the car is going, positive = to the left.
 func _drift_angle() -> float:
-	return atan2(velocity.dot(get_right_vec()) * drift_dir, maxf(velocity.dot(get_forward_vec()), 0.1))
+	return atan2(velocity.dot(get_right_vec()), maxf(velocity.dot(get_forward_vec()), 0.1))
 
 func _help_straighten(steer: float, delta: float) -> void:
 	if not DriveAssist.is_enabled() or airborne or drifting or Input.is_action_pressed("drift") or speed < 6.0:
@@ -1177,6 +1197,10 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		brake_drift_hold = 0.0
 		drift_blend = move_toward(drift_blend, 0.9, delta * 4.0)
 	elif braking_in_turn:
+		if _lift_exit == 2: # braked out of it: a brake drift fills its own bar from zero
+			drift_charge = 0.0
+			drift_tier = 0
+		_lift_exit = 0
 		brake_drift_hold = 0.36
 		drift_dir = signf(steer)
 		drift_blend = move_toward(drift_blend, 1.0, delta * 2.2)
@@ -1196,13 +1220,15 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 		drift_blend = move_toward(drift_blend, target_rec, delta * 1.9)
 
 	var natural_slide: bool = (not airborne and fwd_speed > 11.5 and (lat_speed_now > 4.6 or steer_load > 0.62))
-	var keep_drift: bool = not airborne and fwd_speed > 10.0 and drift_blend > 0.34
+	if drift_blend <= 0.34 and not lift_drift and not drifting:
+		_lift_exit = 0
+	var keep_drift: bool = not airborne and fwd_speed > (LIFT_END if lift_drift else 10.0) and drift_blend > 0.34 and _lift_exit == 0
 	if keep_drift:
 		if not drifting:
 			drifting = true
 			drift_dir = signf(steer) if absf(steer) > 0.1 else drift_dir
 		if lift_drift: # only a car that really slides fills the bar
-			drift_charge += delta * 1.15 * clampf(_drift_angle() / 0.30, 0.0, 1.0)
+			drift_charge += delta * 1.15 * clampf(absf(_drift_angle()) / 0.30, 0.0, 1.0)
 		else:
 			drift_charge += delta * (0.70 + 0.55 * absf(steer)) * drift_blend
 		var new_tier := 0
@@ -1215,7 +1241,9 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 			drift_tier_reached.emit(self, drift_tier)
 	else:
 		if drifting:
-			if drift_tier > 0 and is_player and not is_ai:
+			if _lift_exit == 2:
+				pass # not ended by the player
+			elif drift_tier > 0 and is_player and not is_ai:
 				var push: Array = DRIFT_PUSH[drift_tier - 1]
 				if boost_timer <= 0.0:
 					boost_share = DRIFT_SHARE
@@ -1242,7 +1270,8 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	var peak_drift_mult := lerpf(1.0, car_drift_steer_mult, 0.72)
 	var air_steer_mult := 0.22 if airborne else lerpf(base_steer_mult, peak_drift_mult, drift_blend)
 	if lift_drift: # the angle follows the steering and stops before the car spins round
-		turn_input *= clampf((0.26 + 0.38 * absf(steer_inertia) - _drift_angle()) / 0.22, 0.0, 1.0)
+		turn_input = steer_inertia
+		turn_input *= clampf((0.26 + 0.38 * absf(steer_inertia) - _drift_angle() * signf(steer_inertia)) / 0.22, 0.0, 1.0)
 	if not crashing:
 		heading += turn_input * car_steer_rate * speed_factor * air_steer_mult * rev_sign * lerpf(1.0, wheel_load, 0.4) * delta
 	if not airborne and not crashing and not finished and fwd_speed > 9.0 and not lift_drift:
@@ -1442,7 +1471,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 					apply_impact(bounce_imp, clampf(impact_spd / 14.0, 0.25, 1.3), severe, false)
 				if drifting and impact_spd > 7.5:
 					drifting = false
-					lift_drift = false
+					_end_lift(2)
 					drift_charge = 0.0
 					drift_tier = 0
 
@@ -1476,7 +1505,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 						apply_impact(push_n * minf(imp_p * 0.38, 8.0), clampf(imp_p / 11.0, 0.35, 1.45), severe_p, false)
 					if drifting and imp_p > 6.5:
 						drifting = false
-						lift_drift = false
+						_end_lift(2)
 						drift_charge = 0.0
 						drift_tier = 0
 

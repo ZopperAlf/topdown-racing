@@ -38,14 +38,70 @@ const BEST: Dictionary = {
 	"canyon_aufstieg": [59.1, 52.0, 48.4, 45.8, 43.4, 66.4, 78.1],
 	"gletscherpass": [65.9, 57.1, 53.9, 52.5, 49.2, 69.5, 88.6],
 }
-## Bronze, silver and gold as a share of that run.
-const MEDAL_PACE: Array[float] = [1.28, 1.13, 1.0]
+## Share of that run a good player needs, from the best times of a real one on 18 tracks. The others have the average.
+const DRIVEN: Dictionary = {
+	"nordic_valley": 0.859,
+	"erntestrasse": 0.902,
+	"muehlenwinkel": 0.916,
+	"huegelland": 0.858,
+	"sonnwend": 0.922,
+	"farnpfad": 0.863,
+	"monsunpiste": 0.926,
+	"schlammgraben": 0.846,
+	"pine_ridge": 0.880,
+	"donnerwald": 0.942,
+	"duenenweg": 0.859,
+	"salzpfanne": 0.880,
+	"schlangenschlucht": 0.807,
+	"amber_canyon": 0.919,
+	"samum": 0.893,
+	"winterdorf": 0.878,
+	"eissee": 0.879,
+	"eislabyrinth": 0.904,
+	"fjord_hairpins": 0.864,
+	"polarnacht": 0.934,
+	"waldpass": 0.902,
+	"nebelpass": 0.902,
+	"canyon_aufstieg": 0.902,
+	"gletscherpass": 0.902,
+}
+## The same for class C, from twenty relaxed runs in it: gold lies about 3 % below them.
+const DRIVEN_C: Dictionary = {
+	"nordic_valley": 0.911,
+	"erntestrasse": 0.956,
+	"muehlenwinkel": 0.967,
+	"huegelland": 0.863,
+	"sonnwend": 0.946,
+	"farnpfad": 0.863,
+	"monsunpiste": 0.982,
+	"schlammgraben": 0.877,
+	"pine_ridge": 0.880,
+	"donnerwald": 0.997,
+	"duenenweg": 0.859,
+	"salzpfanne": 0.880,
+	"schlangenschlucht": 0.807,
+	"amber_canyon": 0.919,
+	"samum": 0.893,
+	"winterdorf": 0.904,
+	"eissee": 0.905,
+	"eislabyrinth": 0.931,
+	"fjord_hairpins": 0.890,
+	"polarnacht": 0.962,
+	"waldpass": 0.929,
+	"nebelpass": 0.929,
+	"canyon_aufstieg": 0.929,
+	"gletscherpass": 0.929,
+}
+## Bronze, silver and gold as a share of all three together.
+const MEDAL_PACE: Array[float] = [1.35, 1.15, 1.0]
 const CHAMP_TIME_MARGIN := 1.04 # clean stages in a row are harder than single best runs
 const CHAMP_RESTARTS := 3 # for all stages of a championship together
 const JOKER_PENALTY := 15.0
 
 static func targets(track_id: String, car_class: String) -> Array:
 	var best: float = BEST[track_id][CLASSES.find(car_class)]
+	if car_class != "P":
+		best *= float(DRIVEN_C[track_id] if car_class == "C" else DRIVEN[track_id])
 	return MEDAL_PACE.map(func(p: float) -> float: return ceilf(best * p * 2.0) * 0.5)
 
 ## For the whole championship or, while it is running, for the first stages of it.

@@ -9,13 +9,13 @@ static func pages() -> Array:
 	return [
 		["FAHREN", [
 			["Start", "Gib schon vor der Ampel dosiert Gas und halte die Nadel im grünen Bereich. Bei LOS kurz loslassen und neu Gas geben: Das gibt Extra-Schub. Überdrehst du, drehen die Räder durch."],
-			["Drift und Turbo", "Fahre mindestens 60 km/h, lenke in die Kurve, lass GAS ganz kurz los und drücke es gleich wieder. Halte GAS und Lenkung: Gelbe Funken sind Turbo Stufe 1, blaue Stufe 2. Lass die Lenkung los, dann kommt ein kleiner Schub. Ein harter Aufprall löscht ihn."],
+			["Drift und Turbo", "Fahre mindestens 60 km/h, lenke in die Kurve, lass GAS ganz kurz los und drücke es gleich wieder. Im Drift lenkst du frei weiter. Gelbe Funken sind Turbo Stufe 1, blaue Stufe 2. Lass GAS noch einmal kurz los und drücke es wieder: Der Drift endet mit einem kleinen Schub. Bremsen oder ein harter Aufprall löschen ihn."],
 			["Untergrund", "Asphalt hat am meisten Halt, Eis und Pfützen am wenigsten. Matsch, Bäche und Verwehungen bremsen. Beim Tacho steht, worauf du gerade fährst."],
 			["Ansagen", "Oben erscheint, was als Nächstes kommt: Kurven, Sprünge, Bäche und Hindernisse. Rot heißt: stark bremsen. Der Co-Pilot sagt es dir auch über Funk, abschalten kannst du ihn in den Einstellungen."],
 		]],
 		["STEUERUNG", [
 			["Tastatur", "WASD oder Pfeile: fahren und lenken  ·  Leertaste oder Umschalt: Drift\nH: Hupe  ·  R: zurück auf die Strecke  ·  Esc: Pause"],
-			["Handy", "Links lenken, du kannst den Daumen zwischen den Pfeilen schieben. Rechts GAS und BRK. Zum Driften in der Kurve GAS kurz loslassen und wieder drücken. Über der Lenkung sitzt die Hupe, oben rechts zurücksetzen und Pause."],
+			["Handy", "Links lenken, du kannst den Daumen zwischen den Pfeilen schieben. Rechts GAS und BRK. Drift: in der Kurve GAS kurz loslassen und wieder drücken, zum Beenden genauso. Über der Lenkung sitzt die Hupe, oben rechts zurücksetzen und Pause."],
 			["Fahrhilfe", "Kurzes Antippen der Lenkung richtet das Auto gerade zur Strecke aus. An und aus in den Einstellungen."],
 			["Schlittern", "Unter Gas kommt das Heck in der Kurve herum. Lenke gegen oder geh kurz vom Gas. FIRTH, ALPEN und MONZA sind am wildesten, SAPPORO und VALENZA am gutmütigsten."],
 			["Controller", "Gamepads funktionieren auch. Im Menü wählst du mit Steuerkreuz und A, zurück geht es mit B. Gehupt wird mit R1."],

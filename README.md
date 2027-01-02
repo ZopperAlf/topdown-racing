@@ -14,12 +14,12 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 
 **Werkstatt:** Eigene Autos umbauen: Lackierungen mit Startnummern und erfundenen Sponsoren, Front, Haube und Dach, Seite mit Wide Body, Heck, Auspuff, Spoiler, Felgen und Hupen. Die Kamera fährt an das jeweilige Teil, Anprobieren kostet nichts. Nichts davon macht schneller, Zeiten bleiben vergleichbar (Teile und Preise in `scripts/car_parts.gd`).
 
-**Autoklassen:** Im Menü wählst du nur die Klasse (C, B, B+, A, S) und fährst dein aktuelles Auto daraus, das du in der **Garage** festlegst. Jede Klasse hat drei gleich schnelle Autos mit eigenem Fahrverhalten (Modelle aus `tools/make_cars.py`) und auf jeder Strecke eigene, per Simulation gemessene Zielzeiten (`scripts/rally_progress.gd`), Gold ist also mit jedem Auto möglich. Der **Co-Pilot** sagt Kurven und Hindernisse über Funk an (abschaltbar in den Einstellungen).
+**Autoklassen:** Im Menü wählst du nur die Klasse (C, B, B+, A, S) und fährst dein aktuelles Auto daraus, das du in der **Garage** festlegst. Jede Klasse hat drei gleich schnelle Autos mit eigenem Fahrverhalten (Modelle aus `tools/make_cars.py`) und auf jeder Strecke eigene, gemessene Zielzeiten (`scripts/rally_progress.gd`), Gold ist also mit jedem Auto möglich. Der **Co-Pilot** sagt Kurven und Hindernisse über Funk an (abschaltbar in den Einstellungen).
 
 ## Steuerung
 **PC:**
 - `WASD` / `Pfeiltasten` — Fahren & Menü-Navigation
-- Gas in der Kurve ganz kurz loslassen und wieder drücken (oder `Space` / `Shift`) — Drift & Drift-Boost aufladen
+- Gas in der Kurve ganz kurz loslassen und wieder drücken (oder `Space` / `Shift`) — Drift starten, frei weiterlenken, noch einmal genauso — Drift mit Boost beenden
 - `H` — Hupe (Controller: R1)
 - `R` — Auto zurück auf die Strecke setzen
 - `Esc` — Pause / Menü
