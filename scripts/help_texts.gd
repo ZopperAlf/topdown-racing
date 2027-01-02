@@ -8,7 +8,7 @@ static func pages() -> Array:
 	var v: Array[int] = Career.COIN_VALUES
 	return [
 		["FAHREN", [
-			["Start", "Gib schon vor der Ampel dosiert Gas und halte die Nadel im grünen Bereich. Bei LOS kurz loslassen und neu Gas geben: Das gibt Extra-Schub. Überdrehst du, drehen die Räder durch."],
+			["Start", "Halte die Nadel vor der Ampel mit dosiertem Gas im grünen Bereich. Bei LOS kurz loslassen und neu Gas geben: Das gibt Extra-Schub. Wer nur gedrückt hält, fährt später und ohne Schub los."],
 			["Drift und Turbo", "Fahre mindestens 60 km/h, lenke in die Kurve, lass GAS ganz kurz los und drücke es gleich wieder. Im Drift lenkst du frei weiter. Gelbe Funken sind Turbo Stufe 1, blaue Stufe 2. Lass GAS noch einmal kurz los und drücke es wieder: Der Drift endet mit einem kleinen Schub. Bremsen oder ein harter Aufprall löschen ihn."],
 			["Untergrund", "Asphalt hat am meisten Halt, Eis und Pfützen am wenigsten. Matsch, Bäche und Verwehungen bremsen. Beim Tacho steht, worauf du gerade fährst."],
 			["Ansagen", "Oben erscheint, was als Nächstes kommt: Kurven, Sprünge, Bäche und Hindernisse. Rot heißt: stark bremsen. Der Co-Pilot sagt es dir auch über Funk, abschalten kannst du ihn in den Einstellungen."],

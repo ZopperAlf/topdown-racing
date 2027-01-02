@@ -98,6 +98,8 @@ var countdown_step: int = -1
 var _launch_rpm: float = 0.08
 var _launch_rpm_at_go: float = 0.08
 var _waiting_for_fresh_gas: bool = false
+const LAUNCH_TIME := 1.6 # s after green until the car is released in any case
+const LAUNCH_HELD_GO := 0.6 # s left of it when a car with the gas held all the time drives off
 var _launch_timeout: float = 0.0
 var _launch_evaluated: bool = false
 var _launch_sweet_min: float = 0.68
@@ -118,6 +120,8 @@ var _time_tick: int = 0 # last full second heard, for the closing countdown
 var _rally_cam_target: Vector3 = Vector3.ZERO
 const STANDARD_TUNES := { "rally": "SCHOTTERPISTE", "race": "ERSTE KURVE" }
 var _lamps_warm: bool = false
+var is_soft_start: bool = OS.has_feature("web")
+var _soft_start: SoftStart
 var _is_warming: bool = false # _prewarm() has just begun
 var _reveal_wait: int = 0 # frames before it begins: the camera stays at the car until _prewarm() has drawn everything
 var _reveal_t: float = -1.0 # >= 0: the title card of a new country is on, the camera flies back along the road to the car
@@ -268,7 +272,13 @@ func _ready() -> void:
 			if _dev_overlay.has_method("setup"):
 				_dev_overlay.call("setup", self)
 
+	_lamps_warm = is_soft_start # comes at the end of it
 	_enter_attract_menu()
+	if is_soft_start:
+		_soft_start = SoftStart.begin(self)
+		_soft_start.done.connect(func():
+			if state == GameState.MENU and not _is_loading and not cars.is_empty():
+				_warm_lamps(true))
 
 func _setup_gamepad_bindings() -> void:
 	if not InputMap.has_action("horn"):
@@ -1132,6 +1142,7 @@ func _light_mountain() -> void:
 func _sync_puddle_sky() -> void:
 	if track != null and sky_mat != null:
 		track.set_sky_look(sky_mat.sky_top_color, sky_mat.sky_horizon_color, 1.0 if weather == "rain" or weather == "storm" else 0.0)
+		track.set_night(time_of_day == "night")
 
 func set_time_of_day(preset: String) -> void:
 	time_of_day = preset
@@ -1377,8 +1388,11 @@ func _spawn_cars(attract: bool) -> void:
 			c.rivals = cars.duplicate()
 	_sync_headlights()
 	if attract and not _lamps_warm: # lamps and beams of the night, so that the switch in the menu does not stutter
-		_lamps_warm = true
-		Prewarm.run(self, [cars[0]._headlights_root], [camera.global_position - camera.global_basis.z * 30.0])
+		_warm_lamps(false)
+
+func _warm_lamps(one_by_one: bool) -> void:
+	_lamps_warm = true
+	Prewarm.run(self, [cars[0]._headlights_root], [camera.global_position - camera.global_basis.z * 30.0], one_by_one)
 
 func _enter_attract_menu() -> void:
 	state = GameState.MENU
@@ -1559,6 +1573,8 @@ func _on_menu_mode_opened(for_mode: int) -> void:
 
 func _begin_session_async() -> void:
 	get_tree().paused = false
+	if is_instance_valid(_soft_start):
+		_soft_start.finish()
 	_apply_track_conditions()
 	var spec := _current_spec()
 	active_endurance_seed = int(spec.get("seed", active_endurance_seed))
@@ -1868,7 +1884,7 @@ func _process(delta: float) -> void:
 				run_share.count_start(track_id)
 			_launch_rpm_at_go = _launch_rpm
 			_launch_evaluated = false
-			_launch_timeout = 1.60
+			_launch_timeout = LAUNCH_TIME
 			# Player MUST press forward FRESH on Green to launch!
 			_waiting_for_fresh_gas = (thr_cd > 0.30)
 			if player_car.pony != "": # off it goes, no starting trick needed
@@ -1903,7 +1919,17 @@ func _process(delta: float) -> void:
 				_launch_rpm = maxf(_launch_rpm - 0.38 * delta, 0.08)
 				player_car.set_revving_at_line(_launch_rpm, delta)
 				hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "LOSLASSEN & NEU GAS!", BauhausPalette.YELLOW)
-				if thr_go < 0.18:
+				if _launch_timeout <= LAUNCH_HELD_GO: # gas simply held: off it goes, only without the boost
+					_waiting_for_fresh_gas = false
+					_launch_evaluated = true
+					player_car.controls_enabled = true
+					hud.show_countdown_lights(3, true, "LOS!")
+					hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "OHNE EXTRA-SCHUB", BauhausPalette.CREAM)
+					get_tree().create_timer(0.80).timeout.connect(func():
+						if state == GameState.RACING:
+							hud.fade_out_countdown()
+					)
+				elif thr_go < 0.18:
 					_waiting_for_fresh_gas = false
 					hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "JETZT GAS!", Color("#27EE7A"))
 			elif thr_go > 0.32 or _launch_timeout <= 0.0:

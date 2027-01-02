@@ -980,12 +980,12 @@ func _build_menu() -> void:
 
 	_car_stat_labels.clear()
 	_car_stat_bars.clear()
-	var stat_names: Array[String] = ["SPEED", "BESCHL.", "GRIP", "OFFROAD"]
+	var stat_names: Array[String] = ["TEMPO", "BESCHLEUNIGUNG", "LENKUNG", "GELÄNDE"]
 	for sn: String in stat_names:
 		var svb := VBoxContainer.new()
 		svb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		svb.add_theme_constant_override("separation", 3)
-		var sl := _make_label(sn, 10, Color(0.92, 0.88, 0.80, 0.72))
+		var sl := _make_label(sn, 12, Color(0.92, 0.88, 0.80, 0.72))
 		var sb_bar := ProgressBar.new()
 		sb_bar.max_value = 100.0
 		sb_bar.show_percentage = false
@@ -2666,6 +2666,7 @@ func _rebuild_preview_car(spec: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	cards.in_menu = _menu_root != null and _menu_root.visible
+	cards.tune_top = _climb_profile.position.y + _climb_profile.size.y + 10.0 if _climb_profile.visible else 0.0
 	if _menu_input_guard > 0.0:
 		_menu_input_guard = maxf(_menu_input_guard - delta, 0.0)
 	if _joy_nav_dir != Vector2.ZERO:
@@ -3371,7 +3372,7 @@ func _apply_responsive_layout() -> void:
 
 	# Step 2: options card
 	_set_fs(_stage_hdr_lbl, 26 if is_port else (16 if is_mob else 11))
-	_set_fs(_stage_best_lbl, 26 if is_port else (16 if is_mob else 11))
+	_set_fs(_stage_best_lbl, 26 if is_port else (16 if is_mob else 14))
 	_set_fs(_stage_desc_lbl, 25 if is_port else (16 if is_mob else 11))
 	for mi in range(3):
 		_set_fs(_medal_lbls[mi], 27 if is_port else (17 if is_mob else 12))
@@ -3421,7 +3422,7 @@ func _apply_responsive_layout() -> void:
 	if _car_stats_grid:
 		_car_stats_grid.columns = 2
 	for sl: Label in _car_stat_labels:
-		_set_fs(sl, 22 if is_port else (14 if is_mob else 10))
+		_set_fs(sl, 22 if is_port else (14 if is_mob else 12))
 	for sbar: ProgressBar in _car_stat_bars:
 		sbar.custom_minimum_size = Vector2(0.0, 18.0 if is_port else (11.0 if is_mob else 8.0))
 
@@ -3435,19 +3436,19 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_pos_sub, 34 if is_port else (24 if is_mob else 16))
 	_set_fs(_lap_lbl, 40 if is_port else (28 if is_mob else 17))
 	_set_fs(_time_lbl, 52 if is_port else (40 if is_mob else 28))
-	_set_fs(_best_lbl, 28 if is_port else (20 if is_mob else 12))
-	_set_fs(_delta_lbl, 28 if is_port else (20 if is_mob else 12))
+	_set_fs(_best_lbl, 28 if is_port else (20 if is_mob else 16))
+	_set_fs(_delta_lbl, 28 if is_port else (20 if is_mob else 16))
 	(_delta_lbl.get_parent() as BoxContainer).add_theme_constant_override("separation", 22 if is_port else 14)
-	_set_fs(_surface_lbl, 28 if is_port else (20 if is_mob else 11))
+	_set_fs(_surface_lbl, 28 if is_port else (20 if is_mob else 16))
 	_set_fs(_speed_lbl, 66 if is_port else (50 if is_mob else 34))
-	_set_fs(_speed_unit_lbl, 28 if is_port else (20 if is_mob else 12))
-	_set_fs(_boost_tag, 26 if is_port else (19 if is_mob else 11))
+	_set_fs(_speed_unit_lbl, 28 if is_port else (20 if is_mob else 15))
+	_set_fs(_boost_tag, 26 if is_port else (19 if is_mob else 14))
 	_climb_profile.unit = 2.1 if is_port else (1.5 if is_mob else 1.0)
 	if _boost_bar:
 		_boost_bar.custom_minimum_size = Vector2(0.0, 22.0 if is_port else (16.0 if is_mob else 10.0))
 
 	if _tr_box:
-		_tr_box.offset_left = -520.0 if is_port else (-390.0 if is_mob else -246.0)
+		_tr_box.offset_left = -520.0 if is_port else (-390.0 if is_mob else -318.0)
 	if _br_box:
 		_br_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
 

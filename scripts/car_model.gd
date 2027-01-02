@@ -14,6 +14,9 @@ const CACHE_MAX := 40
 
 static var _cache: Dictionary = {} # path -> { "mesh": ArrayMesh, "mats": Array[BaseMaterial3D] }
 static var _shader: Shader
+static var _job: Dictionary = {} # body that prepare() is working on
+static var _loaded: Resource # its file, kept until the body is done
+static var _loaded_path: String = ""
 static var _extras: Dictionary = {} # name -> material, see CarParts.material()
 
 ## Painted car body or wheel. Returns null only if the model file is missing.
@@ -39,19 +42,55 @@ static func create_body(path: String, body_col: Color, accent_col: Color) -> Nod
 
 ## Body as it was built in the workshop.
 static func create_custom(spec: Dictionary, build: Dictionary) -> Node3D:
-	var car := str(spec.get("id", ""))
 	var path := str(spec.get("model", FALLBACK_PATH))
 	var col := CarParts.colors(spec, build)
 	if build.is_empty():
 		return create_body(path, col[0], col[1])
+	var car := str(spec.get("id", ""))
+	var n := create(path, col[0], col[1], CarParts.recipe(car, _sorted(build)), _variant(car, build), CarParts.livery(car, build))
+	return n if n != null else create_body(path, col[0], col[1])
+
+## Name of a rebuilt body in the cache.
+static func _variant(car: String, build: Dictionary) -> String:
 	var shapes := build.duplicate()
 	shapes.erase("rims")
 	shapes.erase("horn")
 	if shapes.has("paint"):
 		shapes["paint"] = "x" # all liveries share one mesh
-	var variant := "" if shapes.is_empty() else car + str(shapes)
-	var n := create(path, col[0], col[1], CarParts.recipe(car, _sorted(build)), variant, CarParts.livery(car, build))
-	return n if n != null else create_body(path, col[0], col[1])
+	return "" if shapes.is_empty() else car + str(shapes)
+
+## Puts the body together a little at a time, so that nothing stutters while other things move on the screen.
+## Call it once per picture until it returns true, then create_car() is quick.
+static func prepare(spec: Dictionary, build: Dictionary, budget_ms: float) -> bool:
+	if str(spec.get("pony", "")) != "":
+		return true
+	var car := str(spec.get("id", ""))
+	var path := str(spec.get("model", FALLBACK_PATH))
+	var variant := _variant(car, build)
+	var key := path + "|" + variant
+	if _cache.has(key):
+		_drop_job()
+		return true
+	if _job.get("key", "") != key:
+		if _loaded_path != path: # reading the file is the longest piece, it gets a picture of its own
+			_loaded_path = path
+			_loaded = load(path) if ResourceLoader.exists(path) else null
+			return false
+		_drop_job()
+		_job = _begin(path, {} if build.is_empty() else CarParts.recipe(car, _sorted(build)), variant)
+		return _job.is_empty() # the model file is missing: create_car() knows what to do
+	if not _advance(_job, Time.get_ticks_usec() + int(budget_ms * 1000.0)):
+		return false
+	_finish(_job)
+	_job = {}
+	_loaded = null
+	_loaded_path = ""
+	return true
+
+static func _drop_job() -> void:
+	if not _job.is_empty():
+		(_job["root"] as Node).free()
+		_job = {}
 
 static func create_wheel(body_col: Color, accent_col: Color, rim: String = "", path: String = WHEEL_PATH) -> Node3D:
 	if rim == "" and path == WHEEL_PATH:
@@ -100,6 +139,13 @@ static func _get_entry(path: String, recipe: Dictionary = {}, variant: String = 
 	var key := path + "|" + variant
 	if _cache.has(key):
 		return _cache[key]
+	var job := _begin(path, recipe, variant)
+	if job.is_empty():
+		return {}
+	_advance(job, -1)
+	return _finish(job)
+
+static func _begin(path: String, recipe: Dictionary, variant: String) -> Dictionary:
 	if not ResourceLoader.exists(path):
 		return {}
 	var scene := load(path) as PackedScene
@@ -110,12 +156,34 @@ static func _get_entry(path: String, recipe: Dictionary = {}, variant: String = 
 		"v": PackedVector3Array(), "n": PackedVector3Array(), "uv": PackedVector2Array(),
 		"i": PackedInt32Array(), "mats": [] as Array[BaseMaterial3D], "slots": {}, "recipe": recipe,
 	}
-	_collect(root, Transform3D.IDENTITY, buf)
-	root.free()
-	for shape: Dictionary in recipe.get("add", []):
-		_add_shape(shape, false, buf)
+	return { "key": path + "|" + variant, "root": root, "buf": buf, "nodes": [[root, Transform3D.IDENTITY]], "shapes": recipe.get("add", []), "shape": 0 }
+
+## Adds parts until the time is up (Time.get_ticks_usec(), < 0: no limit), true = all parts are in.
+static func _advance(job: Dictionary, until: int) -> bool:
+	var nodes: Array = job["nodes"]
+	while not nodes.is_empty():
+		var e: Array = nodes.pop_back()
+		var xf := _collect(e[0], e[1], job["buf"])
+		var kids: Array[Node] = (e[0] as Node).get_children()
+		kids.reverse() # the first one is taken first
+		for ch: Node in kids:
+			nodes.append([ch, xf])
+		if until >= 0 and Time.get_ticks_usec() > until:
+			return false
+	while job["shape"] < (job["shapes"] as Array).size():
+		var shape: Dictionary = job["shapes"][job["shape"]]
+		job["shape"] += 1
+		_add_shape(shape, false, job["buf"])
 		if bool(shape["mir"]):
-			_add_shape(shape, true, buf)
+			_add_shape(shape, true, job["buf"])
+		if until >= 0 and Time.get_ticks_usec() > until:
+			return false
+	return true
+
+static func _finish(job: Dictionary) -> Dictionary:
+	(job["root"] as Node).free()
+	var buf: Dictionary = job["buf"]
+	var key: String = job["key"]
 	var arr: Array = []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = buf["v"]
@@ -133,7 +201,8 @@ static func _get_entry(path: String, recipe: Dictionary = {}, variant: String = 
 	_cache[key] = entry
 	return entry
 
-static func _collect(node: Node, parent_xf: Transform3D, buf: Dictionary) -> void:
+## Takes the shapes of one node, returns where its children are.
+static func _collect(node: Node, parent_xf: Transform3D, buf: Dictionary) -> Transform3D:
 	var xf := parent_xf
 	if node is Node3D:
 		xf = parent_xf * (node as Node3D).transform
@@ -166,8 +235,7 @@ static func _collect(node: Node, parent_xf: Transform3D, buf: Dictionary) -> voi
 			buf["n"].append_array(Transform3D(nb, Vector3.ZERO) * norms)
 			buf["uv"].append_array(tags)
 			buf["i"].append_array(idx)
-	for ch in node.get_children():
-		_collect(ch, xf, buf)
+	return xf
 
 static func _matches(part: String, patterns: Array) -> bool:
 	for p: String in patterns:

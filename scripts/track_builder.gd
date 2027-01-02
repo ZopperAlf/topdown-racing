@@ -141,6 +141,7 @@ var _tribune_scene: PackedScene
 var _water_shader: Shader
 var _puddle_shader: Shader
 var _puddle_mats: Array[ShaderMaterial] = []
+var _ground_mats: Array[ShaderMaterial] = [] # road and shoulder
 
 # Spline segments grouped into bounded chunks -> whole chunks are skipped during closest-point lookups
 const CHUNK_SIZE := 13
@@ -1736,6 +1737,13 @@ render_mode diffuse_burley, specular_schlick_ggx, cull_disabled;
 uniform vec3 zone_lo[3] : source_color; // ground tones of the biome, see BIOME_GROUND
 uniform vec3 zone_hi[3] : source_color;
 
+uniform float night = 0.0;
+// Moonlight swallows mud, earth and tarmac: dark ground gets a cool shimmer, light ground stays as it is
+vec3 by_night(vec3 c) {
+	float dark = 1.0 - smoothstep(0.10, 0.42, dot(c, vec3(0.30, 0.59, 0.11)));
+	return c + night * dark * (c * 0.9 + vec3(0.050, 0.062, 0.080));
+}
+
 varying vec3 wpos;
 
 // Integer noise: a sine based one rounds differently in neighbouring cells, which shows as hard edges on the ground
@@ -1777,7 +1785,7 @@ void fragment() {
 	// Gentle shadow directly along the base of the retaining wall
 	c *= mix(1.0, 0.78, smoothstep(10.1, 10.95, dist_m));
 
-	ALBEDO = c;
+	ALBEDO = by_night(c);
 	ROUGHNESS = mix(0.90, 0.98, to_c);
 	SPECULAR = 0.06;
 }
@@ -1791,6 +1799,7 @@ void fragment() {
 		zone_hi.append(SURFACE_TONES[id][1])
 	gmat.set_shader_parameter("zone_lo", zone_lo)
 	gmat.set_shader_parameter("zone_hi", zone_hi)
+	_ground_mats.append(gmat)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = gmat
@@ -1850,6 +1859,13 @@ uniform int sec_count = 1;
 uniform int sec_id[12];   // surface of each road section
 uniform float sec_at[12]; // where it begins (m)
 
+uniform float night = 0.0;
+// Moonlight swallows mud, earth and tarmac: dark ground gets a cool shimmer, light ground stays as it is
+vec3 by_night(vec3 c) {
+	float dark = 1.0 - smoothstep(0.10, 0.42, dot(c, vec3(0.30, 0.59, 0.11)));
+	return c + night * dark * (c * 0.9 + vec3(0.050, 0.062, 0.080));
+}
+
 // Integer noise: a sine based one rounds differently in neighbouring cells, which shows as hard edges on the ground
 float hash(vec2 p) { uvec2 q = uvec2(ivec2(p)) * uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15u; n *= 2246822519u; return float(n >> 8u) / 16777216.0; }
 float vnoise(vec2 p) {
@@ -1864,8 +1880,8 @@ vec4 ground(int id, vec2 uv, float grain, float patch_n, float clump_n, float pe
 		c = mix(c, vec3(0.78, 0.76, 0.71), pebble * 0.45);
 		return vec4(mix(c, c * 0.84, groove * 0.35), 0.9);
 	}
-	if (id == 2) { // SAND
-		vec3 c = mix(vec3(0.78, 0.63, 0.34), vec3(0.94, 0.82, 0.50), ripple * 0.5 + grain * 0.5);
+	if (id == 2) { // SAND: driven firm, so darker than the loose sand beside the road
+		vec3 c = mix(vec3(0.58, 0.42, 0.22), vec3(0.76, 0.59, 0.34), ripple * 0.5 + grain * 0.5);
 		return vec4(mix(c, c * 0.86, groove * 0.35), 0.95);
 	}
 	if (id == 3) { // ERDE
@@ -1878,9 +1894,9 @@ vec4 ground(int id, vec2 uv, float grain, float patch_n, float clump_n, float pe
 		c = mix(c, vec3(0.20, 0.19, 0.18), wet * 0.45);
 		return vec4(c, mix(0.8, 0.16, wet));
 	}
-	if (id == 7) { // SCHNEE: packed tracks, loose edge
-		vec3 c = mix(vec3(0.74, 0.81, 0.90), vec3(0.90, 0.94, 0.99), clump_n * 0.5 + grain * 0.5);
-		c = mix(c, vec3(0.57, 0.64, 0.74), groove * 0.55);
+	if (id == 7) { // SCHNEE: packed and bluish, darker than the loose snow beside the road
+		vec3 c = mix(vec3(0.42, 0.53, 0.68), vec3(0.57, 0.68, 0.81), clump_n * 0.5 + grain * 0.5);
+		c = mix(c, vec3(0.34, 0.43, 0.57), groove * 0.55);
 		return vec4(c, 0.85);
 	}
 	if (id == 8) { // EIS: glossy with white cracks
@@ -1932,7 +1948,7 @@ void fragment() {
 			g = mix(g, ground(sec_id[i], uv, grain, patch_n, clump_n, pebble, ripple, groove, edge), m);
 		}
 	}
-	ALBEDO = g.rgb;
+	ALBEDO = by_night(g.rgb);
 	ROUGHNESS = g.a;
 	SPECULAR = 0.22;
 }
@@ -1946,6 +1962,7 @@ void fragment() {
 	starts.resize(MAX_SURF)
 	rmat.set_shader_parameter("sec_id", ids)
 	rmat.set_shader_parameter("sec_at", starts)
+	_ground_mats.append(rmat)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = rmat
@@ -2471,6 +2488,13 @@ func set_sky_look(sky_top: Color, sky_horizon: Color, rain: float) -> void:
 		pm.set_shader_parameter("sky_top", sky_top)
 		pm.set_shader_parameter("sky_horizon", sky_horizon)
 		pm.set_shader_parameter("rain", rain)
+
+## The road has to stay readable at night, see by_night() in the shaders of road and shoulder.
+func set_night(on: bool) -> void:
+	for mat: ShaderMaterial in _ground_mats:
+		mat.set_shader_parameter("night", 1.0 if on else 0.0)
+	if joker != null:
+		joker.set_night(on)
 
 const SLOW_GROUND := { 6: 1.2, 7: 1.11, 8: 1.2 } # mud, snow & ice take longer than the ground the formula was fitted to
 

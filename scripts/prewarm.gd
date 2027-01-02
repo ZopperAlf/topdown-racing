@@ -10,15 +10,20 @@ const SIZE := 0.004 # m
 
 var _frames: int = 0
 var _done: Dictionary = {}
+var _one_by_one: bool = false # one thing per picture: many short hitches instead of a long one
 
 ## roots: what to look through, spots: points in view (one of them in the headlights, lit objects need their own shader)
-static func run(parent: Node3D, roots: Array[Node], spots: Array[Vector3]) -> void:
+static func run(parent: Node3D, roots: Array[Node], spots: Array[Vector3], one_by_one: bool = false) -> void:
 	var p := Prewarm.new()
+	p._one_by_one = one_by_one
 	p.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	parent.add_child(p)
 	for root: Node in roots:
 		if root != null:
 			p._collect(root, spots)
+	if one_by_one:
+		for c: Node in p.get_children():
+			(c as Node3D).visible = false
 
 func _collect(node: Node, spots: Array[Vector3]) -> void:
 	if node is CPUParticles3D:
@@ -84,6 +89,16 @@ func _place(copy: GeometryInstance3D, source: GeometryInstance3D, mesh: Mesh, sp
 	copy.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * k), spot - box.get_center() * k)
 
 func _process(_delta: float) -> void:
+	if _one_by_one:
+		if get_child_count() == 0:
+			queue_free()
+			return
+		var c := get_child(0) as Node3D
+		if c.visible: # has been drawn
+			c.free()
+		else:
+			c.visible = true
+		return
 	_frames += 1
 	if _frames > FRAMES:
 		queue_free()

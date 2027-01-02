@@ -20,6 +20,7 @@ const TABS: Array = [
 	["ÜBERSICHT", []], ["LACK", ["paint"]], ["FRONT", ["front", "lamps"]], ["HAUBE, DACH", ["hood", "roof"]],
 	["SEITE", ["wide", "skirt"]], ["HECK", ["rear", "exhaust"]], ["SPOILER", ["wing"]], ["FELGEN/HUPE", ["rims", "horn"]],
 ]
+const BUILD_MS := 2.5 # per picture of the screen, for the small cars
 ## Camera: degrees around the car (0 = from behind, 90 = from the right), degrees up, distance, where it looks
 const VIEWS := {
 	"": [145.0, 17.0, 9.2, Vector3(0, 1.45, 0)], # the other cars stand around and behind it
@@ -422,8 +423,12 @@ func _take_pictures() -> void:
 			best = i
 	if best < 0:
 		return
+	var spec := CarCatalog.get_car(_cards[best]["car"])
+	var build := _save.build(str(spec["id"]))
+	if not CarModel.prepare(spec, build, BUILD_MS):
+		return
 	_cards[best]["shot"] = _look_of(best)
-	var car := _make_car(CarCatalog.get_car(_cards[best]["car"]), _save.build(CarCatalog.get_car_resource(_cards[best]["car"]).id))
+	var car := _make_car(spec, build)
 	if car == null:
 		return
 	_cards[best]["holder"].add_child(car)

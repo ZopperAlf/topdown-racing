@@ -1,5 +1,13 @@
 # Changelog
 
+## Start, Kontrast, Anzeigen und schnelleres Menü (2027-01-02)
+
+- **Start:** Wer bei Grün das Gas einfach gedrückt hält, fährt nach gut einer Sekunde ohne Extra-Schub los. Loslassen und neu Gas geben bleibt der bessere Start.
+- **Kontrast:** Fahrbahnen auf Schnee und Sand sind dunkler als ihr Rand, dunkle Beläge bekommen nachts einen kühlen Schimmer.
+- **Anzeigen:** Bestzeit, Ziel, Untergrund und Drift sind am Desktop größer. Die Musikanzeige steht beim Bergrennen unter dem Höhenprofil. Die Autowerte heißen überall TEMPO, BESCHLEUNIGUNG, LENKUNG und GELÄNDE.
+- **Schnelleres Menü im Browser:** Das Menü erscheint zuerst, die Landschaft dahinter wird nach und nach vorbereitet und dann eingeblendet (`scripts/soft_start.gd`). In Firefox unter Windows kommt es damit nach rund 5 statt 11 Sekunden.
+- **Showroom:** Die kleinen Autos werden nach und nach aufgebaut statt jedes in einem Stück. Das Öffnen der Werkstatt ruckelt dadurch weniger.
+
 ## Showroom und Teststrecke (2027-01-02)
 
 - **Showroom in der Werkstatt:** Das gewählte Auto steht groß vorn und zeigt seine Werte, je zwei weitere stehen links und rechts im Halbkreis. Gewechselt wird mit links/rechts, per Wischen neben dem großen Auto, durch Antippen oder über die Klasse. Das große Auto dreht sich von selbst und lässt sich mit Finger oder Maus drehen.

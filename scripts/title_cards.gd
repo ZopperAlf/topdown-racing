@@ -15,6 +15,7 @@ const LANDS := {
 
 var touch: bool = false
 var in_menu: bool = true
+var tune_top: float = 0.0 # below the height profile of a hill climb, 0 = there is none
 var _land: String = ""
 var _name: String = ""
 var _t: float = -1.0 # s since the card began, < 0: no card
@@ -131,7 +132,7 @@ func _draw_tune() -> void:
 	var h: float = 56.0 * k
 	var show: float = ease_out(_tune_t / 0.45) * ease_out((BANNER_TIME - _tune_t) / 0.35)
 	# Race: from the left edge, below the checkpoints. Menu: from above, between title and buttons
-	var at := Vector2(lerpf(-w - 8.0, 16.0, show), (80.0 if touch else 92.0) * k)
+	var at := Vector2(lerpf(-w - 8.0, 16.0, show), maxf((80.0 if touch else 92.0) * k, tune_top))
 	if in_menu:
 		at = Vector2((size.x - w) * 0.5, lerpf(-h - 8.0, 14.0, show))
 	draw_style_box(BauhausPalette.make_stylebox(Color(0.07, 0.085, 0.12, 0.90), BauhausPalette.YELLOW, 2, Vector2.ZERO, 6), Rect2(at, Vector2(w, h)))
