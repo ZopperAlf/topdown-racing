@@ -99,10 +99,7 @@ func _put(idx: int) -> void:
 	_spec = CarCatalog.get_car(idx)
 	var car := CarModel.create_car(_spec, {})
 	if car != null:
-		if bool(_spec.get("two_wheels", false)):
-			car.scale = Vector3.ONE * 0.58
-		elif car is PonyRig:
-			car.scale = Vector3.ONE * 0.72
+		car.scale = Vector3.ONE * CarModel.show_scale(_spec)
 		_holder.add_child(car)
 
 func _clear() -> void:
@@ -169,7 +166,7 @@ func _draw_face() -> void:
 	if since > 0.0 and since < 0.18:
 		_face.draw_rect(Rect2(Vector2.ZERO, size), Color(1.0, 0.96, 0.86, 0.5 * (1.0 - since / 0.18)))
 	var fun: bool = CarCatalog.HIDDEN.has(_shown)
-	var head: String = ("NEUES PONY" if str(_spec.get("pony", "")) != "" else "NEUES GEFÄHRT") if fun else "NEUES AUTO  ·  KLASSE %s" % _spec["tier"]
+	var head: String = ("NEUES PONY" if str(_spec.get("pony", "")) != "" else "NEUES GEFÄHRT") if fun else ("NEU IN DER WÜSTENTOUR" if _spec["tier"] == CarCatalog.DESERT else "NEUES AUTO  ·  KLASSE %s" % _spec["tier"])
 	var mid: float = size.y * (0.72 if _is_port() else 0.80)
 	var cols: Array[Color] = [_spec["body"], _spec["accent"], _spec["tier_col"]]
 	TitleCards.draw_title(_face, font, { "head": head, "name": str(_spec["name"]).to_upper(), "say": str(_spec["tag"]), "cols": cols }, since, mid, 128.0 * k, k, 1.0)

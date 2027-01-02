@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "koloss_4x4"
+display_name = "Koloss 4x4"
+short_name = "KOLOSS 4X4"
+tier = "W"
+tier_col = Color(0.765, 0.478, 0.180, 1)
+tag = "Truck · Träge, aber kaum aufzuhalten"
+model_path = "res://assets/models/car_koloss.glb"
+body_color = Color(0.706, 0.125, 0.125, 1)
+accent_color = Color(0.949, 0.933, 0.886, 1)
+max_speed = 40.6
+accel = 26.0
+brake = 27.5
+steer_rate = 2.56
+drift_steer_mult = 1.34
+offroad_grip = 1.45
+boost_mult = 1.10
+wheelspin = 0.7
+gauge_style = "analog_italy"
+sweet_min = 0.64
+sweet_max = 0.84
+wheel_x = 1.0
+front_z = -1.6
+rear_z = 1.56
+wheel_scale = 1.6
+wheel_path = "res://assets/models/desert_wheel.glb"

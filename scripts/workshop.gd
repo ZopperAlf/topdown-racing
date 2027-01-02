@@ -122,7 +122,7 @@ func setup(make_button: Callable, make_label: Callable, stage: Callable) -> void
 	move_child(_arc, 0) # the big car stands in front of it
 	_classes = HBoxContainer.new()
 	add_child(_classes)
-	for cls: String in CarCatalog.CLASSES + [CarCatalog.FUN]:
+	for cls: String in CarCatalog.CLASSES + [CarCatalog.DESERT, CarCatalog.FUN]:
 		var b := _button(cls, IDLE_COL)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.accessibility_name = "Klasse " + cls
@@ -262,7 +262,7 @@ func _load_car() -> void:
 	_spec = CarCatalog.get_car(_car)
 	_plate.text = "<   %s   >" % str(_spec["name"]).to_upper()
 	for cls: String in _class_btns:
-		(_class_btns[cls] as Button).visible = not CarCatalog.in_class(cls).is_empty()
+		(_class_btns[cls] as Button).visible = CarCatalog.desert_open if cls == CarCatalog.DESERT else not CarCatalog.in_class(cls).is_empty()
 		_paint(_class_btns[cls], BauhausPalette.RED if cls == CarCatalog.class_of(_car) else IDLE_COL, false)
 	_arm_t = 0.35 if not _is_open() and Career.can_buy("car_" + car_id(), _save) else -1.0
 	_place_cards(0.28)
@@ -442,10 +442,8 @@ func _look_of(i: int) -> String:
 
 static func _make_car(spec: Dictionary, build: Dictionary) -> Node3D:
 	var car := CarModel.create_car(spec, build)
-	if car != null and bool(spec.get("two_wheels", false)):
-		car.scale = Vector3.ONE * 0.58 # a standing rider is much taller than a car
-	elif car is PonyRig:
-		car.scale = Vector3.ONE * 0.72
+	if car != null:
+		car.scale = Vector3.ONE * CarModel.show_scale(spec)
 	return car
 
 func car_id() -> String:

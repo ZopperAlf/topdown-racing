@@ -26,6 +26,10 @@ const PROFILES := {
 	"lyonne": { "turbo": 0.05, "pitch": 1.06, "gears": 6 }, # two litre turbo four, short gears
 	"torino_37": { "turbo": 0.0, "pitch": 1.09, "gears": 5 }, # four cylinder with a supercharger
 	"lyonne_t": { "turbo": 0.075, "pitch": 1.03, "gears": 5 }, # small engine, big turbo
+	"sandfloh": { "turbo": 0.0, "pitch": 1.20, "gears": 4, "like": "zuffen_rs" }, # air cooled engine in the open
+	"kolibri_450": { "turbo": 0.0, "pitch": 1.34, "gears": 6, "like": "firth_mk2" }, # one cylinder, screams
+	"karawan_v8": { "turbo": 0.0, "pitch": 0.86, "gears": 5, "like": "sapporo_b22" }, # deep burble
+	"koloss_4x4": { "turbo": 0.085, "pitch": 0.66, "gears": 8, "like": "firth_rs2" }, # big diesel with a loud turbo
 	"e_scooter": { "turbo": 0.0, "pitch": 0.95, "gears": 1 }, # electric, see tools/make_scooter_sound.py
 	"pony_mucki": { "turbo": 0.0, "pitch": 1.0, "gears": 1, "silent": true }, # hooves instead, see SoundManager.play_hoof()
 	"pony_macki": { "turbo": 0.0, "pitch": 1.0, "gears": 1, "silent": true },
@@ -37,6 +41,7 @@ static func profile(car_id: String) -> Dictionary:
 	return PROFILES.get(car_id, PROFILES["valenza_hf"])
 
 static func loops_for(car_id: String) -> Array:
+	car_id = str(profile(car_id).get("like", car_id)) # recordings of another car at other revs
 	var id := car_id if PROFILES.has(car_id) and not profile(car_id).has("silent") else "valenza_hf"
 	if not _cache.has(id):
 		_cache[id] = LAYERS.map(func(layer: String) -> AudioStream: return load("res://assets/sfx/eng_%s_%s.wav" % [id, layer]))

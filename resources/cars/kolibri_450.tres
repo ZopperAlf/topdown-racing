@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "kolibri_450"
+display_name = "Kolibri 450"
+short_name = "KOLIBRI 450"
+tier = "W"
+tier_col = Color(0.765, 0.478, 0.180, 1)
+tag = "Motorrad · Flink, aber empfindlich im Tiefsand"
+model_path = "res://assets/models/car_kolibri.glb"
+body_color = Color(0.118, 0.361, 0.690, 1)
+accent_color = Color(0.949, 0.925, 0.871, 1)
+max_speed = 38.2
+accel = 31.0
+brake = 30.0
+steer_rate = 3.3
+drift_steer_mult = 1.4
+offroad_grip = 1.02
+boost_mult = 1.10
+wheelspin = 0.85
+gauge_style = "analog_turbo"
+sweet_min = 0.7
+sweet_max = 0.86
+wheel_x = 0.35
+front_z = -1.016
+rear_z = 0.924
+wheel_scale = 1.17
+wheel_path = "res://assets/models/bike_wheel.glb"
+two_wheels = true

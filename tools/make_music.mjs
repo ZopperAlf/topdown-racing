@@ -245,6 +245,20 @@ const EXTRA = {
 		back: { intro: 'riff', A: 'stab', B: 'arp', A2: 'riff2', out: 'riff' }, lines: { riff: ['X..X..X.X..X..X.', 'X..X..X.xxxxxxxx'], riff2: ['X.xxX.xxX.xxX.X.', 'X.xxX.xxX..X..X.'], stab: ['X..x..X...x.X.x.'], arp: ['x.xx^.x.x.xx^.x^'] },
 		tA: '72:3 75:3 79:2 84:6~ r:2 | 80:3 84:1 82:2 80:2 79:4 75:4 | 77:3 82:3 77:2 86:6~ r:2 | 84:2 82:2 79:2 75:2 72:4 r:4 | 79:3 84:3 79:2 87:6~ r:2 | 87:3 86:1 84:2 82:2 79:4 82:4 | 84:3 80:3 75:2 80:4 84:4 | 83:4 86:4 /91:6~ r:2',
 		tB: '80:6~ 77:2 72:4 77:4 | 82:6~ 77:2 74:4 77:4 | 79:4 82:4 87:6~ r:2 | 84:4 79:4 75:4 r:4 | 80:2 84:2 89:4~ 84:2 80:2 84:4 | 82:2 86:2 89:4~ 86:2 82:2 86:4 | 83:3 86:3 91:6~ 86:2 83:2 | 79:1 83:1 86:1 83:1 79:1 83:1 86:1 83:1 91:6~ r:2' }),
+	// desert tour: a caravan on the D hijaz scale
+	karawane: () => banger('karawane', 142, { intro: 'D D Eb D', A: 'D D Eb D Gm Cm Eb D', B: 'Gm F Eb D Gm Cm D D', out: 'Gm Eb Cm D',
+		drums: { start: 'K..K..K.K..KS.SS', A: ['K..KS.H.K.HKS.H.', 'K..KS.HKK.HKS.GG'], B: ['K.H.S.HKK.H.S.H.', 'K.HKS.H.K.HKS.O.'], fill: ['K..KS..KS.SSttuu', 'K.K.S.SSK.SSSttu'] },
+		bassA: ['0..00.1.0..05.1.', '0..00.1.0.0.1.57'], bassB: ['0.010.010.010.51'],
+		back: { intro: 'riff', A: 'stab', B: 'arp', A2: 'riff', out: 'riff' }, lines: { riff: ['X..xX.x.X..xX.^^', 'X..xX.x.X.xxX.^.'], stab: ['X..x....X..x..x.'], arp: ['x.xx^.x.x.xx^.x^'] }, leadA: synth, leadB: scream,
+		tA: '74:3 75:1 78:4 79:2 78:2 75:4 | 78:3 79:1 81:4 82:2 81:2 79:4 | 82:3 81:1 79:4 78:2 79:2 75:4 | 78:2 75:2 74:6~ r:2 74:2 78:2 | 82:4 86:6~ 84:2 82:4 | 84:3 82:1 79:4 75:4 79:4 | 82:2 81:2 79:2 78:2 79:2 82:2 87:4 | 86:4 84:2 82:2 81:2 78:2 /86:2 r:2',
+		tB: '86:6~ 82:2 79:4 82:4 | 84:6~ 81:2 77:4 81:4 | 82:6~ 79:2 75:4 79:4 | 81:2 78:2 74:2 78:2 81:6 r:2 | 91:4 86:2 82:2 86:4 82:4 | 87:3 84:3 79:2 84:4 87:4 | 90:3 87:3 86:2 84:2 82:2 81:4 | 78:1 79:1 81:1 82:1 84:1 82:1 81:1 79:1 /86:6~ r:2' }),
+	// city championship: fado chords at ska speed, A minor
+	alfama: () => banger('alfama', 158, { intro: 'Am Am F E', A: 'Am Am Dm E Am C F E', B: 'F G C Am Dm Am E E', out: 'Am G F E', up: 2,
+		drums: { start: 'K.H.K.H.K.H.S.SS', A: ['K.H.S.H.K.HKS.H.', 'K.H.S.HKK.H.S.OG'], B: ['K.HKS.H.K.HKS.O.', 'K.H.S.HKK.H.S.H.'], fill: ['K.H.S.SSK.SSttuu', 'K.HKS.KKS.SSSttu'] },
+		bassA: ['0...5...0...5.1.', '0...5...0.1.5.7.'], bassB: ['0.010.010.010.15'],
+		back: { intro: 'arp', A: 'ska', B: 'riff', A2: 'ska', out: 'riff' }, lines: { ska: ['..X...X...X...X.'], arp: ['x.x^x.x^x.x^x.x^'], riff: ['X..X..X.X..X..X.', 'X..X..X.X.X.X.^^'] }, leadA: synth, leadB: guitar,
+		tA: '81:2 84:2 88:4 86:2 84:2 83:4 | 84:3 83:1 81:4 76:2 81:2 84:4 | 86:3 89:1 93:4 91:2 89:2 86:4 | 88:4 83:2 80:2 88:6~ r:2 | 93:4 88:2 84:2 88:4 84:4 | 91:3 88:1 84:4 79:2 84:2 88:4 | 89:2 88:2 86:2 84:2 81:4 84:4 | 83:4 80:4 /88:6~ r:2',
+		tB: '89:6~ 84:2 81:4 84:4 | 91:6~ 86:2 83:4 86:4 | 88:3 84:3 79:2 84:4 88:4 | 93:4 88:4 84:6 r:2 | 86:2 89:2 93:4~ 89:2 86:2 89:4 | 84:2 88:2 93:4~ 88:2 84:2 88:4 | 83:3 86:3 88:2 92:4 88:4 | 88:1 83:1 80:1 83:1 88:1 83:1 80:1 83:1 92:6~ r:2' }),
 	// random mode: drum and bass, F sharp minor
 	blindflug: () => banger('blindflug', 170, { intro: 'F#m F#m D E', A: 'F#m F#m D E F#m A D C#', B: 'Bm C# F#m D Bm E C# C#', out: 'F#m D E C#',
 		drums: { start: 'K...H.H.K.H.S.SS', A: ['K.H.S.HG.GK.S.HG', 'K.HKS.HG.GKGS.HK'], B: ['K.H.S.H.KKH.S.O.'], fill: ['K.H.S.SGK.SSK.SS', 'K.HKS.KGSGSSttuu'] },

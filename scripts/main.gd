@@ -6,8 +6,8 @@ extends Node3D
 ## floating pollen dust motes, attract mode, Race vs. Time Trial (with Ghost).
 
 enum GameState { MENU, COUNTDOWN, RACING, FINISHED, PAUSED }
-enum GameMode { RALLY, CROSS, HILL, ENDURANCE }
-const KINDS: Array[String] = ["rally", "cross", "hill"] # TrackCatalog kind per mode
+enum GameMode { RALLY, CROSS, HILL, ENDURANCE, DESERT, CITY }
+const KINDS: Array[String] = ["rally", "cross", "hill", "endurance", "desert", "city"] # TrackCatalog kind per mode
 const DAILY := 3 # 4th choice in the random mode, after the difficulties
 const DAILY_DIFF := 1
 
@@ -46,7 +46,7 @@ var save := SaveGame.new()
 var track_id: String = "nordic_valley" # track of the running or next session
 var menu_biome: int = 0
 var co_pilot := CoPilot.new()
-var menu_index: Array[int] = [0, 0, 0] # selection per mode; in Rallye the entry after the last stage is the championship
+var menu_index: Array[int] = [0, 0, 0, 0, 0, 0] # selection per mode; in those with a championship the entry after the last stage is the championship
 var _conditions_id: String = "" # track whose time of day & weather are set
 var _built_id: String = ""
 var sand_particles: CPUParticles3D
@@ -363,7 +363,7 @@ func _ghost_of(spec: Dictionary) -> GhostRecorder:
 
 ## Ghost of the current track, null in modes without one.
 func _active_ghost() -> GhostRecorder:
-	return _ghost_of(_current_spec()) if (mode == GameMode.RALLY or mode == GameMode.HILL) and not _for_fun() else null
+	return _ghost_of(_current_spec()) if mode != GameMode.CROSS and mode != GameMode.ENDURANCE and not _for_fun() else null
 
 func _on_unlock_requested(id: String) -> void:
 	if Career.buy(id, save):
@@ -375,11 +375,15 @@ func _on_unlock_requested(id: String) -> void:
 			var idx: int = CarCatalogScript.index_of(id.trim_prefix("car_"))
 			_on_car_selected(idx) # new cars want to be driven
 			hud.car_reveal.play([idx] as Array[int])
+		if id == "mode_desert":
+			_find_secrets()
+			hud.car_reveal.play(CarCatalogScript.in_class(CarCatalogScript.DESERT))
 		_sync_menu_track()
 	else:
 		sound.play_back()
 
 func _find_secrets() -> void:
+	CarCatalogScript.desert_open = Career.is_open("mode_desert", save)
 	CarCatalogScript.found.clear()
 	for s: Dictionary in Career.SECRETS:
 		for id: String in s["cars"]:
@@ -421,6 +425,7 @@ func _set_dev_mode(on: bool) -> void:
 		if not Career.is_open("car_" + _car_id(), save):
 			var left: int = Career.favourite(_car_class(), save)
 			_on_car_selected(left if left >= 0 else 1)
+	_find_secrets()
 	sound.jukebox.set_open(Career.open_tunes(save))
 	hud.set_career(save)
 	hud.show_code_result("DEV-MODUS AN. Alles ist frei, deine Zeiten werden mitgeschrieben. Knopf FEEDBACK oder F8: Notizen. F9: alles als Textdatei." if on else "DEV-MODUS AUS. Notizen und Fahrten bleiben gespeichert.", true)
@@ -561,7 +566,7 @@ func _save_endurance_best(dist_m: float, cps: int) -> bool:
 	return false
 
 func _on_stage_selected(idx: int) -> void:
-	menu_index[mode] = posmod(idx, _menu_tracks().size() + (1 if mode == GameMode.RALLY else 0))
+	menu_index[mode] = posmod(idx, _menu_tracks().size() + int(_has_champ()))
 	sound.play_click()
 	_sync_menu_track()
 
@@ -576,8 +581,16 @@ func _on_biome_selected(idx: int) -> void:
 func _menu_tracks() -> Array[Dictionary]:
 	return TrackCatalog.of_kind(KINDS[mode], TrackCatalog.BIOMES[menu_biome] if mode == GameMode.RALLY else "")
 
+## Modes whose stages can be driven in a row for a total time.
+func _has_champ() -> bool:
+	return mode == GameMode.RALLY or mode == GameMode.DESERT or mode == GameMode.CITY
+
+## Name of that championship in the saved results and for its targets: the land in Rallye, otherwise the mode.
+func _champ_key() -> String:
+	return TrackCatalog.BIOMES[menu_biome] if mode == GameMode.RALLY else KINDS[mode]
+
 func _is_champ_selected() -> bool:
-	return mode == GameMode.RALLY and menu_index[mode] >= _menu_tracks().size()
+	return _has_champ() and menu_index[mode] >= _menu_tracks().size()
 
 func _car_class() -> String:
 	return CarCatalogScript.get_car_resource(selected_car_index).tier
@@ -585,7 +598,7 @@ func _car_class() -> String:
 ## Fills the menu card for the chosen track and shows its conditions in the background.
 func _sync_menu_track(new_track: bool = true) -> void:
 	hud.set_career(save)
-	var biome: String = TrackCatalog.BIOMES[menu_biome]
+	var champ_key: String = _champ_key()
 	if mode == GameMode.ENDURANCE:
 		_sync_active_endurance_best()
 		var spec := _current_spec()
@@ -608,7 +621,7 @@ func _sync_menu_track(new_track: bool = true) -> void:
 			"badge": spec["difficulty"], "col": TrackCatalog.DIFF_COLORS[spec["difficulty"]],
 		}
 		if is_champ:
-			card.merge({ "name": "Meisterschaft", "desc": "Die Gesamtzeit zählt · %d Neustarts für alle 5 Etappen" % RallyProgress.CHAMP_RESTARTS, "badge": "ALLE 5", "col": BauhausPalette.RED }, true)
+			card.merge({ "name": "Meisterschaft", "desc": "Die Gesamtzeit zählt · %d Neustarts für alle %d Etappen" % [RallyProgress.CHAMP_RESTARTS, list.size()], "badge": "ALLE %d" % list.size(), "col": BauhausPalette.RED }, true)
 		if mode == GameMode.CROSS:
 			var place: int = save.place(track_id)
 			card["desc"] = "%s · %s · %d Runden" % [ScenarioCatalog.get_by_id(spec["biome"]).display_name, spec["desc"], int(spec["laps"])]
@@ -616,13 +629,13 @@ func _sync_menu_track(new_track: bool = true) -> void:
 			card["goals"] = ["Platz 3", "Platz 2", "Platz 1"]
 			card["medal"] = save.car_medal(_car_id(), _medal_key())
 		else:
-			var best: float = save.champ(biome) if is_champ else save.time(track_id)
-			var goals: Array = RallyProgress.champ_targets(biome, _car_class()) if is_champ else RallyProgress.targets(track_id, _car_class())
+			var best: float = save.champ(champ_key) if is_champ else save.time(track_id)
+			var goals: Array = RallyProgress.champ_targets(champ_key, _car_class()) if is_champ else RallyProgress.targets(track_id, _car_class())
 			if mode == GameMode.HILL:
 				card["desc"] = "%s · %s" % [ScenarioCatalog.get_by_id(spec["biome"]).display_name, spec["desc"]]
 			card["record"] = "ZIELE KLASSE %s  ·  BEST " % _car_class() + hud.format_time(best)
 			card["goals"] = goals.map(func(g: float) -> String: return hud.format_time(g))
-			card["medal"] = save.car_medal(_car_id(), "champ_" + biome if is_champ else _medal_key())
+			card["medal"] = save.car_medal(_car_id(), "champ_" + champ_key if is_champ else _medal_key())
 		hud.show_track_card(card)
 	var keys: Array[String] = []
 	var texts: Array[String] = []
@@ -636,8 +649,8 @@ func _sync_menu_track(new_track: bool = true) -> void:
 		for t: Dictionary in _menu_tracks():
 			keys.append(SaveGame.medal_key(t["id"]))
 			texts.append(str(texts.size() + 1))
-		if mode == GameMode.RALLY:
-			keys.append("champ_" + biome)
+		if _has_champ():
+			keys.append("champ_" + champ_key)
 			texts.append("M")
 	var random_pick: int = DAILY if daily_active else selected_endurance_diff
 	var chosen: int = random_pick if mode == GameMode.ENDURANCE else menu_index[mode]
@@ -672,7 +685,7 @@ func _show_medals(keys: Array[String], texts: Array[String], chosen: int) -> voi
 	if mode != GameMode.ENDURANCE:
 		list = _menu_tracks()
 	for i in range(keys.size()):
-		var item := { "text": texts[i], "medal": save.medal(keys[i]), "dim": false, "name": "Meisterschaft", "badge": "ALLE 5", "col": BauhausPalette.RED }
+		var item := { "text": texts[i], "medal": save.medal(keys[i]), "dim": false, "name": "Meisterschaft", "badge": "ALLE %d" % list.size(), "col": BauhausPalette.RED }
 		if mode == GameMode.ENDURANCE:
 			item.merge({ "name": "Tagesstrecke", "badge": "FÜR ALLE GLEICH", "col": Color("#4A85B5") } if i == DAILY else { "name": str(TrackBuilder.ENDURANCE_DIFFICULTIES[i]["label"]).capitalize(), "badge": "ZUFALL", "col": TrackBuilder.ENDURANCE_DIFFICULTIES[i]["col"] }, true)
 		elif i < list.size():
@@ -757,12 +770,12 @@ func _apply_graphics_quality(q: int, rebuild_active_track: bool = true) -> void:
 	if rebuild_active_track and track != null and not _is_loading:
 		track.rebuild_quality_detail()
 
-func _replace_track(id: String) -> void:
+func _replace_track(id: String, kind: String) -> void:
 	_built_id = id
 	if track != null:
 		remove_child(track)
 		track.queue_free()
-	track = TrackBuilder.new()
+	track = DuneTrack.new() if kind == "desert" else (CityTrack.new() if kind == "city" else TrackBuilder.new())
 	add_child(track)
 	move_child(track, 0)
 
@@ -771,7 +784,7 @@ func _rebuild_track(spec: Dictionary) -> void:
 	if str(spec["id"]) == _built_id:
 		track.apply_scenario_look(active_scenario)
 		return
-	_replace_track(spec["id"])
+	_replace_track(spec["id"], spec["kind"])
 	track.build(spec, active_scenario)
 
 func _rebuild_track_async(spec: Dictionary, title_txt: String) -> void:
@@ -784,7 +797,7 @@ func _rebuild_track_async(spec: Dictionary, title_txt: String) -> void:
 		hud.cards.warm_up(str(spec["biome"]))
 	await get_tree().process_frame
 	_clear_cars() # they still point to the old track
-	_replace_track(spec["id"])
+	_replace_track(spec["id"], spec["kind"])
 	track.build_begin(spec, active_scenario)
 	for step_i in range(8):
 		var st_info: Dictionary = track.build_step(step_i)
@@ -1135,6 +1148,12 @@ func _apply_atmosphere() -> void:
 	_sync_headlights()
 	_sync_puddle_sky()
 
+## The sky meets the sand in haze, there is no dark band between them.
+func _light_desert() -> void:
+	var haze: Color = sky_mat.sky_horizon_color.lerp(world_env.fog_light_color, 0.35)
+	sky_mat.ground_horizon_color = haze
+	sky_mat.ground_bottom_color = haze
+
 ## The low camera looks past the edge of the mountain and the slopes cast long shadows:
 ## haze instead of a dark void behind it, and a higher sun with softer shadows on the road.
 func _light_mountain() -> void:
@@ -1330,7 +1349,19 @@ func _on_ai_car_cycle(slot: int) -> void:
 	if state == GameState.MENU:
 		_spawn_cars(true)
 
+## The vehicles of the Wüstentour only drive there, and no others do.
+func _fit_car() -> void:
+	var is_desert: bool = mode == GameMode.DESERT
+	if (CarCatalogScript.class_of(selected_car_index) == CarCatalogScript.DESERT) == is_desert:
+		return
+	var idx: int = Career.favourite(CarCatalogScript.DESERT if is_desert else save.last_class, save)
+	_on_car_selected(idx if idx >= 0 else (CarCatalogScript.in_class(CarCatalogScript.DESERT)[0] if is_desert else 1))
+
 func _on_car_selected(idx: int) -> void:
+	if (CarCatalogScript.class_of(idx) == CarCatalogScript.DESERT) != (mode == GameMode.DESERT):
+		save.choose_car(CarCatalogScript.class_of(idx), CarCatalogScript.get_car_resource(idx).id) # for the next time in the other mode
+		sound.play_click()
+		return
 	selected_car_index = idx if CarCatalogScript.is_listed(idx) else 1
 	if Career.is_open("car_" + _car_id(), save):
 		save.choose_car(CarCatalogScript.class_of(selected_car_index), _car_id())
@@ -1580,6 +1611,7 @@ func _update_test_drive() -> void:
 func _on_menu_mode_opened(for_mode: int) -> void:
 	sound.play_click()
 	mode = for_mode as GameMode
+	_fit_car()
 	_sync_menu_track()
 
 func _begin_session_async() -> void:
@@ -1627,6 +1659,9 @@ func _begin_session_after_track() -> void:
 	if mode == GameMode.HILL:
 		_apply_atmosphere()
 		_light_mountain()
+	elif track.is_open_field:
+		_apply_atmosphere()
+		_light_desert()
 	_sync_puddle_sky()
 	hud.set_menu_label("WERKSTATT" if testing else "MENÜ")
 	hud.set_restart_label("ZUM START" if testing else ("ETAPPE NEU  (NOCH %d)" % champ_restarts if champ_restarts > 0 else "KEIN NEUSTART MEHR") if champ_active else "NEUSTART", not champ_active or champ_restarts > 0)
@@ -1668,6 +1703,7 @@ func _begin_session_after_track() -> void:
 	hud.set_launch_rpm_style(str(spec_p.get("gauge_style", "analog_italy")))
 	hud.show_hud(not _is_circuit(), _laps())
 	hud.set_climb_profile(track.points if mode == GameMode.HILL else [])
+	hud.guide.set_track(track)
 	hud.show_countdown_lights(0, false, "BEREIT")
 	hud.update_launch_rpm(_launch_rpm, _launch_sweet_min, _launch_sweet_max, "BELIEBIGE TASTE / TIPPEN", BauhausPalette.CREAM)
 	if touch_controls:
@@ -1857,6 +1893,8 @@ func _process(delta: float) -> void:
 			_update_reveal(delta)
 			sound.update_car_audio(0.0, false, false, false, true)
 			return
+		if track.is_open_field and player_car != null:
+			hud.guide.update(player_car, _cam_yaw)
 		if _waiting_for_start_press:
 			_start_press_guard = maxf(_start_press_guard - delta, 0.0)
 			if player_car != null:
@@ -2016,6 +2054,8 @@ func _process(delta: float) -> void:
 				hud.update_climb(player_car.current_s / track.total_length, player_car.ground_y - track.points[0].y)
 			if testing:
 				_update_test_drive()
+			elif track.is_open_field:
+				hud.guide.update(player_car, _cam_yaw)
 			elif _is_circuit():
 				var note: Dictionary = _joker_note()
 				hud.update_pacenote(note)
@@ -2122,6 +2162,10 @@ func _is_portrait() -> bool:
 ## Circuits lead back towards the viewer, so there the camera makes the full turn and always stays behind the car.
 ## Stages from A to B run north: landscape needs no turn, portrait shows little to the sides and turns a bit.
 func _cam_yaw_target(portrait: bool) -> float:
+	if track.is_open_field: # between the way the car drives and the next gate; close to a gate already the one after it
+		var dunes := track as DuneTrack
+		var to: Vector3 = dunes.aim_at(player_car.global_position, player_car.next_checkpoint) - player_car.global_position
+		return lerp_angle(atan2(-to.x, -to.z), player_car.heading, 0.5)
 	var lead: float = 8.0 + player_car.speed * 0.3 if track.is_rally_stage else 2.0 + player_car.speed * 0.22
 	var t: Vector3 = track.sample_path(player_car.current_s, lead, player_car.on_joker)["tan"]
 	if not track.is_rally_stage or mode == GameMode.HILL or testing: # uphill always means up the screen
@@ -2179,7 +2223,7 @@ func _medal_goal_text() -> String:
 		return ""
 	var targets: Array = RallyProgress.targets(track_id, _car_class())
 	if champ_active: # the time for this stage that keeps the total on course for the medal
-		targets = RallyProgress.champ_targets(TrackCatalog.BIOMES[menu_biome], _car_class(), champ_times.size() + 1).map(func(t: float) -> float: return t - _champ_total())
+		targets = RallyProgress.champ_targets(_champ_key(), _car_class(), champ_times.size() + 1).map(func(t: float) -> float: return t - _champ_total())
 	var m: int = RallyProgress.medal_for(player_car.race_time, targets)
 	return "" if m == RallyProgress.NONE else "%s  %s" % [RallyProgress.MEDAL_NAMES[m], hud.format_time(float(targets[m - 1]))]
 
@@ -2198,9 +2242,9 @@ func _update_camera(delta: float) -> void:
 			lead = lead.normalized() * 4.5
 		var raw_target: Vector3 = car_xyz + lead
 		if is_portrait_view:
-			raw_target += Vector3(0.0, 0.0, -portrait_cam_lead).rotated(Vector3.UP, _cam_yaw) + Vector3(0.0, 3.0 if mode == GameMode.HILL else 0.0, 0.0) # car sits lower, more road above it
-		elif mode == GameMode.HILL:
-			raw_target += Vector3(0.0, 1.0, -7.0).rotated(Vector3.UP, _cam_yaw)
+			raw_target += Vector3(0.0, 0.0, -portrait_cam_lead).rotated(Vector3.UP, _cam_yaw) + Vector3(0.0, 3.0 if mode == GameMode.HILL or track.is_open_field else 0.0, 0.0) # car sits lower, more road above it
+		elif mode == GameMode.HILL or track.is_open_field:
+			raw_target += Vector3(0.0, 1.0 if mode == GameMode.HILL else 2.5, -7.0).rotated(Vector3.UP, _cam_yaw)
 		_rally_cam_target = _rally_cam_target.lerp(raw_target, 1.0 - exp(-5.0 * delta)) if _reveal_t < 0.0 else _reveal_spot() + raw_target - car_xyz
 
 		# Minimal, ultra-smooth speed-based zoom out (no FOV warping!)
@@ -2211,14 +2255,17 @@ func _update_camera(delta: float) -> void:
 		var zoom_mult: float = 1.0 + _cam_zoom_smooth * cam_zoom_strength + _cam_relief
 
 		var climb: bool = mode == GameMode.HILL
-		_cam_yaw = lerp_angle(_cam_yaw, _cam_yaw_target(is_portrait_view), 1.0 - exp(-(3.4 if climb else (portrait_cam_speed if track.is_rally_stage else 4.6)) * delta))
+		var wide: bool = track.is_open_field
+		_cam_yaw = lerp_angle(_cam_yaw, _cam_yaw_target(is_portrait_view), 1.0 - exp(-(2.2 if wide else 3.4 if climb else (portrait_cam_speed if track.is_rally_stage else 4.6)) * delta))
 		var base_off := Vector3(0.0, cam_height_override, cam_dist_override)
 		if climb: # lower and further back: the road rises in front of the car instead of lying flat below it
 			# The steeper, the lower the camera: ramps stand up in front of the car and the road reaches above the horizon
 			_cam_grade = lerpf(_cam_grade, clampf(player_car.grade, 0.0, 0.45), 1.0 - exp(-2.0 * delta))
 			base_off = Vector3(0.0, 13.0 - 11.0 * _cam_grade, 33.0) if is_portrait_view else Vector3(0.0, 12.5 - 11.0 * _cam_grade, 29.0)
+		elif wide: # far view over the dunes, the way is not marked
+			base_off = Vector3(0.0, 17.0, 36.0) if is_portrait_view else Vector3(0.0, 14.0, 31.0)
 		var desired_pos: Vector3 = _rally_cam_target + base_off.rotated(Vector3.UP, _cam_yaw) * zoom_mult + shake
-		if climb:
+		if climb or wide:
 			_sight_i = (_sight_i + 1) % _sight.size()
 			var part: float = 0.25 + 0.1875 * float(_sight_i)
 			var spot: Vector3 = _rally_cam_target.lerp(desired_pos, part)
@@ -2227,11 +2274,11 @@ func _update_camera(delta: float) -> void:
 			_cam_lift = lerpf(_cam_lift, lift, 1.0 - exp(-(8.0 if lift > _cam_lift else 3.0) * delta))
 			desired_pos.y += _cam_lift
 		camera.position = camera.position.lerp(desired_pos, 1.0 - exp(-5.8 * delta))
-		if climb:
+		if climb or wide:
 			camera.position.y = maxf(camera.position.y, track.terrain_height(camera.position.x, camera.position.z) + 3.0)
-		camera.fov = CLIMB_FOV + CLIMB_FOV_SPEED * smoothstep(0.35, 1.0, _cam_zoom_smooth) if climb else cam_fov_override
-		camera.far = 1700.0 if climb else 520.0
-		camera.near = 2.5 if climb else 1.0 # keeps thin layers on the road apart despite the long view
+		camera.fov = CLIMB_FOV + CLIMB_FOV_SPEED * smoothstep(0.35, 1.0, _cam_zoom_smooth) if climb else (CLIMB_FOV if wide else cam_fov_override)
+		camera.far = 1700.0 if climb else 900.0 if wide else 520.0
+		camera.near = 2.5 if climb or wide else 1.0 # keeps thin layers on the road apart despite the long view
 		camera.look_at(_rally_cam_target, Vector3.UP)
 		if ambient_motes:
 			ambient_motes.position = Vector3(_rally_cam_target.x, _rally_cam_target.y + 8.0, _rally_cam_target.z)
@@ -2363,7 +2410,7 @@ func _on_endurance_timeout() -> void:
 		sound.play_result("record" if is_rec else "lose")
 	var title := "NEUER REKORD!" if is_rec else "ZEIT ABGELAUFEN"
 	var sub := "WEITESTE DISTANZ: %d m" % _random_record()
-	hud.set_next("" if _next_choice().is_empty() else ("NÄCHSTE ETAPPE" if mode == GameMode.RALLY else "NÄCHSTE STRECKE"))
+	hud.set_next("" if _next_choice().is_empty() else ("NÄCHSTE ETAPPE" if _has_champ() else "NÄCHSTE STRECKE"))
 	hud.show_finish(title, sub, rows, true, medal)
 	hud.show_coins(coins, save)
 
@@ -2414,7 +2461,7 @@ func _on_player_finished(car: CarController, total_time: float) -> void:
 			{ "label": "RESTZEIT", "time_str": "%.1f s" % maxf(endurance_time_left, 0.0), "color": BauhausPalette.TEAL, "is_player": false },
 			{ "label": "REKORD", "time_str": "%d m" % _random_record(), "color": BauhausPalette.BLUE, "is_player": false },
 		]
-		hud.set_next("" if _next_choice().is_empty() else ("NÄCHSTE ETAPPE" if mode == GameMode.RALLY else "NÄCHSTE STRECKE"))
+		hud.set_next("" if _next_choice().is_empty() else ("NÄCHSTE ETAPPE" if _has_champ() else "NÄCHSTE STRECKE"))
 		hud.show_finish(("TAGESSTRECKE GESCHAFFT!" if daily_active else "NEUER REKORD!") if is_rec_e else "ZIEL ERREICHT!", "DISTANZ: %d m  ·  REST: %.1f s" % [int(roundf(dist_m_fin)), maxf(endurance_time_left, 0.0)], rows_e, true, RallyProgress.GOLD)
 		hud.show_coins(_pay(_medal_key(), RallyProgress.GOLD), save)
 	elif not _is_circuit():
@@ -2459,7 +2506,7 @@ func _show_cross_finish(car: CarController) -> void:
 		sub = "* JOKER-RUNDE VERGESSEN: +%d SEKUNDEN" % int(RallyProgress.JOKER_PENALTY)
 	var medal: int = RallyProgress.medal_for_place(place)
 	_log_run(_cross_result(car), medal, place)
-	hud.set_next("" if _next_choice().is_empty() else ("NÄCHSTE ETAPPE" if mode == GameMode.RALLY else "NÄCHSTE STRECKE"))
+	hud.set_next("" if _next_choice().is_empty() else ("NÄCHSTE ETAPPE" if _has_champ() else "NÄCHSTE STRECKE"))
 	hud.show_finish(title, sub, rows, false, medal)
 	hud.show_coins(_pay(_medal_key(), medal), save)
 
@@ -2478,7 +2525,7 @@ func _show_rally_finish(car: CarController, total_time: float) -> void:
 	if champ_active:
 		var stages := _menu_tracks()
 		var stage_n: int = stages.size()
-		var biome: String = TrackCatalog.BIOMES[menu_biome]
+		var champ_key: String = _champ_key()
 		champ_times.append(total_time)
 		var total := _champ_total()
 		for i in range(champ_times.size()):
@@ -2494,7 +2541,7 @@ func _show_rally_finish(car: CarController, total_time: float) -> void:
 			again = "NÄCHSTE ETAPPE"
 			rows.append({ "label": "NEUSTARTS", "time_str": "NOCH %d" % champ_restarts, "color": BauhausPalette.TEAL if champ_restarts > 0 else BauhausPalette.RED, "is_player": false })
 			# Only the total counts here, the medal of the stage shows as the color of its row
-			var so_far: Array = RallyProgress.champ_targets(biome, _car_class(), champ_times.size())
+			var so_far: Array = RallyProgress.champ_targets(champ_key, _car_class(), champ_times.size())
 			var course: int = RallyProgress.medal_for(total, so_far)
 			medal = RallyProgress.NONE
 			is_rec = false
@@ -2504,14 +2551,14 @@ func _show_rally_finish(car: CarController, total_time: float) -> void:
 			if _for_fun():
 				sub = "TOLL GERITTEN!"
 		else:
-			var champ_t: Array = RallyProgress.champ_targets(biome, _car_class())
+			var champ_t: Array = RallyProgress.champ_targets(champ_key, _car_class())
 			medal = RallyProgress.medal_for(total, champ_t)
-			is_rec = not _for_fun() and save.add_champ(biome, total)
-			var extra: Array[int] = _pay("champ_" + biome, medal, Career.CHAMP_COINS)
+			is_rec = not _for_fun() and save.add_champ(champ_key, total)
+			var extra: Array[int] = _pay("champ_" + champ_key, medal, Career.CHAMP_COINS)
 			for m in range(coins.size()):
 				coins[m] += extra[m]
 			title = "MEISTERSCHAFT BEENDET"
-			sub = _rally_result_text(total, champ_t, medal, is_rec, save.champ(biome))
+			sub = _rally_result_text(total, champ_t, medal, is_rec, save.champ(champ_key))
 	else:
 		for i in range(car.checkpoint_splits.size()):
 			rows.append({
@@ -2525,7 +2572,7 @@ func _show_rally_finish(car: CarController, total_time: float) -> void:
 		sound.play_medal(medal)
 	else:
 		sound.play_result("record" if is_rec else "done")
-	hud.set_next("" if _next_choice().is_empty() else ("NÄCHSTE ETAPPE" if mode == GameMode.RALLY else "NÄCHSTE STRECKE"))
+	hud.set_next("" if _next_choice().is_empty() else ("NÄCHSTE ETAPPE" if _has_champ() else "NÄCHSTE STRECKE"))
 	hud.show_finish(title, sub, rows, true, medal, again)
 	hud.show_coins(coins, save)
 

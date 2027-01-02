@@ -54,8 +54,9 @@ func medal(key: String) -> int:
 
 ## The car that is driven from now on, and the favourite of its class.
 func choose_car(cls: String, id: String) -> void:
-	if last_class != cls or str(favourites.get(cls, "")) != id:
-		last_class = cls
+	if (last_class != cls and cls != CarCatalog.DESERT) or str(favourites.get(cls, "")) != id:
+		if cls != CarCatalog.DESERT: # only in its own mode
+			last_class = cls
 		favourites[cls] = id
 		store()
 

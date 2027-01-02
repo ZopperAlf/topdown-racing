@@ -116,6 +116,12 @@ static func create_car(spec: Dictionary, build: Dictionary) -> Node3D:
 				root.add_child(wheel)
 	return root
 
+## Tall ones are shown smaller, so that they fit into the pictures made for cars.
+static func show_scale(spec: Dictionary) -> float:
+	if str(spec.get("pony", "")) != "":
+		return 0.72
+	return float({ "e_scooter": 0.58, "kolibri_450": 0.60, "koloss_4x4": 0.58, "sandfloh": 0.84, "karawan_v8": 0.80 }.get(str(spec.get("id", "")), 1.0))
+
 static func create_ghost(spec: Dictionary, build: Dictionary = {}) -> Node3D:
 	var n := create_custom(spec, build)
 	if n != null:

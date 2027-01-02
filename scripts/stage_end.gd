@@ -10,6 +10,7 @@ const VILLAGES := {
 	"regenwald": { "row": ["cottage", "cottage", "cottage"], "back": ["castle"], "middle": "phonebox" },
 	"wueste": { "row": ["kasbah", "berber", "kasbah"], "back": ["kasbah"], "middle": "palm" },
 	"schneenacht": { "row": ["rorbu", "hut", "rorbu"], "back": ["stave"], "middle": "lantern" },
+	"lissabon": { "row": ["casa_a", "casa_c", "casa_b"], "back": ["igreja"], "middle": "laranja" },
 }
 
 var track: TrackBuilder

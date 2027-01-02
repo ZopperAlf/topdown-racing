@@ -37,6 +37,16 @@ static func pages() -> Array:
 			["Steigung", "Steile Rampen kosten Tempo, schwache Motoren mehr als starke. Bremse vor den Kehren an, aus ihnen heraus zieht das Auto kräftig."],
 			["Höhe", "Das Höhenprofil und die Tafeln am Straßenrand zeigen, wie weit du schon oben bist. Auf dem Gletscherpass beginnt weiter oben der Schnee."],
 		]],
+		["WÜSTE", [
+			["Darum geht es", "Vier Etappen ohne feste Straße. Fahre durch alle Tore in der richtigen Reihenfolge, den Weg dazwischen suchst du dir selbst aus."],
+			["Pfeil und Karte", "Der Pfeil zeigt zum nächsten Tor, die kleine Karte alle Tore und deinen Standort. Lässt du ein Tor aus, zählt die Fahrt erst weiter, wenn du es nachholst."],
+			["Fahrzeuge", "Buggy, Motorrad, Geländewagen und Truck gehören nur zur Wüstentour und sind dort etwa gleich schnell. Weicher Sand bremst, Dünenkämme lassen dich abheben."],
+		]],
+		["STADT", [
+			["Darum geht es", "Fünf Etappen durch Lissabon: nur Asphalt, Häuser bis an die Straße und keine Auslaufzonen. Du fährst deine Rallye-Autos."],
+			["Hindernisse", "Betonblöcke stehen fest, fahre um sie herum. Reifen, Fässer und Hütchen fliegen weg, kosten aber Tempo."],
+			["Plätze", "Auf den Plätzen steht ein Denkmal in der Mitte. Links oder rechts vorbei ist egal."],
+		]],
 		["ZUFALL", [
 			["Darum geht es", "Jede Fahrt eine neue Strecke. Dir läuft die Zeit davon, jeder Checkpoint gibt neue Sekunden. Wie weit kommst du?"],
 			["Schwierigkeit", "Leicht, Mittel und Schwer ändern Strecke und Zeit. Die Zeit wird für dein Auto berechnet, auch langsame Autos haben also eine Chance."],

@@ -101,7 +101,7 @@ func focus_car() -> void:
 			(c["btn"] as Button).call_deferred("grab_focus")
 
 static func owned(save: SaveGame) -> Array[int]:
-	return CarCatalog.listed().filter(func(i: int) -> bool: return Career.is_open("car_" + CarCatalog.get_car_resource(i).id, save))
+	return CarCatalog.listed().filter(func(i: int) -> bool: return CarCatalog.class_of(i) != CarCatalog.DESERT and Career.is_open("car_" + CarCatalog.get_car_resource(i).id, save))
 
 func refresh(car_idx: int) -> void:
 	_car = car_idx
@@ -164,10 +164,7 @@ func _show_car(spec: Dictionary) -> void:
 	_shown = key
 	var car := CarModel.create_car(spec, build)
 	if car != null:
-		if bool(spec.get("two_wheels", false)):
-			car.scale = Vector3.ONE * 0.58 # a standing rider is much taller than a car
-		elif car is PonyRig:
-			car.scale = Vector3.ONE * 0.72
+		car.scale = Vector3.ONE * CarModel.show_scale(spec)
 		_holder.add_child(car)
 
 func _on_drag(ev: InputEvent) -> void:

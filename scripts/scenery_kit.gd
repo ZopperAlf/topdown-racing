@@ -166,6 +166,91 @@ static func parts(kind: String) -> Array[Dictionary]:
 				_box(st, _at(0, 0.62 + 0.44 * float(r), 0), Vector3(0.72, 0.34, 1.09), Color("#BFD6DE"))
 				_box(st, _at(0, 0.62 + 0.44 * float(r), 0), Vector3(1.09, 0.34, 0.72), Color("#BFD6DE"))
 			_box(st, _at(0, 2.46, 0), Vector3(0.80, 0.18, 1.09), Color("#F4EFE2"))
+		# --- Lisbon
+		"casa_a":
+			_casa(st, Vector3(7.4, 5.6, 7.0), Color("#F3E7CF"), Color("#3F6FA3"), 2)
+		"casa_b":
+			_casa(st, Vector3(6.2, 6.4, 7.0), Color("#D9AE5A"), Color("#F3ECDC"), 2)
+		"casa_c": # covered with blue tiles
+			_casa(st, Vector3(6.8, 5.2, 7.0), Color("#6F9FC4"), Color("#F7F3E8"), 2)
+			for x in range(6):
+				for y in range(4):
+					if (x + y) % 2 == 0:
+						_box(st, _at(-2.85 + 1.14 * float(x), 0.9 + 1.2 * float(y), 3.5), Vector3(0.55, 0.55, 0.05), Color("#DCEAF3"))
+		"casa_d":
+			_casa(st, Vector3(8.0, 4.6, 7.0), Color("#CF8E7E"), Color("#F1E8DA"), 2)
+			_box(st, _at(0, 2.45, 4.0, Vector3(0.35, 0, 0)), Vector3(4.6, 0.1, 1.5), Color("#F4EFE2")) # awning of a café
+			for x: float in [-1.5, 0.0, 1.5]:
+				_box(st, _at(x, 2.47, 4.0, Vector3(0.35, 0, 0)), Vector3(0.7, 0.12, 1.52), Color("#C23B34"))
+		"bloco_a":
+			_bloco(st, Vector3(9.5, 7.0, 8.5), Color("#DDD3C0"))
+		"bloco_b":
+			_bloco(st, Vector3(9.0, 8.6, 9.0), Color("#D2B88A"))
+		"bloco_c":
+			_bloco(st, Vector3(9.8, 6.2, 8.0), Color("#C9A093"))
+		"igreja": # white church with two towers and a dome
+			_house_at(st, _at(0, -2.0, -1.5, Vector3(0, PI * 0.5, 0)), Vector3(11.0, 9.5, 7.4), 2.4, Color("#F6F1E4"), Color("#B9573A"))
+			for s: float in [-1.0, 1.0]:
+				_box(st, _at(s * 4.1, 4.6, 3.4), Vector3(2.7, 13.2, 2.7), Color("#F8F4EA"))
+				_box(st, _at(s * 4.1, 9.0, 3.4), Vector3(1.0, 1.9, 2.8), Color("#3A3F48"))
+				_cyl(st, _at(s * 4.1, 12.2, 3.4), 1.6, 0.1, 2.2, 8, Color("#DAD3C2"), Color("#DAD3C2"))
+			_box(st, _at(0, 1.3, 4.1), Vector3(1.9, 3.4, 0.3), Color("#7A4A2E"))
+			_cyl(st, _at(0, 10.6, -3.4), 2.9, 2.6, 2.4, 10, Color("#F8F4EA"), Color("#F8F4EA"))
+			_cyl(st, _at(0, 12.9, -3.4), 2.7, 0.5, 2.4, 10, Color("#E4DDCB"), Color("#F8F4EA"))
+		"laranja": # orange tree
+			_cyl(st, _at(0, 0.9, 0), 0.20, 0.15, 2.0, 6, Color("#6E5236"), Color("#6E5236"))
+			_cyl(st, _at(0, 2.25, 0), 1.0, 1.55, 1.0, 8, Color("#3E6E34"), Color("#3E6E34"))
+			_cyl(st, _at(0, 3.35, 0), 1.55, 0.55, 1.3, 8, Color("#4C8440"), Color("#5A964B"))
+			for i in range(9):
+				var a: float = TAU * float(i) / 9.0
+				_box(st, _at(cos(a) * 1.42, 2.5 + 0.55 * float(i % 3), sin(a) * 1.42), Vector3(0.26, 0.26, 0.26), Color("#F08A24"))
+		"tram": # old yellow tram, seen from the side
+			_box(st, _at(0, 1.35, 0), Vector3(7.2, 1.3, 2.3), Color("#F2B824"))
+			_box(st, _at(0, 2.45, 0), Vector3(7.0, 0.95, 2.2), Color("#F8F2E2"))
+			for x in range(6):
+				_box(st, _at(-2.75 + 1.1 * float(x), 2.45, 0), Vector3(0.82, 0.72, 2.26), Color("#2B3A48"))
+			_box(st, _at(0, 2.45, 0), Vector3(7.06, 0.72, 1.7), Color("#2B3A48"))
+			_box(st, _at(0, 3.05, 0), Vector3(7.3, 0.26, 2.4), Color("#E9E2D0"))
+			_box(st, _at(0, 3.30, 0), Vector3(3.6, 0.28, 1.2), Color("#CFC7B4"))
+			_box(st, _at(0, 0.50, 0), Vector3(5.6, 0.5, 1.9), Color("#2B2F38"))
+			_box(st, _at(0, 1.02, 0), Vector3(7.26, 0.16, 2.36), Color("#B5322B"))
+			for s: float in [-1.0, 1.0]:
+				_box(st, _at(s * 3.62, 1.45, 0), Vector3(0.1, 0.34, 0.34), Color("#FFF4D4"))
+			_box(st, _at(0.6, 3.95, 0, Vector3(0, 0, 0.9)), Vector3(1.7, 0.07, 0.07), Color("#2B2F38"))
+		"estatua": # monument in the middle of a square
+			_cyl(st, _at(0, 0.45, 0), 2.45, 2.45, 0.9, 16, Color("#EDE6D6"), Color("#F6F1E4"))
+			_cyl(st, _at(0, 1.05, 0), 1.75, 1.6, 0.5, 12, Color("#DDD4C0"), Color("#EDE6D6"))
+			_box(st, _at(0, 2.5, 0), Vector3(1.5, 2.6, 1.5), Color("#F3ECDC"))
+			_box(st, _at(0, 3.9, 0), Vector3(1.9, 0.25, 1.9), Color("#E2D9C6"))
+			_cyl(st, _at(0, 4.75, 0), 0.42, 0.30, 1.5, 7, Color("#4F7F6C"), Color("#4F7F6C"))
+			_box(st, _at(0, 5.72, 0), Vector3(0.36, 0.42, 0.36), Color("#5C8F7B"))
+			_box(st, _at(0.45, 5.55, 0.1, Vector3(0, 0, -0.9)), Vector3(0.18, 0.95, 0.18), Color("#4F7F6C"))
+		"barco": # sailing boat
+			_box(st, _at(0, 0.35, 0), Vector3(1.9, 0.9, 5.6), Color("#F4EFE2"))
+			_box(st, _at(0, 0.66, 0), Vector3(2.0, 0.22, 5.8), Color("#B5322B"))
+			_box(st, _at(0, 4.0, 0.4), Vector3(0.13, 7.0, 0.13), Color("#8A6B45"))
+			_tri(st, Vector3(0.05, 1.5, 0.2), Vector3(0.05, 7.2, 0.3), Vector3(0.05, 1.5, -2.9), Color("#FBF7EC"), Vector3.RIGHT)
+			_tri(st, Vector3(0.05, 1.5, 0.6), Vector3(0.05, 6.4, 0.5), Vector3(0.05, 1.5, 2.9), Color("#E9B44C"), Vector3.RIGHT)
+		"ponte": # long red suspension bridge far out on the river
+			var red := Color("#B8402F")
+			_box(st, _at(0, 15.0, 0), Vector3(5.0, 1.1, 260.0), red)
+			for z: float in [-62.0, 62.0]:
+				for x: float in [-2.7, 2.7]:
+					_box(st, _at(x, 20.0, z), Vector3(1.3, 42.0, 1.8), red)
+				for y: float in [24.0, 32.0, 40.0]:
+					_box(st, _at(0, y, z), Vector3(5.6, 1.0, 1.4), red)
+				_box(st, _at(0, 1.0, z), Vector3(9.0, 4.0, 7.0), Color("#CFC7B4"))
+			for x: float in [-2.6, 2.6]:
+				for i in range(26):
+					var z0: float = -130.0 + 10.0 * float(i)
+					var at := func(z: float) -> float:
+						return 17.0 + 24.0 * pow(absf(z) / 62.0, 2.0) if absf(z) <= 62.0 else lerpf(41.0, 16.0, (absf(z) - 62.0) / 68.0)
+					var y0: float = at.call(z0)
+					var y1: float = at.call(z0 + 10.0)
+					_box(st, _at(x, (y0 + y1) * 0.5, z0 + 5.0, Vector3(-atan2(y1 - y0, 10.0), 0, 0)), Vector3(0.45, 0.45, sqrt(100.0 + (y1 - y0) * (y1 - y0))), red)
+					_box(st, _at(x, (y0 + 15.0) * 0.5, z0), Vector3(0.18, maxf(y0 - 15.0, 0.1), 0.18), red.lightened(0.15))
+		"pole_lissabon":
+			_cyl(st, _at(0, 0.5, 0), 0.16, 0.13, 1.1, 7, Color("#F4EFE2"), Color("#C23B34"))
 		# --- Morocco
 		"palm":
 			var top := Vector3.ZERO
@@ -406,6 +491,52 @@ static func _house(st: SurfaceTool, size: Vector3, roof_h: float, wall: Color, t
 		for k: float in [-0.28, 0.28]:
 			_box(st, _at(k * size.x, size.y * 0.52, s * (z + 0.04)), Vector3(1.1, 1.2, 0.1), trim)
 	_box(st, _at(0, 1.05, z + 0.05), Vector3(1.15, 2.1, 0.12), trim.darkened(0.45))
+
+## Town house: tiled roof, windows with balconies on the front (+Z), plain sides.
+static func _casa(st: SurfaceTool, size: Vector3, wall: Color, trim: Color, floors: int) -> void:
+	var z: float = size.z * 0.5
+	_box(st, _at(0, size.y * 0.5 - 0.3, 0), size + Vector3(0, 0.6, 0), wall)
+	_box(st, _at(0, 0.3, 0), Vector3(size.x + 0.08, 0.7, size.z + 0.08), trim.darkened(0.12))
+	_box(st, _at(0, size.y + 0.05, 0), Vector3(size.x + 0.4, 0.22, size.z + 0.4), trim)
+	_hip_roof(st, size, 1.35)
+	var high: float = (size.y - 0.5) / float(floors)
+	for f in range(floors):
+		for c: float in [-0.31, 0.0, 0.31]:
+			var y: float = 0.45 + high * (float(f) + 0.48)
+			if f == 0 and c == 0.0:
+				_box(st, _at(0, 1.1, z + 0.04), Vector3(1.15, 2.1, 0.1), Color("#4D6B4A"))
+				continue
+			_box(st, _at(c * size.x, y, z + 0.03), Vector3(1.25, high * 0.66, 0.08), trim)
+			_box(st, _at(c * size.x, y, z + 0.06), Vector3(0.9, high * 0.56, 0.08), Color("#33424F"))
+		if f > 0: # balcony
+			_box(st, _at(0, 0.45 + high * float(f) + 0.12, z + 0.36), Vector3(size.x * 0.86, 0.12, 0.72), trim)
+			_box(st, _at(0, 0.45 + high * float(f) + 0.72, z + 0.70), Vector3(size.x * 0.86, 0.07, 0.07), Color("#2B2F38"))
+			for k in range(7):
+				_box(st, _at(size.x * 0.43 * (float(k) / 3.0 - 1.0), 0.45 + high * float(f) + 0.42, z + 0.70), Vector3(0.05, 0.6, 0.05), Color("#2B2F38"))
+
+## House of the back rows, drawn by the hundred: every bar through it makes two windows.
+static func _bloco(st: SurfaceTool, size: Vector3, wall: Color) -> void:
+	_box(st, _at(0, size.y * 0.5 - 2.0, 0), size + Vector3(0, 4.0, 0), wall)
+	_hip_roof(st, size, 1.6)
+	var floors: int = int(size.y / 2.7)
+	for f in range(floors):
+		var y: float = 1.5 + 2.7 * float(f)
+		for k: float in [-0.27, 0.27]:
+			_box(st, _at(k * size.x, y, 0), Vector3(1.1, 1.35, size.z + 0.08), Color("#4A5660"))
+			_box(st, _at(0, y, k * size.z), Vector3(size.x + 0.08, 1.35, 1.1), Color("#4A5660"))
+
+static func _hip_roof(st: SurfaceTool, size: Vector3, high: float) -> void:
+	var x: float = size.x * 0.5 + 0.35
+	var z: float = size.z * 0.5 + 0.35
+	var y: float = size.y + 0.12
+	var ridge: float = maxf(x - z * 0.8, 0.4)
+	var col := Color("#A4583E")
+	var a := Vector3(-ridge, y + high, 0)
+	var b := Vector3(ridge, y + high, 0)
+	for s: float in [-1.0, 1.0]:
+		_tri(st, Vector3(-x, y, s * z), Vector3(x, y, s * z), b, col, Vector3(0, 1, s))
+		_tri(st, Vector3(-x, y, s * z), b, a, col, Vector3(0, 1, s))
+		_tri(st, Vector3(s * x, y, -z), Vector3(s * x, y, z), b if s > 0.0 else a, col.darkened(0.10), Vector3(s, 1, 0))
 
 static func _house_at(st: SurfaceTool, xf: Transform3D, size: Vector3, roof_h: float, wall: Color, roof: Color) -> void:
 	_box(st, xf * _at(0, size.y * 0.5, 0), size, wall)

@@ -6,6 +6,8 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 - **Rallye** — vier Länder (Schweden, Wales, Marokko, Norwegen) mit je fünf Etappen von A nach B gegen die Uhr und den eigenen Geist, mit Co-Driver-Ansagen, Medaillen und einer Meisterschaft pro Land.
 - **Rallye-Cross** — vier Rundkurse gegen 3 KI-Fahrer in deiner Autoklasse, mit Sprüngen, Steilkurve, Schikanen und einer Pflicht-**Joker-Runde**.
 - **Bergrennen** — vier Pässe, nur bergauf, Kurve auf Kurve mit Steinschlag, gegen die Uhr.
+- **Wüstentour** — vier offene Etappen von Tor zu Tor mit freier Wegwahl, Dünen und vier eigenen Fahrzeugen: Buggy, Motorrad, Geländewagen und Truck (`scripts/dune_track.gd`, Modelle aus `tools/make_desert.py`).
+- **Stadtmeisterschaft** — fünf Etappen durch Lissabon, nur Asphalt, mit Schikanen aus Betonblöcken, Reifentoren, Slaloms und Plätzen mit Denkmal (`scripts/city_track.gd`).
 - **Zufallsmodus** — neue Strecke bei jedem Start, von Checkpoint zu Checkpoint auf Zeit. Die **Tagesstrecke** ist an einem Datum für alle dieselbe.
 
 **Strecken:** Breite und enge Abschnitte wechseln sich ab, stellenweise fehlt die Leitplanke. Dort stehen Zuschauer wie zu Zeiten der Gruppe B auf der Strecke und springen erst kurz vor dem Auto zur Seite. Brücken und enge Ortsdurchfahrten wechseln sich ab, Start und Ziel liegen an einem Servicepark oder in einem Dorf. Jedes Land hat eigene Häuser, Tiere und Klänge.

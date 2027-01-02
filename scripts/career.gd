@@ -22,6 +22,8 @@ const ITEMS: Array[Dictionary] = [
 	{ "id": "mode_random", "title": "ZUFALLSMODUS", "desc": "Tagesstrecke + Musik „Blindflug“", "price": 6, "tune": "blindflug" },
 	{ "id": "mode_cross", "title": "RALLYE-CROSS", "desc": "4 Rundkurse + Musik „Vollkontakt“", "price": 10, "tune": "vollkontakt" },
 	{ "id": "mode_hill", "title": "BERGRENNEN", "desc": "4 Pässe + Musik „Gipfelsturm“", "price": 15, "tune": "gipfelsturm" },
+	{ "id": "mode_desert", "title": "WÜSTENTOUR", "desc": "4 Etappen, 4 Fahrzeuge + Musik „Karawane“", "price": 20, "tune": "karawane" },
+	{ "id": "mode_city", "title": "STADTMEISTERSCHAFT", "desc": "5 Etappen in Lissabon + Musik „Alfama“", "price": 25, "tune": "alfama" },
 	{ "id": "biome_regenwald", "title": "WALES", "desc": "5 Etappen + Musik „Wolkenbruch“", "price": 10, "tune": "monsun" },
 	{ "id": "biome_wueste", "title": "MAROKKO", "desc": "5 Etappen + Musik „Sandsturm“", "price": 15, "tune": "sandsturm" },
 	{ "id": "biome_schneenacht", "title": "NORWEGEN", "desc": "5 Etappen + Musik „Blitzeis“", "price": 20, "tune": "blitzeis" },
@@ -42,7 +44,7 @@ const ITEMS: Array[Dictionary] = [
 
 ## All tunes besides the two standard ones. Every mode and landscape brings one along (see Jukebox).
 const TUNES := {
-	"blindflug": "BLINDFLUG", "vollkontakt": "VOLLKONTAKT", "gipfelsturm": "GIPFELSTURM",
+	"blindflug": "BLINDFLUG", "vollkontakt": "VOLLKONTAKT", "gipfelsturm": "GIPFELSTURM", "karawane": "KARAWANE", "alfama": "ALFAMA",
 	"monsun": "WOLKENBRUCH", "sandsturm": "SANDSTURM", "blitzeis": "BLITZEIS",
 	"turbolader": "TURBOLADER", "handbremse": "HANDBREMSE", "nachbrenner": "NACHBRENNER",
 }
@@ -89,6 +91,8 @@ static func price(id: String) -> int:
 static var all_open: bool = false # dev mode: everything can be used, nothing of it is saved as bought
 
 static func is_open(id: String, save: SaveGame) -> bool:
+	if CarCatalog.DESERT_IDS.has(id.trim_prefix("car_")):
+		id = "mode_desert" # they come with the mode
 	return ((all_open or item(id).is_empty()) and not _is_secret(id)) or save.unlocked.has(id)
 
 ## The car the player drives in this class: the chosen one or the first that is open. -1 = the class is still locked.

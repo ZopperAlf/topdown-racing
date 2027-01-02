@@ -27,6 +27,7 @@ const AMB_CALLS := {
 	"regenwald": [["blackbird", "sheep", "curlew", "raven", "finch", "sheep", "curlew"], ["owl", "frog"], 3.5, 9.0],
 	"wueste": [["hawk", "goat", "oud", "camel", "goat", "drums"], ["owl", "oud", "drums"], 7.0, 15.0],
 	"schneenacht": [["raven", "husky", "bells", "reindeer"], ["owl", "husky", "bells"], 8.0, 17.0],
+	"lissabon": [["gull", "tram", "finch", "guitarra", "gull", "church"], ["guitarra", "tram", "church"], 5.0, 11.0],
 }
 var _amb_beds: Dictionary = {} # name -> AudioStreamPlayer
 var _amb_db: Dictionary = {} # name -> loudness now
@@ -267,6 +268,10 @@ func set_ambience(biome: String, weather: String, night: bool, height: float, le
 			_amb_want["howl"] = -2.0 if weather == "sand" else -11.0
 			if night and weather != "sand":
 				_amb_want["crickets"] = -12.0
+		"lissabon":
+			_amb_want["wind"] = -9.0
+			if night and not _amb_rainy:
+				_amb_want["crickets"] = -14.0
 		"schneenacht":
 			_amb_want["howl"] = 1.0 if weather == "storm" or weather == "snow" else -4.0
 			_amb_want["wind"] = -8.0

@@ -4,7 +4,7 @@ extends RefCounted
 ## Low-poly spectators in the clothes of their country. Vertex color = own color, UV.x = share of the color of the
 ## clothes (different for everyone), UV.y = movement, see the shader in Crowd. They look towards +Z.
 
-const SKIN := { "sonnenwald": "#EDBE9A", "regenwald": "#E8B793", "wueste": "#B98057", "schneenacht": "#EFC2A4" }
+const SKIN := { "sonnenwald": "#EDBE9A", "regenwald": "#E8B793", "wueste": "#B98057", "schneenacht": "#EFC2A4", "lissabon": "#D9A27C" }
 const DARK := Color("#2B2F38")
 
 static var _cache: Dictionary = {}
@@ -35,14 +35,14 @@ static func _box(st: SurfaceTool, pos: Vector3, size: Vector3, col: Color, tint:
 
 static func _person(st: SurfaceTool, biome: String, kind: String) -> void:
 	var skin := Color(str(SKIN[biome]))
-	var sleeve := 0.0 if biome == "sonnenwald" else 1.0
+	var sleeve := 0.0 if biome == "sonnenwald" or biome == "lissabon" else 1.0
 	# legs and body
 	if biome == "wueste": # long robe
 		st.set_uv(Vector2(1, 0))
 		SceneryKit._cyl(st, Transform3D(Basis.IDENTITY, Vector3(0, 0.7, 0)), 0.34, 0.21, 1.4, 7, Color.WHITE, Color.WHITE)
 		_box(st, Vector3(0, 0.95, 0.0), Vector3(0.52, 0.1, 0.5), Color("#7A4A2A"))
 	else:
-		var boots: bool = biome != "sonnenwald"
+		var boots: bool = sleeve > 0.0
 		for side: float in [-1.0, 1.0]:
 			_box(st, Vector3(side * 0.13, 0.38, 0), Vector3(0.19, 0.76, 0.22), DARK if biome != "sonnenwald" else Color("#4A5C7C"))
 			_box(st, Vector3(side * 0.13, 0.14, 0.04), Vector3(0.22, 0.28 if boots else 0.12, 0.33), Color("#2F6B3E") if biome == "regenwald" else Color("#3A2E28"))
@@ -54,6 +54,10 @@ static func _person(st: SurfaceTool, biome: String, kind: String) -> void:
 		"sonnenwald":
 			_box(st, Vector3(0, 1.75, -0.01), Vector3(0.31, 0.11, 0.31), Color("#F2C230"))
 			_box(st, Vector3(0, 1.71, 0.22), Vector3(0.28, 0.04, 0.2), Color("#2F6FB5"))
+		"lissabon": # football scarf and dark hair
+			_box(st, Vector3(0, 1.72, -0.03), Vector3(0.31, 0.16, 0.33), Color("#2E241E"))
+			_box(st, Vector3(0, 1.42, 0.02), Vector3(0.38, 0.10, 0.38), Color("#1F7A4D"))
+			_box(st, Vector3(0.12, 1.22, 0.19), Vector3(0.12, 0.40, 0.06), Color("#C8313A"))
 		"regenwald": # hood
 			_box(st, Vector3(0, 1.63, -0.07), Vector3(0.37, 0.40, 0.28), Color.WHITE, 0.9)
 		"wueste":
@@ -122,6 +126,10 @@ static func _flag(st: SurfaceTool, biome: String, foot: Vector3) -> void:
 			_cloth(st, foot, Rect2(0, 0.37, 1, 0.26), Color.WHITE, 1)
 			_cloth(st, foot, Rect2(0.315, 0, 0.11, 1), Color("#1B2F66"), 2)
 			_cloth(st, foot, Rect2(0, 0.435, 1, 0.13), Color("#1B2F66"), 2)
+		"lissabon":
+			_cloth(st, foot, Rect2(0, 0, 0.4, 1), Color("#1F7A4D"), 0)
+			_cloth(st, foot, Rect2(0.4, 0, 0.6, 1), Color("#C8202B"), 0)
+			_cloth(st, foot, Rect2(0.29, 0.33, 0.22, 0.34), Color("#F2C230"), 1)
 		"wueste":
 			_cloth(st, foot, Rect2(0, 0, 1, 1), Color("#C1272D"), 0)
 			var star: PackedVector2Array = []

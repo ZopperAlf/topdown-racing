@@ -21,10 +21,12 @@ const BIOME_GROUND: Dictionary = {
 	"regenwald": { "shoulder": [1, 6, 3], "soft": [6], "road": "WMEMK" },
 	"wueste": { "shoulder": [1, 2, 2], "soft": [10], "road": "SKAS" },
 	"schneenacht": { "shoulder": [7, 7, 11], "soft": [8, 11], "road": "NANIN" },
+	"lissabon": { "shoulder": [0, 0, 0], "soft": [6], "road": "A" }, # pavement
 }
 const SURFACE_CODES: Dictionary = { "A": 0, "K": 1, "S": 2, "E": 3, "M": 6, "N": 7, "I": 8, "W": 9 }
 ## Dark and light tone of each surface (shoulder & soft spots)
 const SURFACE_TONES: Dictionary = {
+	0: [Color(0.60, 0.57, 0.52), Color(0.80, 0.77, 0.70)], # only beside the road: light paving stones
 	1: [Color(0.45, 0.43, 0.40), Color(0.68, 0.65, 0.60)],
 	2: [Color(0.76, 0.61, 0.33), Color(0.94, 0.81, 0.49)],
 	3: [Color(0.20, 0.12, 0.068), Color(0.39, 0.24, 0.135)],
@@ -92,6 +94,8 @@ var narrows: Array[Vector2] = [] # start and end (m)
 var shoulder_w: PackedFloat32Array = [] # ground between road and guard rail, next to nothing on bridges and in villages
 var passages: Array[Dictionary] = [] # bridges and villages: { kind, s, half }, see _find_villages()
 var ends: Array[StageEnd] = [] # yards behind start and finish
+var is_open_field: bool = false # no road at all, see DuneTrack
+var free_crowds: Array = [] # the same for people in open country, who jump aside
 var fixed_crowds: Array = [] # Array[Vector3] each: people who stay where they are
 var _keep_off: PackedVector3Array = [] # x, z, radius of the houses beside the road
 var banks: PackedFloat32Array = [] # sideways tilt of the road: height per metre to the right
@@ -929,6 +933,10 @@ func query_closest(world_pos: Vector3) -> Dictionary:
 	jq["main_d2"] = q["d2"]
 	jq["s"] = lerpf(joker_from, joker_to, js / joker.total_length)
 	return jq
+
+## What the car stands on. In open country the slopes follow the way it moves, see DuneTrack.
+func query_ground(world_pos: Vector3, _velocity: Vector3, _forward: Vector3) -> Dictionary:
+	return query_closest(world_pos)
 
 func _query_line(world_pos: Vector3) -> Dictionary:
 	var px: float = world_pos.x
@@ -1882,10 +1890,11 @@ uniform vec3 zone_lo[3] : source_color; // ground tones of the biome, see BIOME_
 uniform vec3 zone_hi[3] : source_color;
 
 uniform float night = 0.0;
+uniform vec3 night_tint = vec3(0.050, 0.062, 0.080);
 // Moonlight swallows mud, earth and tarmac: dark ground gets a cool shimmer, light ground stays as it is
 vec3 by_night(vec3 c) {
 	float dark = 1.0 - smoothstep(0.10, 0.42, dot(c, vec3(0.30, 0.59, 0.11)));
-	return c + night * dark * (c * 0.9 + vec3(0.050, 0.062, 0.080));
+	return c + night * dark * (c * 0.9 + night_tint);
 }
 
 varying vec3 wpos;
@@ -2004,10 +2013,11 @@ uniform int sec_id[12];   // surface of each road section
 uniform float sec_at[12]; // where it begins (m)
 
 uniform float night = 0.0;
+uniform vec3 night_tint = vec3(0.050, 0.062, 0.080);
 // Moonlight swallows mud, earth and tarmac: dark ground gets a cool shimmer, light ground stays as it is
 vec3 by_night(vec3 c) {
 	float dark = 1.0 - smoothstep(0.10, 0.42, dot(c, vec3(0.30, 0.59, 0.11)));
-	return c + night * dark * (c * 0.9 + vec3(0.050, 0.062, 0.080));
+	return c + night * dark * (c * 0.9 + night_tint);
 }
 
 // Integer noise: a sine based one rounds differently in neighbouring cells, which shows as hard edges on the ground
@@ -3226,7 +3236,7 @@ func _build_rally_obstacles() -> void:
 		collision_posts.append(info)
 
 	# 2. Knockable things (scatter dramatically when hit!)
-	var loose: Array = { "sonnenwald": ["hay", "tires"], "regenwald": ["crate", "tires"], "wueste": ["barrel", "barrel"], "schneenacht": ["cone", "barrel"] }[biome]
+	var loose: Array = { "sonnenwald": ["hay", "tires"], "regenwald": ["crate", "tires"], "wueste": ["barrel", "barrel"], "schneenacht": ["cone", "barrel"], "lissabon": ["tires", "cone"] }[biome]
 	if not is_rally_stage:
 		loose = ["tires", "cone"]
 	for pi in range(prop_n):
@@ -3416,11 +3426,16 @@ func _build_ditch_water() -> void:
 
 ## Flat piece of paint following the road surface (height, slope and banking).
 func _add_road_quad(st: SurfaceTool, s0: float, s1: float, lat0: float, lat1: float, y: float) -> void:
-	var c: Array[Vector3] = []
-	for e: Array in [[s0, lat0], [s0, lat1], [s1, lat1], [s1, lat0]]:
-		var sp := sample_at_s(float(e[0]))
-		c.append((sp["pos"] as Vector3) + (sp["normal"] as Vector3) * float(e[1]) + Vector3(0, y, 0))
-	_add_quad_up(st, c[0], c[1], c[2], c[3])
+	var ds: float = total_length / float(sample_n - 1 if is_rally_stage else sample_n) # cut where the road bends, or a crest would cover it
+	var from: float = s0
+	while from < s1 - 0.01:
+		var to: float = minf((floorf(from / ds + 0.001) + 1.0) * ds, s1)
+		var c: Array[Vector3] = []
+		for e: Array in [[from, lat0], [from, lat1], [to, lat1], [to, lat0]]:
+			var sp := sample_at_s(float(e[0]))
+			c.append((sp["pos"] as Vector3) + (sp["normal"] as Vector3) * float(e[1]) + Vector3(0, y, 0))
+		_add_quad_up(st, c[0], c[1], c[2], c[3])
+		from = to
 
 func _build_fixed_pacenotes() -> void:
 	# Precompute FIXED, IMMUTABLE co-driver notes directly from track geometry ONCE!
@@ -3601,6 +3616,8 @@ func _place_scenic_props() -> void:
 			"wueste":
 				kind = "palm" if roll < 0.85 else "argan"
 				sc = rng.randf_range(0.8, 1.35)
+			"lissabon":
+				kind = "laranja" if roll < 0.7 else "pine"
 			"regenwald":
 				kind = "oak" if roll < 0.55 else "pine"
 			_:
@@ -3665,6 +3682,10 @@ func _place_scenic_props() -> void:
 			_scatter(sets, rng, "berber", int(5.0 * per_km) + 1, 19.0, 30.0, 1.0, 1.25)
 			_scatter(sets, rng, "camel", int(9.0 * per_km) + 2, 17.0, 32.0, 0.9, 1.1)
 			_scatter(sets, rng, "goat", int(14.0 * per_km), 16.0, 28.0, 0.9, 1.15)
+		"lissabon": # only behind the menu, see CityTrack for the real town
+			for kind: String in CityTrack.BACK:
+				_scatter(sets, rng, kind, int(26.0 * per_km), 24.0, 52.0, 1.0, 1.15)
+			_scatter(sets, rng, "igreja", 1, 30.0, 40.0, 1.0, 1.0)
 		"schneenacht":
 			_scatter(sets, rng, "hut", int(3.0 * per_km) + 1, 22.0, 40.0, 1.0, 1.25)
 			_scatter(sets, rng, "rorbu", int(5.0 * per_km) + 1, 20.0, 36.0, 1.0, 1.2)
@@ -3741,7 +3762,7 @@ func _put(sets: Dictionary, kind: String, pos: Vector3, yaw: float, size: Vector
 		sets[kind] = [] as Array[Transform3D]
 	(sets[kind] as Array[Transform3D]).append(Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(size), pos))
 
-const BUILDINGS: Array[String] = ["plinth", "service_a", "service_b", "service_c", "van", "farm", "stuga", "maypole", "logs", "cottage", "castle", "phonebox", "mesa", "arch", "kasbah", "berber", "hut", "rorbu", "stave"]
+const BUILDINGS: Array[String] = ["plinth", "service_a", "service_b", "service_c", "van", "farm", "stuga", "maypole", "logs", "cottage", "castle", "phonebox", "mesa", "arch", "kasbah", "berber", "hut", "rorbu", "stave", "bloco_a", "bloco_b", "bloco_c", "igreja"]
 
 ## Random spots beside the road, turned towards it.
 func _scatter(sets: Dictionary, rng: RandomNumberGenerator, kind: String, count: int, near: float, far: float, sc_min: float, sc_max: float) -> void:

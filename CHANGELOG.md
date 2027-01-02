@@ -1,5 +1,13 @@
 # Changelog
 
+## Wüstentour und Stadtmeisterschaft (2027-01-02)
+
+- **Wüstentour** (20 Punkte): Dünenmeer, Salzsee, Felsental und Oasennacht sind offen. Nur die Tore zählen, der Weg dazwischen ist frei. Ein Pfeil und eine kleine Karte zeigen zum nächsten Tor.
+- **Eigene Fahrzeuge:** Buggy SANDFLOH, Motorrad KOLIBRI 450 mit Fahrer, Geländewagen KARAWAN V8 und Truck KOLOSS 4x4, mit eigenen Modellen und Klängen.
+- **Stadtmeisterschaft** (25 Punkte): fünf Etappen in Lissabon auf Asphalt zwischen Häuserzeilen, mit Straßenbahnen, Plätzen, Tejo-Ufer und steilen Gassen. Betonblöcke, Reifentore und Slaloms stehen als Hindernisse auf der Straße.
+- **Musik:** zwei neue Stücke, „Karawane“ und „Alfama“. Für Lissabon neue Umgebungsklänge: Möwen, Straßenbahn, Kirchenglocken und Gitarre.
+- Beide Modi haben Medaillen, Bestzeiten, Ghosts und eine Meisterschaft.
+
 ## Streckenenden, Brücken, Dörfer und erste Hinweise (2027-01-02)
 
 - **Streckenenden:** Jede Etappe beginnt und jedes Bergrennen endet an einem Servicepark, Etappen enden in einem Dorf des jeweiligen Landes. Das Auto rollt hinter dem Ziel dort aus (`scripts/stage_end.gd`). Auch der Zufallsmodus hat diese Plätze.

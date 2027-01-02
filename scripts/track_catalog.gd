@@ -262,20 +262,99 @@ const CROSS: Array[Dictionary] = [
 	},
 ]
 
+## Wüstentour: no road, only gates [x, z]. See DuneTrack for the rest.
+const DESERT: Array[Dictionary] = [
+	{
+		"id": "duenenmeer", "name": "Dünenmeer", "biome": "wueste", "difficulty": "LEICHT",
+		"desc": "Hohe Dünen, weite Sprünge, 6 Tore", "time": "day",
+		"gates": [[0, 0], [60, -190], [-70, -390], [40, -600], [190, -760], [80, -960], [-60, -1130]],
+		"dune": { "h": 11.0, "len": 92.0, "dir": 12.0 }, "plains": [[70, -420, 52], [-40, -230, 40], [190, -900, 60]], "salt": [], "soft": 9, "rocks": 5,
+		"mesas": [[-90, -560, 3, 26], [250, -620, 4, 34]], "palms": [[-90, -290, 12, 26], [100, -1060, 10, 24]], "camps": [[-130, -330]],
+	},
+	{
+		"id": "salzsee", "name": "Salzsee", "biome": "wueste", "difficulty": "MITTEL",
+		"desc": "Vollgas über das Salz, Dünen dazwischen, 7 Tore",
+		"gates": [[0, 0], [-120, -210], [-60, -470], [170, -620], [230, -880], [20, -1040], [-200, -1180], [-160, -1400]],
+		"dune": { "h": 9.5, "len": 78.0, "dir": -30.0 }, "plains": [[-40, -110, 48], [90, -1010, 52]], "salt": [[-110, -350, 110], [220, -760, 105], [-130, -1260, 90]], "soft": 15, "rocks": 9,
+		"mesas": [[40, -400, 5, 38], [110, -850, 5, 36], [-90, -980, 4, 30]], "palms": [[30, -250, 12, 28], [-60, -1090, 9, 20]], "camps": [[70, -290]],
+	},
+	{
+		"id": "felsental", "name": "Felsental", "biome": "wueste", "difficulty": "SCHWER",
+		"desc": "Felstürme und Geröll, 9 Tore", "time": "day",
+		"gates": [[0, 0], [110, -160], [20, -340], [-170, -420], [-230, -620], [-60, -760], [130, -720], [230, -900], [90, -1060], [60, -1250]],
+		"dune": { "h": 8.0, "len": 64.0, "dir": 48.0 }, "plains": [[70, -250, 62], [-190, -520, 66], [30, -790, 54], [200, -1010, 50]], "salt": [], "soft": 17, "rocks": 26,
+		"mesas": [[60, -80, 4, 22], [-60, -330, 7, 34], [-110, -640, 8, 40], [40, -660, 5, 26], [140, -830, 6, 30], [170, -1110, 5, 28], [0, -1130, 5, 28]], "palms": [[-250, -500, 10, 22]], "camps": [[150, -330]],
+	},
+	{
+		"id": "oasennacht", "name": "Oasennacht", "biome": "wueste", "difficulty": "EXPERTE",
+		"desc": "Bei Nacht von Oase zu Oase, 10 Tore", "time": "night",
+		"gates": [[0, 0], [-130, -150], [60, -290], [230, -430], [60, -560], [-150, -660], [-240, -870], [-30, -960], [170, -1020], [110, -1230], [-40, -1400]],
+		"dune": { "h": 12.0, "len": 84.0, "dir": -8.0 }, "plains": [[-40, -210, 46], [150, -500, 48], [-210, -770, 52], [150, -1130, 44]], "salt": [[60, -990, 62]], "soft": 22, "rocks": 20,
+		"mesas": [[-60, -420, 6, 34], [-20, -760, 6, 36], [20, -1150, 5, 30]], "palms": [[-150, -230, 14, 26], [250, -350, 14, 28], [-60, -610, 12, 24], [-270, -780, 12, 22], [70, -1320, 14, 28]], "camps": [[190, -560], [-110, -1020]],
+	},
+]
+
+## Stadtmeisterschaft in Lissabon: asphalt and houses, see CityTrack for squares, obstacles, lanes and river.
+const CITY: Array[Dictionary] = [
+	{
+		"id": "baixa", "name": "Baixa", "difficulty": "LEICHT",
+		"desc": "Rechte Winkel, breite Straßen, zwei Plätze",
+		"path": [["S", 90], ["R", 90, 22], ["S", 64], ["L", 90, 22], ["S", 110], ["L", 90, 22], ["S", 74], ["R", 90, 22], ["S", 120], ["R", 90, 20], ["S", 84], ["L", 90, 22], ["S", 70], ["L", 90, 22], ["S", 60], ["R", 90, 22], ["S", 110]],
+		"h": [[0, 2], [0.2, 4], [0.45, 2], [0.7, 6], [1, 5]], "max_slope": 0.10, "crests": [],
+		"squares": [0.27, 0.56], "obstacles": 6, "lanes": 6.2,
+	},
+	{
+		"id": "uferstrasse", "name": "Uferstraße", "difficulty": "MITTEL", "time": "sunset",
+		"desc": "Schnell am Tejo entlang, Schikanen bremsen dich",
+		"path": [["S", 130], ["R", 90, 24], ["S", 50], ["L", 90, 24], ["S", 160], ["L", 50, 40], ["S", 40], ["R", 50, 40], ["S", 140], ["R", 44, 50], ["S", 30], ["L", 44, 50], ["S", 170], ["L", 90, 22], ["S", 70], ["R", 90, 22], ["S", 110]],
+		"h": [[0, 3], [0.2, 2], [0.5, 2], [0.8, 3], [1, 8]], "max_slope": 0.12, "crests": [],
+		"squares": [0.9], "obstacles": 9, "lanes": 6.0, "river": true,
+	},
+	{
+		"id": "alfama", "name": "Alfama", "difficulty": "SCHWER",
+		"desc": "Steile, enge Gassen und Kehren hinauf zur Burg",
+		"path": [["S", 90], ["L", 70, 22], ["S", 50], ["R", 110, 18], ["S", 60], ["L", 90, 17], ["S", 50], ["R", 160, 19], ["S", 70], ["L", 165, 19], ["S", 84], ["R", 95, 18], ["S", 60], ["L", 60, 24], ["S", 40], ["R", 90, 18], ["S", 60], ["L", 75, 20], ["S", 90]],
+		"h": [[0, 0], [0.14, 10], [0.26, 7], [0.5, 30], [0.62, 26], [0.84, 46], [1, 52]], "max_slope": 0.23, "crests": [[0.27, 1.1]],
+		"squares": [], "obstacles": 7, "lanes": 5.0,
+	},
+	{
+		"id": "sieben_huegel", "name": "Sieben Hügel", "difficulty": "SCHWER", "time": "morning",
+		"desc": "Hinauf, hinunter und über jede Kuppe",
+		"path": [["S", 100], ["R", 45, 38], ["S", 60], ["L", 90, 22], ["S", 70], ["R", 90, 22], ["S", 100], ["L", 45, 38], ["S", 90], ["R", 90, 20], ["S", 60], ["L", 90, 20], ["S", 110], ["L", 50, 34], ["S", 40], ["R", 50, 34], ["S", 110]],
+		"h": [[0, 0], [0.08, 11], [0.16, 2], [0.24, 16], [0.33, 4], [0.42, 19], [0.52, 6], [0.61, 22], [0.7, 8], [0.79, 24], [0.88, 10], [0.95, 17], [1, 14]], "max_slope": 0.23, "crests": [[0.085, 1.7], [0.42, 1.9], [0.79, 1.9]],
+		"squares": [0.52], "obstacles": 6, "lanes": 5.6,
+	},
+	{
+		"id": "lichternacht", "name": "Lichternacht", "difficulty": "EXPERTE", "time": "night",
+		"desc": "Das lange Finale durch die ganze Altstadt",
+		"path": [["S", 90], ["R", 90, 18], ["S", 60], ["L", 90, 18], ["S", 80], ["L", 90, 18], ["S", 90], ["R", 90, 18], ["S", 50], ["R", 60, 24], ["S", 40], ["L", 120, 18], ["S", 60], ["R", 150, 19], ["S", 90], ["L", 90, 18], ["S", 70], ["R", 60, 24], ["S", 70], ["L", 90, 20], ["S", 50], ["R", 90, 18], ["S", 110]],
+		"h": [[0, 2], [0.12, 9], [0.25, 3], [0.4, 18], [0.55, 10], [0.7, 28], [0.85, 16], [1, 20]], "max_slope": 0.21, "crests": [[0.41, 1.2]],
+		"squares": [0.3, 0.72], "obstacles": 11, "lanes": 5.2,
+	},
+]
+
 static var _all: Array[Dictionary] = []
 
-## Every track once with its kind ("rally", "cross" or "hill") added.
+## Every track once with its kind added.
 static func all() -> Array[Dictionary]:
 	if _all.is_empty():
-		for group: Array in [["rally", RALLY], ["cross", CROSS], ["hill", HILL]]:
+		for group: Array in [["rally", RALLY], ["cross", CROSS], ["hill", HILL], ["desert", DESERT], ["city", CITY]]:
 			for t: Dictionary in group[1]:
 				var d := t.duplicate()
 				d["kind"] = group[0]
+				if group[0] == "desert": # what a road would have
+					d.merge({ "surf": [[0, "S"]], "max_slope": 0.3, "crests": [], "streams": [], "puddles": 0, "boulders": 0, "props": 0, "patches": 0 })
+				elif group[0] == "city":
+					d.merge({ "biome": "lissabon", "surf": [[0, "A"]], "streams": [], "puddles": 0, "boulders": 0, "props": 0, "patches": 0 })
 				_all.append(d)
 	return _all
 
 static func of_kind(kind: String, biome: String = "") -> Array[Dictionary]:
 	return all().filter(func(t: Dictionary) -> bool: return t["kind"] == kind and (biome == "" or t["biome"] == biome))
+
+## Stages of a championship: the key is a land of the Rallye or a mode of its own.
+static func champ_stages(key: String) -> Array[Dictionary]:
+	return of_kind("rally", key) if BIOMES.has(key) else of_kind(key)
 
 static func by_id(id: String) -> Dictionary:
 	for t: Dictionary in all():

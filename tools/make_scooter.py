@@ -2,79 +2,20 @@
 Usage from the project folder: blender --background --factory-startup --python tools/make_scooter.py
 Coordinates are those of the game: x right, y up, z back. Larger than life (SIZE), so it can be seen from the camera of the race.
 """
-import bpy, math
-from mathutils import Matrix, Vector
+import bpy, math, os, sys
 
-MATS = {  # colour, metallic, roughness; Body, Accent and Taillight are tinted by the game
+sys.dont_write_bytecode = True
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import blender_kit
+from blender_kit import reset, done, tube, ball, box, limb, export
+
+blender_kit.MATS = {  # colour, metallic, roughness; Body, Accent and Taillight are tinted by the game
     "Body": ("2FBF71", .1, .4), "Accent": ("F4F1E8", 0, .4), "Dark": ("16181C", .1, .7), "Metal": ("9AA3AD", .7, .35),
     "Jeans": ("2E4A78", 0, .9), "Skin": ("D9A07A", 0, .8), "Visor": ("10202C", .5, .12), "Shoe": ("E8E4DA", 0, .8),
     "Lamp": ("FFF4D4", 0, .2), "Taillight": ("C0261A", 0, .4),
 }
 
 SIZE = 1.35
-
-
-def B(v): return Vector((v[0], -v[2], v[1]))
-
-
-def reset():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    for n, (c, met, rough) in MATS.items():
-        m = bpy.data.materials.new("Mat_" + n)
-        m.use_nodes = True
-        p = next(x for x in m.node_tree.nodes if x.type == "BSDF_PRINCIPLED")
-        p.inputs["Base Color"].default_value = [pow(int(c[i:i + 2], 16) / 255, 2.2) for i in (0, 2, 4)] + [1]
-        p.inputs["Metallic"].default_value = met
-        p.inputs["Roughness"].default_value = rough
-
-
-def done(name, mat, smooth):
-    o = bpy.context.object
-    o.name = name
-    o.data.materials.append(bpy.data.materials["Mat_" + mat])
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    if smooth:
-        bpy.ops.object.shade_auto_smooth(angle=math.radians(40))
-    return o
-
-
-def tube(name, a, b, r, mat, r2=None, n=12):
-    a, b = B(a), B(b)
-    bpy.ops.mesh.primitive_cone_add(vertices=n, radius1=r, radius2=r2 or r, depth=(b - a).length, location=(a + b) / 2)
-    bpy.context.object.rotation_euler = (b - a).to_track_quat("Z", "Y").to_euler()
-    return done(name, mat, True)
-
-
-def ball(name, c, s, mat):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, radius=1, location=B(c))
-    bpy.context.object.scale = (s[0], s[2], s[1])
-    return done(name, mat, True)
-
-
-def box(name, c, s, mat, tilt=0, bevel=.02):
-    bpy.ops.mesh.primitive_cube_add(size=1, location=B(c))
-    o = bpy.context.object
-    o.scale = (s[0], s[2], s[1])
-    o.rotation_euler.x = math.radians(tilt)
-    done(name, mat, False)
-    m = o.modifiers.new("b", "BEVEL")
-    m.width, m.segments = bevel, 2
-    bpy.ops.object.modifier_apply(modifier="b")
-    return o
-
-
-def limb(name, pts, r, mat):
-    for i in range(len(pts) - 1):
-        tube("%s%d" % (name, i), pts[i], pts[i + 1], r[i], mat, r[i + 1])
-        ball("%sJ%d" % (name, i), pts[i + 1], [r[i + 1]] * 3, mat)
-
-
-def export(path, size=1.0):
-    for o in bpy.data.objects:
-        o.data.transform(Matrix.Scale(size, 4) @ o.matrix_world)
-        o.matrix_world = Matrix()
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_yup=True, export_apply=True, export_cameras=False, export_lights=False)
-    print("WROTE", path, sum(len(o.data.polygons) for o in bpy.data.objects))
 
 
 reset()

@@ -8,6 +8,7 @@ const PATHS: Array[String] = [
 	"res://resources/scenarios/regenwald.tres",
 	"res://resources/scenarios/wueste.tres",
 	"res://resources/scenarios/schneenacht.tres",
+	"res://resources/scenarios/lissabon.tres", # only for the Stadtmeisterschaft
 ]
 
 static var _cache: Array[ScenarioTuning] = []

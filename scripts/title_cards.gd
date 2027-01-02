@@ -11,6 +11,7 @@ const LANDS := {
 	"regenwald": ["Regen, Schlamm und Schafe zwischen Steinmauern", ["#E8ECE8", "#D33A35", "#2F8F55"]],
 	"wueste": ["Staub, Dünen und Lehmburgen unter heißer Sonne", ["#C8313A", "#2C8A57", "#C8313A"]],
 	"schneenacht": ["Eis, Fjorde und lange Nächte", ["#CF3540", "#F2F2F2", "#24468A"]],
+	"lissabon": ["Steile Gassen, gelbe Trams und der Tejo", ["#1F7A4D", "#F2C230", "#C8313A"]],
 }
 
 var touch: bool = false
@@ -83,7 +84,7 @@ func _draw_land() -> void:
 	var cols: Array[Color] = []
 	for c: String in LANDS[_land][1]:
 		cols.append(Color(c))
-	draw_title(self, font, { "head": "NEUES LAND", "name": _name, "say": str(LANDS[_land][0]), "cols": cols }, _t - 0.35, mid, 150.0 * k, k, leave)
+	draw_title(self, font, { "head": "NEUE STADT" if _land == "lissabon" else "NEUES LAND", "name": _name, "say": str(LANDS[_land][0]), "cols": cols }, _t - 0.35, mid, 150.0 * k, k, leave)
 
 ## The title itself: small line above, letters that drop in one after the other, three stripes, a sentence below.
 ## t: seconds since the first letter, mid: base line of the letters. Also used for new cars.

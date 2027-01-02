@@ -20,10 +20,18 @@ def table(src, name):
 
 def medals():
     src = open(os.path.join(ROOT, "scripts", "rally_progress.gd"), encoding="utf8").read()
-    best, driven, driven_c = (table(src, n) for n in ("BEST", "DRIVEN", "DRIVEN_C"))
+    best, driven, driven_c, desert = (table(src, n) for n in ("BEST", "DRIVEN", "DRIVEN_C", "DESERT_BEST"))
+    other = json.loads(re.search(r"const NOT_DRIVEN[^=]*= (\[[^\]]*\])", src)[1])  # stages without runs of a real player; class C
     pace = json.loads(re.search(r"const MEDAL_PACE[^=]*= (\[[^\]]*\])", src)[1])
     up = lambda x: math.ceil(x * 2) / 2
-    return lambda t, c: [up(best[t][CLASSES.index(c)] * (driven_c if c == "C" else driven)[t] * p) for p in pace] if t in best else None
+
+    def goals(t, c):
+        if t in desert:
+            return [up(desert[t] * p) for p in pace]
+        if t not in best or c not in CLASSES:
+            return None
+        return [up(best[t][CLASSES.index(c)] * (driven_c.get(t, other[1]) if c == "C" else driven.get(t, other[0])) * p) for p in pace]
+    return goals
 
 
 def rows():

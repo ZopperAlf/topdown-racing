@@ -45,6 +45,8 @@ var _last_layout_profile: String = ""
 var _sel_car_idx: int = 1
 var _car_panel: PanelContainer
 var _class_row: HBoxContainer
+var _desert_row: HBoxContainer
+var _desert_btns: Dictionary = {} # car index -> button
 var _class_btns: Dictionary = {} # class -> Button
 var _class_medals: Dictionary = {} # class -> best medal on the chosen track
 var _garage_btn: Button
@@ -117,6 +119,8 @@ const MENU_MODES: Array[Dictionary] = [
 	{ "mode": 1, "title": "RALLYE-CROSS", "lock": "mode_cross", "desc": "4 Rundkurse, 3 Gegner, Pflicht: eine Joker-Runde", "options": "RUNDKURS & GEGNER", "col": BauhausPalette.RED, "fg": BauhausPalette.CREAM },
 	{ "mode": 2, "title": "BERGRENNEN", "lock": "mode_hill", "desc": "4 Pässe, nur bergauf", "options": "PASS", "col": Color("#2F5878"), "fg": BauhausPalette.CREAM },
 	{ "mode": 3, "title": "ZUFALLSMODUS", "lock": "mode_random", "desc": "Auf Zeit, mit Tagesstrecke", "options": "STRECKE", "col": Color("#2E755C"), "fg": BauhausPalette.CREAM },
+	{ "mode": 4, "title": "WÜSTENTOUR", "lock": "mode_desert", "desc": "Freie Fahrt von Tor zu Tor, eigene Fahrzeuge", "options": "ETAPPE", "col": Color("#B8742A"), "fg": BauhausPalette.CREAM },
+	{ "mode": 5, "title": "STADTMEISTERSCHAFT", "lock": "mode_city", "desc": "Lissabon: nur Asphalt, Schikanen und enge Gassen", "options": "ETAPPE", "col": Color("#1F6E8C"), "fg": BauhausPalette.CREAM },
 ]
 const LOCKED_COL := Color(0.19, 0.205, 0.235)
 const BIOME_COLORS: Array[Color] = [Color("#3D5836"), Color("#1F4F48"), Color("#7A5226"), Color("#24395E")]
@@ -148,6 +152,7 @@ var _pos_big: Label
 var _pos_sub: Label
 var _lap_lbl: Label
 var _climb_profile: ClimbProfile
+var guide: GateGuide # Wüstentour: arrow and map
 var _time_lbl: Label
 var _best_lbl: Label
 var _delta_lbl: Label
@@ -776,7 +781,7 @@ func _build_menu() -> void:
 	_biome_row.add_theme_constant_override("h_separation", 6)
 	_biome_row.add_theme_constant_override("v_separation", 6)
 	st_card_vb.add_child(_biome_row)
-	for bi in range(ScenarioCatalog.count()):
+	for bi in range(TrackCatalog.BIOMES.size()):
 		var bb := _make_button(ScenarioCatalog.get_scenario(bi).display_name.to_upper(), BIOME_COLORS[bi], BauhausPalette.CREAM, 12)
 		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bb.pressed.connect(func():
@@ -934,6 +939,18 @@ func _build_menu() -> void:
 		cb.pressed.connect(_on_class_pressed.bind(cls))
 		_class_row.add_child(cb)
 		_class_btns[cls] = cb
+	# In the Wüstentour its four vehicles take the place of the classes
+	_desert_row = HBoxContainer.new()
+	_desert_row.add_theme_constant_override("separation", 6)
+	_desert_row.visible = false
+	cp_main_row.add_child(_desert_row)
+	for i: int in CarCatalogScript.in_class(CarCatalogScript.DESERT):
+		var db := _make_button(CarCatalogScript.get_car_resource(i).tag.get_slice(" · ", 0).to_upper(), LOCKED_COL, BauhausPalette.CREAM, 12)
+		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		db.clip_text = true
+		db.pressed.connect(func(): car_selected.emit(i))
+		_desert_row.add_child(db)
+		_desert_btns[i] = db
 
 	_build_car_preview(cp_main_row)
 
@@ -1072,11 +1089,28 @@ func _on_class_pressed(cls: String) -> void:
 
 ## Next open class in this direction, round and round.
 func _step_class(dir: int) -> void:
+	if _is_desert():
+		var cars := CarCatalogScript.in_class(CarCatalogScript.DESERT)
+		car_selected.emit(cars[posmod(cars.find(_sel_car_idx) + dir, cars.size())])
+		return
 	var open: Array[String] = CarCatalogScript.CLASSES + ([CarCatalogScript.FUN] as Array[String])
 	open = open.filter(func(c: String) -> bool: return Career.favourite(c, _save) >= 0)
 	class_selected.emit(open[posmod(open.find(CarCatalogScript.class_of(_sel_car_idx)) + dir, open.size())])
 
+func _is_desert() -> bool:
+	return int(MENU_MODES[_menu_sel]["mode"]) == 4
+
 func _refresh_classes() -> void:
+	_class_row.visible = not _is_desert()
+	_desert_row.visible = _is_desert()
+	_garage_btn.visible = not _is_desert() # no others to choose from
+	for i: int in _desert_btns:
+		var bg: Color = CarCatalogScript.get_car_resource(i).tier_col if i == _sel_car_idx else Color(0.14, 0.17, 0.21)
+		for st: Array in [["normal", 0.0], ["hover", 0.12], ["focus", 0.10], ["pressed", 0.0]]:
+			var sb := BauhausPalette.make_stylebox(bg.lightened(st[1]), BauhausPalette.YELLOW if st[0] == "focus" else (BauhausPalette.CREAM if i == _sel_car_idx else Color(1, 1, 1, 0.18)), 3 if i == _sel_car_idx or st[0] == "focus" else 1, Vector2.ZERO, 6)
+			sb.content_margin_left = 4
+			sb.content_margin_right = 4
+			(_desert_btns[i] as Button).add_theme_stylebox_override(st[0], sb)
 	for cls: String in _class_btns:
 		var b: Button = _class_btns[cls]
 		var fav: int = Career.favourite(cls, _save)
@@ -1109,7 +1143,7 @@ func _biome_lock(idx: int) -> String:
 	return "biome_" + TrackCatalog.BIOMES[idx]
 
 func _is_champ_shown() -> bool:
-	return int(MENU_MODES[_menu_sel]["mode"]) == 0 and bool(_card.get("champ", false))
+	return int(MENU_MODES[_menu_sel]["mode"]) in [0, 4, 5] and bool(_card.get("champ", false))
 
 ## Shows points and locks everywhere in the menu.
 func set_career(save: SaveGame) -> void:
@@ -1244,6 +1278,8 @@ func _build_hud() -> void:
 	_climb_profile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_climb_profile.visible = false
 	_hud_root.add_child(_climb_profile)
+	guide = GateGuide.new()
+	_hud_root.add_child(guide)
 
 	# TOP-RIGHT: Timer + Best
 	var tr_box := VBoxContainer.new()
@@ -2326,6 +2362,7 @@ func _get_active_nav_buttons() -> Array[Button]:
 			menu_btns.append_array(_biome_btns)
 			menu_btns.append_array(_tiles)
 			menu_btns.append_array(_class_btns.values())
+			menu_btns.append_array(_desert_btns.values())
 			menu_btns.append_array(_ai_car_btns)
 		else:
 			menu_btns.append_array(_mode_tiles)
@@ -2658,15 +2695,15 @@ func _rebuild_preview_car(spec: Dictionary) -> void:
 		ch.queue_free()
 	var car := CarModel.create_car(spec, build)
 	if car != null:
-		if bool(spec.get("two_wheels", false)):
-			car.scale = Vector3.ONE * 0.58 # a standing rider is much taller than a car
-		elif car is PonyRig:
-			car.scale = Vector3.ONE * 0.72
+		car.scale = Vector3.ONE * CarModel.show_scale(spec)
 		_preview_car_holder.add_child(car)
 
 func _process(delta: float) -> void:
 	cards.in_menu = _menu_root != null and _menu_root.visible
 	cards.tune_top = _climb_profile.position.y + _climb_profile.size.y + 10.0 if _climb_profile.visible else 0.0
+	if guide.visible:
+		guide.map_at = _tl_box.position + Vector2(3.0, _tl_box.size.y + 13.0)
+		cards.tune_top = guide.map_at.y + guide.map_size().y + 14.0
 	if _menu_input_guard > 0.0:
 		_menu_input_guard = maxf(_menu_input_guard - delta, 0.0)
 	if _joy_nav_dir != Vector2.ZERO:
@@ -3322,7 +3359,7 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_menu_ctrl_lbl, 26 if is_port else (16 if is_mob else 11))
 
 	# Step 1: mode tiles
-	_mode_page.columns = 1 if is_port else 4
+	_mode_page.columns = 1 if is_port else 3
 	for i in range(_mode_tiles.size()):
 		var pad: float = 14.0 * unit if is_mob else 20.0
 		var tile_box := _mode_titles[i].get_parent() as Control
@@ -3330,7 +3367,7 @@ func _apply_responsive_layout() -> void:
 		tile_box.offset_right = -pad
 		_set_css(_mode_titles[i], 24, 20.0, unit)
 		_set_css(_mode_descs[i], 14, 12.0, unit)
-		_mode_tiles[i].custom_minimum_size = Vector2(0.0, 76.0 * unit if is_port else (minf(112.0 * unit, vp.y * 0.34) if is_mob else 128.0))
+		_mode_tiles[i].custom_minimum_size = Vector2(0.0, 60.0 * unit if is_port else (minf(74.0 * unit, vp.y * 0.205) if is_mob else 104.0))
 
 	_set_css(_unlocks_open_btn, 15, 14.0, unit)
 	_unlocks_open_btn.custom_minimum_size = Vector2(0.0, 44.0)
@@ -3419,6 +3456,9 @@ func _apply_responsive_layout() -> void:
 	for cb: Button in _class_btns.values():
 		_set_css(cb, 15, 13.0, unit)
 		cb.custom_minimum_size = Vector2(0.0, 44.0 * unit if is_port else (40.0 * unit if is_mob else 46.0))
+	for db: Button in _desert_btns.values():
+		_set_css(db, 13, 11.5, unit)
+		db.custom_minimum_size = Vector2(0.0, 44.0 * unit if is_port else (40.0 * unit if is_mob else 46.0))
 	if _preview_svc:
 		var pv_sz := Vector2(540.0, 290.0) if is_port else (Vector2(290.0, 166.0) if is_mob else Vector2(280.0, 162.0))
 		_preview_svc.custom_minimum_size = pv_sz
@@ -3447,6 +3487,7 @@ func _apply_responsive_layout() -> void:
 	_set_fs(_speed_unit_lbl, 28 if is_port else (20 if is_mob else 15))
 	_set_fs(_boost_tag, 26 if is_port else (19 if is_mob else 14))
 	_climb_profile.unit = 2.1 if is_port else (1.5 if is_mob else 1.0)
+	guide.unit = 1.9 if is_port else (1.35 if is_mob else 1.0)
 	if _boost_bar:
 		_boost_bar.custom_minimum_size = Vector2(0.0, 22.0 if is_port else (16.0 if is_mob else 10.0))
 
@@ -3532,12 +3573,12 @@ func _apply_responsive_layout() -> void:
 	# Help: topics above the text on an upright phone, beside it otherwise
 	_help_fs = maxi(38 if is_port else (25 if is_mob else 19), _min_font)
 	_help_cols.vertical = is_port
-	_help_topics.columns = 2 if is_port else 1
-	_help_page.custom_minimum_size = Vector2(vp.x * 0.9, vp.y * 0.36) if is_port else Vector2(minf(vp.x * 0.70, 1400.0) if is_mob else minf(vp.x * 0.60, 980.0), vp.y * (0.66 if is_mob else 0.50))
+	_help_topics.columns = 2 if is_port or is_mob else 1
+	_help_page.custom_minimum_size = Vector2(vp.x * 0.9, vp.y * 0.36) if is_port else Vector2(minf(vp.x * 0.66, 1300.0) if is_mob else minf(vp.x * 0.60, 980.0), vp.y * (0.66 if is_mob else 0.50))
 	_set_fs(_help_title, 60 if is_port else (40 if is_mob else 32))
 	for hb: Button in _help_btns:
 		_set_fs(hb, 36 if is_port else (24 if is_mob else 15))
-		hb.custom_minimum_size = Vector2(0.0, 100.0) if is_port else (Vector2(270.0, 66.0) if is_mob else Vector2(200.0, 46.0))
+		hb.custom_minimum_size = Vector2(0.0, 100.0) if is_port else (Vector2(230.0, 66.0) if is_mob else Vector2(200.0, 46.0))
 	_set_fs(_help_back_btn, 44 if is_port else (28 if is_mob else 17))
 	_help_back_btn.custom_minimum_size = Vector2(0.0, 114.0 if is_port else (70.0 if is_mob else 52.0))
 	if _help_root.visible:

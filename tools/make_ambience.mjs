@@ -108,3 +108,14 @@ for (const [name, len, rms, notes, o] of calls.filter(c => !RETIRED.includes(c[0
 	const some = notes.filter(n => v === 2 || n[0] === 0 || n[0] < last * 0.7).map(([at, dur, f, g = 1, ...more]) => { const p = pitch * (0.985 + 0.03 * rnd()); return [at * pace, dur * (0.92 + 0.16 * rnd()), u => f(u) * p, g * (0.75 + 0.35 * rnd()), ...more]; });
 	call(`${name}_${v}`, len * Math.max(1, pace), rms, some, { ...o, pan: -o.pan * (0.6 + 0.5 * rnd()), far: Math.min(1, o.far * (0.85 + 0.3 * rnd())) });
 }
+// ---------- Lisbon; at the end, so that the random numbers of everything above stay the same ----------
+const glideTo = (a, b, c) => u => u < 0.35 ? a + (b - a) * u / 0.35 : b + (c - b) * (u - 0.35) / 0.65;
+for (const [v, p, n] of [['', 1, 4], ['_2', 0.92, 2], ['_3', 1.07, 5]])
+	call('gull' + v, 1.0 + n * 0.42, 0.040, Array.from({ length: n }, (_, k) => [0.1 + k * (0.36 + 0.04 * rnd()), 0.30, glideTo(820 * p, 1420 * p, 980 * p), 1 - 0.13 * k, 0.45, 0.05]), { pan: p > 1 ? -0.5 : 0.5, far: 0.8, cut: 4200 });
+for (const [v, hits, f] of [['', [0, 0.28], 1120], ['_2', [0, 0.24, 0.48], 1120], ['_3', [0, 0.30, 1.0, 1.3], 1085]])
+	play('tram' + v, 2.9, 0.035, 0.75, v ? -0.4 : 0.35, hits.map(t => ['bell', t, f, 1]));
+for (const [v, notes] of [['', [330, 262, 294, 330]], ['_2', [294, 330, 262]], ['_3', [330, 294, 330, 262, 294]]])
+	play('church' + v, 5.4, 0.035, 1, 0.2, notes.flatMap((f, i) => [['bell', i * 0.85, f, 1], ['bell', i * 0.85 + 0.012, f * 2.4, 0.3]]));
+const am = [220, 261.6, 329.6, 440, 523.3, 659.3], e7 = [207.7, 246.9, 329.6, 415.3, 493.9, 587.3], dm = [220, 293.7, 349.2, 440, 587.3, 698.5];
+for (const [v, chords, step] of [['', [am, e7, am], 0.17], ['_2', [dm, am, e7], 0.19], ['_3', [am, dm, e7, am], 0.155]])
+	play('guitarra' + v, chords.length * step * 8 + 1.6, 0.04, 0.8, v ? 0.45 : -0.35, [...chords.flatMap((c, b) => [0, 2, 4, 3, 5, 3, 4, 2].map((k, i) => ['pluck', (b * 8 + i) * step, c[k], i === 0 ? 1 : 0.75])), ['pluck', chords.length * 8 * step, 880, 0.9]]);

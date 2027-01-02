@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "sandfloh"
+display_name = "Sandfloh"
+short_name = "SANDFLOH"
+tier = "W"
+tier_col = Color(0.765, 0.478, 0.180, 1)
+tag = "Buggy · Leicht, wendig, springt gern"
+model_path = "res://assets/models/car_sandfloh.glb"
+body_color = Color(0.851, 0.302, 0.118, 1)
+accent_color = Color(0.957, 0.929, 0.855, 1)
+max_speed = 37.6
+accel = 28.5
+brake = 32.0
+steer_rate = 3.05
+drift_steer_mult = 1.58
+offroad_grip = 1.15
+boost_mult = 1.10
+wheelspin = 1.05
+gauge_style = "analog_italy"
+sweet_min = 0.68
+sweet_max = 0.86
+wheel_x = 0.95
+front_z = -1.35
+rear_z = 1.25
+wheel_scale = 1.2
+wheel_path = "res://assets/models/desert_wheel.glb"

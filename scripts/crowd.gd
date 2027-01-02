@@ -16,12 +16,14 @@ const KINDS := {
 	"regenwald": ["cheer", "photo", "brolly", "photo", "flag", "brolly"],
 	"wueste": ["cheer", "photo", "cheer", "photo", "flag"],
 	"schneenacht": ["cheer", "photo", "flag", "photo", "cheer"],
+	"lissabon": ["cheer", "photo", "flag", "cheer", "photo"],
 }
 const CLOTHES := {
 	"sonnenwald": ["#2F6FB5", "#F2C230", "#E8E4DA", "#C23B34", "#3C8C6E"],
 	"regenwald": ["#F0B429", "#2E6B46", "#C73A32", "#27476E", "#E58A2B"],
 	"wueste": ["#F4EBD8", "#2D5C9E", "#D9A85B", "#8E3F32", "#E7D3AE", "#3F8A86"],
 	"schneenacht": ["#D63A32", "#2C6FC4", "#F08A24", "#1F9C8E", "#E9E4F0"],
+	"lissabon": ["#C8313A", "#2E8B57", "#F4EBD8", "#F2C230", "#3F6FA3", "#1F2A38"],
 }
 
 class Person:
@@ -73,7 +75,10 @@ func setup(p_track: TrackBuilder, p_biome: String, grandstands: Array[Transform3
 	rng.seed = hash("crowd" + str(track.spec["id"]))
 	for part: Dictionary in track.open_parts:
 		_fill_open_part(part, rng, density)
-	_fill_platforms(rng, density)
+	if not track.is_open_field:
+		_fill_platforms(rng, density)
+	for spots: Array[Vector3] in track.free_crowds:
+		_add_group(spots, track.query_closest(spots[0].lerp(spots[-1], 0.5))["pos"], rng)
 	for spots: Array[Vector3] in track.fixed_crowds:
 		_add_group(spots, spots[0].lerp(spots[-1], 0.5) + (track.query_closest(spots[0])["pos"] as Vector3) - spots[0], rng, true)
 	for xf: Transform3D in grandstands:
@@ -271,7 +276,7 @@ func _add_group(spots: Array[Vector3], look_at_pos: Vector3, rng: RandomNumberGe
 			var d: Vector3 = look_at_pos - p.home
 			p.nerve = rng.randf_range(0.62, 0.92)
 			var q := track.query_closest(p.home)
-			if not fixed and absf(float(q["lateral"])) < float(q["hw"]) + 0.6 and not q.has("js"):
+			if not fixed and not track.is_open_field and absf(float(q["lateral"])) < float(q["hw"]) + 0.6 and not q.has("js"):
 				p.on_road = true
 				p.s = q["s"]
 				p.side = signf(float(q["lateral"]))
@@ -367,7 +372,7 @@ func _must_jump(p: Person, g: Group, car: CarController) -> bool:
 	var q := track.query_closest(p.at)
 	if p.on_road and absf(float(q["lateral"])) < float(q["hw"]) and not car.on_joker:
 		return false # see _must_part
-	var away: Vector3 = (q["normal"] as Vector3) * signf(float(q["lateral"]))
+	var away: Vector3 = (q["normal"] as Vector3) * signf(float(q["lateral"])) if not track.is_open_field else Vector3(-v.y, 0.0, v.x).normalized()
 	var dir := Vector3(miss.x, 0, miss.y).normalized() if dist > 0.7 else away
 	if dir.dot(away) < 0.0 and absf(float(q["lateral"])) > float(q["hw"]) - 1.0:
 		dir = away # never from the edge onto the road

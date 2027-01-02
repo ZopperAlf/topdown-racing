@@ -29,6 +29,14 @@ const REVERSE_SPEED := 12.0
 const STEER_RATE := 2.82
 const DRIFT_STEER_MULT := 1.48
 const GRAVITY := 29.5
+## Lights of what is not in CarDims, measured from the models
+const LAMPS := {
+	"e_scooter": { "lamp": [0.0, 1.67], "back": [0.0, 0.41], "nose": -0.84, "tail": 1.28 },
+	"sandfloh": { "lamp": [0.24, 0.70], "back": [0.33, 0.98], "nose": -1.95, "tail": 1.92 },
+	"kolibri_450": { "lamp": [0.0, 1.31], "back": [0.0, 1.32], "nose": -1.04, "tail": 1.28 },
+	"karawan_v8": { "lamp": [0.60, 0.88], "back": [0.68, 0.98], "nose": -2.10, "tail": 2.10 },
+	"koloss_4x4": { "lamp": [0.78, 0.86], "back": [0.90, 0.88], "nose": -2.80, "tail": 2.60 },
+}
 const CAR_RADIUS := 1.55
 ## Pull along the road per unit of slope (stronger than in reality, so hills are felt at arcade speeds)
 const SLOPE_PULL := 19.0
@@ -130,6 +138,9 @@ var braking_visual: bool = false
 
 # Race progression state
 var current_s: float = 0.0
+var _safe_pos := Vector3.ZERO # open country: where the car last stood well, and the place before that
+var _safe_next := Vector3.ZERO
+var _safe_t: float = 0.0
 var prev_s: float = 0.0
 var lap: int = 1
 var max_sector_reached: int = 0
@@ -294,6 +305,7 @@ func teleport_to_s(target_s: float, p_next_cp: int = -1) -> void:
 	if track == null:
 		return
 	var clamped_s: float = clampf(target_s, 0.0, maxf(track.total_length - 1.0, 0.0))
+	_set_safe(track.sample_at_s(clamped_s)["pos"])
 	current_s = clamped_s
 	prev_s = clamped_s
 	if track.is_rally_stage and p_next_cp >= 0:
@@ -423,7 +435,7 @@ func _build_visuals() -> void:
 	var cone_mat := ShaderMaterial.new()
 	cone_mat.shader = _get_beam_shader()
 	cone_m.material = cone_mat
-	var at: Dictionary = CarDims.ALL.get(car_id, { "lamp": [0.62, 0.58], "back": [0.65, 0.58], "nose": -2.04, "tail": 2.0 })
+	var at: Dictionary = CarDims.ALL.get(car_id, LAMPS.get(car_id, LAMPS["e_scooter"]))
 	for side: float in ([0.0] if two_wheels else [-1.0, 1.0]):
 		var sx_hl: float = side * float(at["lamp"][0])
 		var lens := MeshInstance3D.new()
@@ -496,10 +508,8 @@ func _build_visuals() -> void:
 			if pony != "" and part is MeshInstance3D:
 				part.visible = false # a pony has no lamps, but its way is lit all the same
 			elif part is MeshInstance3D and (part as MeshInstance3D).mesh == lens_m:
-				part.position = Vector3(0, 1.67, -0.81)
 				part.scale = Vector3.ONE * 0.93
 			elif part is MeshInstance3D and (part as MeshInstance3D).mesh == tail_m:
-				part.position = Vector3(0, 0.41, 1.25)
 				part.scale = Vector3.ONE * 0.6
 			else:
 				part.position.z += 1.2
@@ -701,6 +711,7 @@ func reset_to_grid(slot_index: int) -> void:
 	body_pitch = 0.0
 	body_roll = 0.0
 	current_s = float(slot["s"])
+	_set_safe(slot["pos"])
 	prev_s = current_s
 	lap = 1
 	on_joker = false
@@ -740,10 +751,15 @@ func reset_to_grid(slot_index: int) -> void:
 	_update_visuals(0.016)
 	reset_physics_interpolation()
 
+func _set_safe(pos: Vector3) -> void:
+	_safe_pos = pos
+	_safe_next = pos
+	_safe_t = 0.0
+
 func reset_to_track(silent: bool = false) -> void:
 	if _exhaust != null:
 		_exhaust.clear()
-	var sp := track.sample_path(current_s, 0.0, on_joker)
+	var sp: Dictionary = (track as DuneTrack).spot_at(_safe_pos, next_checkpoint) if track.is_open_field else track.sample_path(current_s, 0.0, on_joker)
 	var pos: Vector3 = sp["pos"]
 	global_position = Vector3(pos.x, pos.y + ROAD_SURFACE_OFFSET, pos.z)
 	heading = atan2(-(sp["tan"] as Vector3).x, -(sp["tan"] as Vector3).z)
@@ -974,7 +990,7 @@ func _drift_angle() -> float:
 	return atan2(velocity.dot(get_right_vec()), maxf(velocity.dot(get_forward_vec()), 0.1))
 
 func _help_straighten(steer: float, delta: float) -> void:
-	if not DriveAssist.is_enabled() or airborne or drifting or Input.is_action_pressed("drift") or speed < 6.0:
+	if not DriveAssist.is_enabled() or track.is_open_field or airborne or drifting or Input.is_action_pressed("drift") or speed < 6.0:
 		return
 	var road: Dictionary = track.sample_path(current_s, 2.0 + speed * 0.10, on_joker)
 	if absf(float(road["curvature"])) > 0.022:
@@ -1292,7 +1308,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	var right := get_right_vec()
 
 	# Surface zone detection driven by SurfaceTuning .tres resources (smooth blending, zero jitter!)
-	var q_pre := track.query_closest(global_position)
+	var q_pre := track.query_ground(global_position, velocity, get_forward_vec())
 	offtrack_level = track.query_surface_at(global_position, q_pre)
 	var surf: SurfaceTuning = SurfaceCatalog.get_surface(offtrack_level)
 	var target_spd_mult := surf.speed_mult
@@ -1418,7 +1434,7 @@ func _simulate(delta: float, throttle: float, want_brake: bool, steer: float) ->
 	speed = Vector2(velocity.x, velocity.z).length()
 
 	# Solid wall physics (you CAN jump clean over the 1.05m wall, then crash & respawn!)
-	var q := track.query_closest(global_position)
+	var q := track.query_ground(global_position, velocity, get_forward_vec())
 	var q_pos := q["pos"] as Vector3
 	var q_nor := q["normal"] as Vector3
 	var q_lat := float(q["lateral"])
@@ -1825,7 +1841,39 @@ func trigger_boost(duration: float, power: float, impulse_kick: float = 8.5) -> 
 	squash_y = 0.88
 	boosted.emit(self, power)
 
-func _update_progress(_delta: float) -> void:
+func _pass_checkpoint() -> void:
+	track.checkpoints[next_checkpoint]["passed"] = true
+	checkpoint_splits.append(race_time)
+	next_checkpoint += 1
+	track.update_checkpoint_visuals(next_checkpoint)
+	checkpoint_passed.emit(self, next_checkpoint, track.checkpoints.size(), race_time)
+
+## Open country: only the gates count, in their order. The way in between is free, so there is no wrong way either.
+func _update_open_field(delta: float) -> void:
+	var dunes := track as DuneTrack
+	prev_s = current_s
+	wrong_way = false
+	_safe_t += delta
+	if _safe_t > 1.2 and not airborne and not crashing and not over_wall and speed > 4.0:
+		_safe_t = 0.0
+		_safe_pos = _safe_next
+		_safe_next = global_position
+	if not finished and controls_enabled and dunes.is_through(global_position, next_checkpoint):
+		if next_checkpoint < track.checkpoints.size():
+			_pass_checkpoint()
+		else:
+			finished = true
+			finished_race.emit(self, race_time)
+	if is_ai and not finished and float(track._query_line(global_position)["s"]) > dunes.gate_s[next_checkpoint if next_checkpoint < dunes.gates.size() else -1] + 14.0:
+		_set_safe(track.sample_at_s(dunes.gate_s[next_checkpoint] - 30.0)["pos"]) # missed a gate
+		reset_to_track(true)
+	current_s = float(track._query_line(global_position)["s"]) if is_ai else dunes.field_progress(global_position, next_checkpoint)
+	total_progress = current_s
+
+func _update_progress(delta: float) -> void:
+	if track.is_open_field:
+		_update_open_field(delta)
+		return
 	var q := track.query_closest(global_position)
 	prev_s = current_s
 	current_s = float(q["s"])
@@ -1845,12 +1893,7 @@ func _update_progress(_delta: float) -> void:
 			var cp: Dictionary = track.checkpoints[next_checkpoint]
 			var cp_s: float = float(cp["s"])
 			if current_s >= cp_s and not finished:
-				cp["passed"] = true
-				checkpoint_splits.append(race_time)
-				var passed_idx: int = next_checkpoint
-				next_checkpoint += 1
-				track.update_checkpoint_visuals(next_checkpoint)
-				checkpoint_passed.emit(self, passed_idx + 1, track.checkpoints.size(), race_time)
+				_pass_checkpoint()
 		elif current_s >= track.total_length - 3.5 and not finished and controls_enabled:
 			finished = true
 			finished_race.emit(self, race_time)
@@ -1931,7 +1974,7 @@ func _update_visuals(delta: float) -> void:
 	_shadow_disc.global_position = Vector3(global_position.x, ground_y + 0.026, global_position.z)
 	_shadow_disc.rotation = Vector3(_shadow_slope_pitch, heading + visual_slip, _road_roll)
 	var sh_scale := clampf(1.0 - air_h * 0.08, 0.55, 1.0)
-	_shadow_disc.scale = Vector3((0.45 if two_wheels else (0.50 if pony != "" else 0.98)) * sh_scale, 1.0, (1.05 if two_wheels else (0.95 if pony != "" else 1.62)) * sh_scale)
+	_shadow_disc.scale = Vector3((0.45 if two_wheels else (0.50 if pony != "" else 0.98)) * sh_scale, 1.0, (1.05 if two_wheels else (0.95 if pony != "" else 1.62 * maxf(1.0, (car_rear_z - car_front_z) / 2.7))) * sh_scale)
 
 	if _label_marker:
 		_label_marker.position.y = 3.25 + sin(Time.get_ticks_msec() * 0.006) * 0.25

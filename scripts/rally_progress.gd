@@ -37,6 +37,18 @@ const BEST: Dictionary = {
 	"nebelpass": [43.8, 37.2, 34.9, 33.0, 30.8, 47.2, 55.4],
 	"canyon_aufstieg": [59.1, 52.0, 48.4, 45.8, 43.4, 66.4, 78.1],
 	"gletscherpass": [65.9, 57.1, 53.9, 52.5, 49.2, 69.5, 88.6],
+	"baixa": [38.1, 34.2, 33.6, 32.1, 30.5, 43.8, 49.9],
+	"uferstrasse": [41.0, 38.3, 37.7, 36.5, 33.9, 48.9, 53.7],
+	"alfama": [38.5, 35.2, 34.2, 32.9, 32.1, 41.5, 50.4],
+	"sieben_huegel": [38.0, 33.8, 32.4, 30.0, 28.5, 43.4, 49.8],
+	"lichternacht": [47.9, 44.0, 42.4, 41.2, 40.2, 51.9, 62.7],
+}
+## Gold times of the Wüstentour. Its vehicles are equally quick, so there is one for all of them.
+const DESERT_BEST: Dictionary = {
+	"duenenmeer": 47.0,
+	"salzsee": 56.0,
+	"felsental": 58.5,
+	"oasennacht": 75.5,
 }
 ## Share of that run a good player needs, from the best times of a real one on 18 tracks. The others have the average.
 const DRIVEN: Dictionary = {
@@ -94,20 +106,23 @@ const DRIVEN_C: Dictionary = {
 }
 ## Bronze, silver and gold as a share of all three together.
 const MEDAL_PACE: Array[float] = [1.35, 1.15, 1.0]
+const NOT_DRIVEN := [0.90, 0.92] # for stages without runs of a real player; class C
 const CHAMP_TIME_MARGIN := 1.04 # clean stages in a row are harder than single best runs
 const CHAMP_RESTARTS := 3 # for all stages of a championship together
 const JOKER_PENALTY := 15.0
 
 static func targets(track_id: String, car_class: String) -> Array:
+	if DESERT_BEST.has(track_id):
+		return MEDAL_PACE.map(func(p: float) -> float: return ceilf(float(DESERT_BEST[track_id]) * p * 2.0) * 0.5)
 	var best: float = BEST[track_id][CLASSES.find(car_class)]
 	if car_class != "P":
-		best *= float(DRIVEN_C[track_id] if car_class == "C" else DRIVEN[track_id])
+		best *= float(DRIVEN_C.get(track_id, NOT_DRIVEN[1]) if car_class == "C" else DRIVEN.get(track_id, NOT_DRIVEN[0]))
 	return MEDAL_PACE.map(func(p: float) -> float: return ceilf(best * p * 2.0) * 0.5)
 
 ## For the whole championship or, while it is running, for the first stages of it.
-static func champ_targets(biome: String, car_class: String, stages: int = 99) -> Array:
+static func champ_targets(key: String, car_class: String, stages: int = 99) -> Array:
 	var out: Array = [0.0, 0.0, 0.0]
-	for t: Dictionary in TrackCatalog.of_kind("rally", biome).slice(0, stages):
+	for t: Dictionary in TrackCatalog.champ_stages(key).slice(0, stages):
 		for i in range(3):
 			out[i] += float(targets(t["id"], car_class)[i])
 	for i in range(3):

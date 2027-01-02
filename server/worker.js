@@ -5,8 +5,8 @@
 const MAX_BYTES = 32768;
 const MAX_RUNS = 30;
 const MAX_PER_DAY = 5000;
-const KINDS = ["rally", "cross", "hill"];
-const CLASSES = ["C", "B", "B+", "A", "S", "E"];
+const KINDS = ["rally", "cross", "hill", "desert", "city"];
+const CLASSES = ["C", "B", "B+", "A", "S", "E", "W"]; // W: vehicles of the Wüstentour
 const NAME = /^[a-z0-9_]{2,40}$/;
 
 const num = (v, min, max) => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
