@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "hayate_evo"
+display_name = "Hayate Evo"
+short_name = "HAYATE EVO"
+tier = "B+"
+tier_col = Color(0.219608, 0.658824, 0.509804, 1)
+tag = "WRC 90er · Lenkt messerscharf ein"
+model_path = "res://assets/models/car_hayate_evo.glb"
+body_color = Color(0.741, 0.098, 0.110, 1)
+accent_color = Color(0.941, 0.918, 0.871, 1)
+max_speed = 35.6
+accel = 25.6
+brake = 31.0
+steer_rate = 3.04
+drift_steer_mult = 1.34
+offroad_grip = 1.16
+boost_mult = 1.08
+wheelspin = 0.5
+gauge_style = "analog_wrc"
+sweet_min = 0.62
+sweet_max = 0.84
+wheel_x = 0.822
+front_z = -1.3
+rear_z = 1.21
+wheel_scale = 0.94

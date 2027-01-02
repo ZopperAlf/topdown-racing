@@ -1,5 +1,14 @@
 # Changelog
 
+## Zehn Autos, Garage und neue Auswahl (2027-01-02)
+
+- **Neue Karosserien:** Alle Autos sind neu gebaut, mit echten Proportionen: flacheres Dach und flachere Fenster, kleinere Räder, längere Überhänge. Ab Werk sind sie seriennah, ohne große Spoiler und Zusatzlampen. Die gibt es in der Werkstatt, deren Teile neu angepasst sind. Gebaut von `tools/make_cars.py`.
+- **Fünf neue Autos:** Meteora HF (C, 5 Punkte), Bavaro M (B, 6), Hayate Evo (B+, 10), Zuffen RS (A, 26) und Firth RS2 (S, 45). Jedes hat eigenen Motorklang, eigene Hupe, vier Lackierungen und alle Werkstatt-Teile. In einer Klasse sind beide Autos gleich schnell, fahren sich aber verschieden.
+- **Klasse statt Auto:** Im Menü wählst du nur noch die Klasse und fährst dein Lieblingsauto daraus. Gesperrte Klassen zeigen ihren Preis und führen zu den Freischaltungen. Das Spiel merkt sich Klasse und Lieblingsautos.
+- **Garage:** Eigene Seite mit allen Autos, die dir gehören. Hier legst du das Lieblingsauto fest und kommst in die Werkstatt.
+- **Streckenauswahl:** Alle Strecken stehen als Kacheln mit Name, Schwierigkeit und bester Medaille nebeneinander, auch im Zufallsmodus.
+- **Rallye-Cross:** Die Gegner fahren Autos aus deiner Klasse, keine zwei sehen gleich aus.
+
 ## Meisterschaft nach Gesamtzeit, Tag-Nacht-Wechsel ohne Hänger (2027-01-01)
 
 - **Meisterschaft:** Für die Medaille zählt nur die Gesamtzeit. Nach jeder Etappe steht da, auf welche Medaille die Gesamtzeit gerade zusteuert, und im Rennen läuft die passende Zielzeit mit. Die Medaille der einzelnen Etappe zeigt nur noch die Farbe ihrer Zeile.

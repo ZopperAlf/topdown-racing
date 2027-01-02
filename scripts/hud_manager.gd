@@ -13,6 +13,7 @@ signal night_toggled
 signal stage_selected(index: int)
 signal menu_mode_opened(mode: int)
 signal car_selected(index: int)
+signal class_selected(cls: String)
 signal unlock_requested(id: String)
 signal workshop_event(kind: String)
 signal workshop_closed(car_idx: int, changed: bool)
@@ -42,10 +43,12 @@ var _web_fs_poll_timer: float = 0.0
 var _last_layout_profile: String = ""
 var _sel_car_idx: int = 1
 var _car_panel: PanelContainer
-var _car_prev_btn: Button
-var _car_next_btn: Button
-var _car_tier_panel: PanelContainer
-var _car_tier_lbl: Label
+var _class_row: HBoxContainer
+var _class_btns: Dictionary = {} # class -> Button
+var _class_medals: Dictionary = {} # class -> best medal on the chosen track
+var _garage_btn: Button
+var _garage: Garage
+var _shop_from_garage: bool = false
 var _car_name_lbl: Label
 var _car_tag_lbl: Label
 var _car_kmh_lbl: Label
@@ -64,13 +67,7 @@ var _ai_rand_btn: Button
 var _ai_row: BoxContainer
 var _ai_car_btns: Array[Button] = []
 var _ai_car_indices: Array[int] = [0, 2, 3]
-var _sel_stage_idx: int = 0
 var _stage_panel: PanelContainer
-var _stage_prev_btn: Button
-var _stage_next_btn: Button
-var _stage_badge_panel: PanelContainer
-var _stage_badge_lbl: Label
-var _stage_name_lbl: Label
 var _stage_desc_lbl: Label
 var _stage_best_lbl: Label
 var _stage_hdr_lbl: Label
@@ -78,11 +75,11 @@ var _medal_row: HBoxContainer
 var _medal_discs: Array[Panel] = []
 var _medal_lbls: Array[Label] = []
 var _finish_medal: Panel
-var _track_strip: MedalStrip
+var _tile_grid: GridContainer
+var _tiles: Array[TrackTile] = []
+var _tile_items: Array[Dictionary] = []
 var _stage_top_hdr: HBoxContainer
-var _car_strip: MedalStrip
 var _car_strip_lbl: Label
-var _strip_cars: Array[int] = [] # catalog index of each disc
 var _car_medal_lbl: Label
 var _finish_note: Label
 var _vib_btn: Button
@@ -97,6 +94,7 @@ var _unlock_root: ColorRect
 var _unlock_title: Label
 var _unlock_info: Label
 var _unlock_grid: GridContainer
+var _unlock_scroll: ScrollContainer
 var _unlock_tab: int = 0
 var _unlock_tabs: GridContainer
 var _unlock_tab_btns: Array[Button] = []
@@ -132,12 +130,11 @@ var _record_text: String = ""
 var _biome_row: GridContainer
 var _biome_btns: Array[Button] = []
 var _random_note: Label
-var _endurance_diff_btns: Array[Button] = []
 var _endurance_diff_idx: int = 1
 var _weather_btn: Button
 var _night_btn: Button
-var _endurance_row: HBoxContainer
 var _env_row: HBoxContainer
+var _cta_row: HBoxContainer
 var _menu_cols: BoxContainer
 var _menu_left_col: VBoxContainer
 var _menu_hdr_row: HBoxContainer
@@ -719,14 +716,14 @@ func _build_menu() -> void:
 		_add_mode_tile(i)
 	_unlocks_open_btn = _make_button("FREISCHALTUNGEN", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.YELLOW, 15)
 	_unlocks_open_btn.pressed.connect(open_unlocks)
-	_shop_open_btn = _make_button("WERKSTATT", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.YELLOW, 15)
-	_shop_open_btn.pressed.connect(open_workshop)
+	_shop_open_btn = _make_button("GARAGE & WERKSTATT", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.YELLOW, 15)
+	_shop_open_btn.pressed.connect(open_garage)
 	_career_row = HBoxContainer.new()
 	_career_row.add_theme_constant_override("separation", 12)
 	for cb: Button in [_unlocks_open_btn, _shop_open_btn]:
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_career_row.add_child(cb)
-	_unlocks_open_btn.size_flags_stretch_ratio = 1.7
+	_unlocks_open_btn.size_flags_stretch_ratio = 1.25
 	outer_vb.add_child(_career_row)
 
 	# --- STEP 2: OPTIONS OF THE CHOSEN MODE + CAR ---
@@ -785,44 +782,36 @@ func _build_menu() -> void:
 		_biome_row.add_child(bb)
 		_biome_btns.append(bb)
 
+	# All tracks of the page at a glance, with their best medal
+	_tile_grid = GridContainer.new()
+	for k: String in ["h_separation", "v_separation"]:
+		_tile_grid.add_theme_constant_override(k, 6)
+	st_card_vb.add_child(_tile_grid)
+	for ti in range(6):
+		var tile := TrackTile.new()
+		tile.pressed.connect(func():
+			if int(MENU_MODES[_menu_sel]["mode"]) == 3:
+				endurance_diff_selected.emit(ti)
+			else:
+				stage_selected.emit(ti)
+		)
+		_tile_grid.add_child(tile)
+		_tiles.append(tile)
+
 	var st_row := BoxContainer.new()
 	_stage_row = st_row
 	st_row.add_theme_constant_override("separation", 10)
 	st_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	st_card_vb.add_child(st_row)
 
-	_stage_prev_btn = _make_button("<", Color(0.14, 0.16, 0.20, 0.92), BauhausPalette.CREAM, 18)
-	_stage_prev_btn.custom_minimum_size = Vector2(44, 44)
-	_stage_prev_btn.pressed.connect(func(): stage_selected.emit(_sel_stage_idx - 1))
-	st_row.add_child(_stage_prev_btn)
-
 	var st_mid_vb := VBoxContainer.new()
 	st_mid_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	st_mid_vb.add_theme_constant_override("separation", 2)
 	st_row.add_child(st_mid_vb)
 
-	var st_name_row := HBoxContainer.new()
-	st_name_row.add_theme_constant_override("separation", 8)
-	st_name_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	st_mid_vb.add_child(st_name_row)
-
-	_stage_badge_panel = PanelContainer.new()
-	var bdg_sb := BauhausPalette.make_stylebox(BauhausPalette.TEAL, Color(1, 1, 1, 0.24), 1, Vector2.ZERO, 5)
-	bdg_sb.content_margin_left = 8
-	bdg_sb.content_margin_right = 8
-	bdg_sb.content_margin_top = 2
-	bdg_sb.content_margin_bottom = 2
-	_stage_badge_panel.add_theme_stylebox_override("panel", bdg_sb)
-	_stage_badge_lbl = _make_label("LEICHT", 11, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-	_stage_badge_panel.add_child(_stage_badge_lbl)
-	st_name_row.add_child(_stage_badge_panel)
-
-	_stage_name_lbl = _make_label("Nordic Valley", 18, BauhausPalette.CREAM)
-	_stage_name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	st_name_row.add_child(_stage_name_lbl)
-
 	_stage_desc_lbl = _make_label("Weites Tal · Sanfte Hügel · 2 Bäche", 11, Color(0.94, 0.90, 0.82, 0.78))
-	_stage_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stage_desc_lbl.clip_text = true
+	_stage_desc_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	st_mid_vb.add_child(_stage_desc_lbl)
 
 	# Target times; reached medals are bright, missing ones dimmed
@@ -838,35 +827,6 @@ func _build_menu() -> void:
 		_medal_row.add_child(ml)
 		_medal_lbls.append(ml)
 
-	_stage_next_btn = _make_button(">", Color(0.14, 0.16, 0.20, 0.92), BauhausPalette.CREAM, 18)
-	_stage_next_btn.custom_minimum_size = Vector2(44, 44)
-	_stage_next_btn.pressed.connect(func(): stage_selected.emit(_sel_stage_idx + 1))
-	st_row.add_child(_stage_next_btn)
-
-	# All tracks of the page with their best medal
-	_track_strip = MedalStrip.new()
-	_track_strip.picked.connect(func(i: int):
-		if int(MENU_MODES[_menu_sel]["mode"]) == 3:
-			endurance_diff_selected.emit(i)
-		else:
-			stage_selected.emit(i)
-	)
-	st_card_vb.add_child(_track_strip)
-
-	_endurance_row = HBoxContainer.new()
-	_endurance_row.add_theme_constant_override("separation", 6)
-	st_card_vb.add_child(_endurance_row)
-	_endurance_diff_btns.clear()
-	for di in range(TrackBuilder.ENDURANCE_DIFFICULTIES.size() + 1):
-		var d_cap: int = di
-		var db := _make_button("", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 14)
-		db.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		db.pressed.connect(func():
-			endurance_diff_selected.emit(d_cap)
-		)
-		_endurance_row.add_child(db)
-		_endurance_diff_btns.append(db)
-	set_endurance_difficulty(_endurance_diff_idx)
 	_random_note = _make_label("", 12, Color(0.94, 0.90, 0.82, 0.85), HORIZONTAL_ALIGNMENT_CENTER)
 	_random_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	st_card_vb.add_child(_random_note)
@@ -894,6 +854,7 @@ func _build_menu() -> void:
 		var slot_cap: int = slot_i
 		var ab := _make_button("KI %d" % (slot_i + 1), Color(0.14, 0.16, 0.20, 0.92), BauhausPalette.CREAM, 12)
 		ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ab.clip_text = true
 		ab.pressed.connect(func(): ai_car_cycle_requested.emit(slot_cap))
 		_ai_row.add_child(ab)
 		_ai_car_btns.append(ab)
@@ -924,6 +885,7 @@ func _build_menu() -> void:
 	st_card_vb.add_child(gap)
 
 	var cta_row := HBoxContainer.new()
+	_cta_row = cta_row
 	cta_row.add_theme_constant_override("separation", 10)
 	st_card_vb.add_child(cta_row)
 
@@ -955,6 +917,18 @@ func _build_menu() -> void:
 	cp_main_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	_car_panel.add_child(cp_main_row)
 
+	# Only the class is chosen here, it is driven with the favourite car of that class
+	_class_row = HBoxContainer.new()
+	_class_row.add_theme_constant_override("separation", 6)
+	cp_main_row.add_child(_class_row)
+	for cls: String in CarCatalogScript.CLASSES + ([CarCatalogScript.FUN] as Array[String]):
+		var cb := _make_button(cls, LOCKED_COL, BauhausPalette.CREAM, 15)
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cb.add_theme_constant_override("line_spacing", -2)
+		cb.pressed.connect(_on_class_pressed.bind(cls))
+		_class_row.add_child(cb)
+		_class_btns[cls] = cb
+
 	_build_car_preview(cp_main_row)
 
 	var top_car_row := HBoxContainer.new()
@@ -962,23 +936,6 @@ func _build_menu() -> void:
 	top_car_row.add_theme_constant_override("separation", 8)
 	top_car_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	cp_main_row.add_child(top_car_row)
-
-	_car_prev_btn = _make_button("<", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 18)
-	_car_prev_btn.custom_minimum_size = Vector2(42, 42)
-	_car_prev_btn.pressed.connect(func(): car_selected.emit(CarCatalogScript.step(_sel_car_idx, -1)))
-	top_car_row.add_child(_car_prev_btn)
-
-	_car_tier_panel = PanelContainer.new()
-	var t_sb := BauhausPalette.make_stylebox(BauhausPalette.BLUE, Color(1, 1, 1, 0.28), 1, Vector2.ZERO, 5)
-	t_sb.content_margin_left = 8
-	t_sb.content_margin_right = 8
-	t_sb.content_margin_top = 3
-	t_sb.content_margin_bottom = 3
-	_car_tier_panel.add_theme_stylebox_override("panel", t_sb)
-	_car_tier_lbl = _make_label("B", 16, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-	_car_tier_lbl.custom_minimum_size = Vector2(28, 0)
-	_car_tier_panel.add_child(_car_tier_lbl)
-	top_car_row.add_child(_car_tier_panel)
 
 	var name_vb := VBoxContainer.new()
 	name_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -997,23 +954,18 @@ func _build_menu() -> void:
 	_car_tag_lbl = _make_label("Gruppe A · Präziser Allrounder", 11, Color(0.92, 0.88, 0.80, 0.72))
 	name_vb.add_child(_car_tag_lbl)
 
-	_car_next_btn = _make_button(">", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.CREAM, 18)
-	_car_next_btn.custom_minimum_size = Vector2(42, 42)
-	_car_next_btn.pressed.connect(func(): car_selected.emit(CarCatalogScript.step(_sel_car_idx, 1)))
-	top_car_row.add_child(_car_next_btn)
+	_garage_btn = _make_button("AUTO\nWECHSELN", Color(0.18, 0.21, 0.26, 0.90), BauhausPalette.YELLOW, 13)
+	_garage_btn.pressed.connect(open_garage)
+	top_car_row.add_child(_garage_btn)
 
-	# What every car has reached on the chosen track
 	var medal_hdr := HBoxContainer.new()
 	cp_main_row.add_child(medal_hdr)
-	_car_strip_lbl = _make_label("MEDAILLE AUF DIESER STRECKE", 11, Color(0.92, 0.88, 0.80, 0.78))
+	_car_strip_lbl = _make_label("MEDAILLE MIT DIESEM AUTO", 11, Color(0.92, 0.88, 0.80, 0.78))
 	_car_strip_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_car_strip_lbl.clip_text = true
 	medal_hdr.add_child(_car_strip_lbl)
 	_car_medal_lbl = _make_label("", 11, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_RIGHT)
 	medal_hdr.add_child(_car_medal_lbl)
-	_car_strip = MedalStrip.new()
-	_car_strip.picked.connect(func(i: int): car_selected.emit(_strip_cars[i]))
-	cp_main_row.add_child(_car_strip)
-
 	_car_stats_grid = GridContainer.new()
 	_car_stats_grid.columns = 2
 	_car_stats_grid.add_theme_constant_override("h_separation", 12)
@@ -1048,7 +1000,7 @@ func _build_menu() -> void:
 
 	set_selected_car(_sel_car_idx)
 
-	var ctrl_lbl := _make_label("WASD / Pfeile / Stick / D-Pad  ·  Enter / A / R2  OK  ·  Q/E / L1/R1  Auto  ·  R  Reset", 11, Color(0.92, 0.88, 0.80, 0.56))
+	var ctrl_lbl := _make_label("WASD / Pfeile / Stick / D-Pad  ·  Enter / A / R2  OK  ·  Q/E / L1/R1  Klasse  ·  R  Reset", 11, Color(0.92, 0.88, 0.80, 0.56))
 	_menu_ctrl_lbl = ctrl_lbl
 	outer_vb.add_child(ctrl_lbl)
 
@@ -1098,13 +1050,54 @@ func open_menu_setup(i: int) -> void:
 func _refresh_start_btn() -> void:
 	var locked: bool = _is_car_locked()
 	var title: String = "MEISTERSCHAFT" if _is_champ_shown() else str(MENU_MODES[_menu_sel]["title"])
-	_start_btn.text = "AUTO FREISCHALTEN" if locked else title + " STARTEN"
+	_start_btn.text = "AUTO FREISCHALTEN" if locked else ("STARTEN" if _cta_row == _env_row.get_parent() and _env_row.visible else title + " STARTEN")
 
 func _is_car_locked() -> bool:
 	return not Career.is_open(_car_lock(), _save)
 
 func _car_lock() -> String:
 	return "car_" + CarCatalogScript.get_car_resource(_sel_car_idx).id
+
+func _on_class_pressed(cls: String) -> void:
+	if Career.favourite(cls, _save) < 0:
+		open_unlocks(Career.class_key(cls))
+	else:
+		class_selected.emit(cls)
+
+## Next open class in this direction, round and round.
+func _step_class(dir: int) -> void:
+	var open: Array[String] = CarCatalogScript.CLASSES + ([CarCatalogScript.FUN] as Array[String])
+	open = open.filter(func(c: String) -> bool: return Career.favourite(c, _save) >= 0)
+	class_selected.emit(open[posmod(open.find(CarCatalogScript.class_of(_sel_car_idx)) + dir, open.size())])
+
+func _refresh_classes() -> void:
+	for cls: String in _class_btns:
+		var b: Button = _class_btns[cls]
+		var fav: int = Career.favourite(cls, _save)
+		b.visible = cls != CarCatalogScript.FUN or fav >= 0
+		if not b.visible:
+			continue
+		var on: bool = cls == CarCatalogScript.class_of(_sel_car_idx)
+		var medal: int = _class_medals.get(cls, RallyProgress.NONE)
+		var col: Color = CarCatalogScript.get_car_resource(CarCatalogScript.in_class(cls)[0]).tier_col
+		var bg: Color = LOCKED_COL if fav < 0 else (col if on else Color(0.14, 0.17, 0.21).lerp(col, 0.28))
+		var fg: Color = Color(0.72, 0.74, 0.78) if fav < 0 else BauhausPalette.CREAM
+		b.text = "%s\n%d P" % [cls, Career.price(Career.class_key(cls))] if fav < 0 else cls
+		b.accessibility_name = "Klasse " + cls
+		for fc: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+			b.add_theme_color_override(fc, fg)
+		for st: Array in [["normal", 0.0], ["hover", 0.12], ["focus", 0.10], ["pressed", -0.10]]:
+			var c := bg.lightened(st[1]) if st[1] >= 0.0 else bg.darkened(-st[1])
+			var frame: Color = BauhausPalette.YELLOW if st[0] == "focus" else (BauhausPalette.CREAM if on else Color(1, 1, 1, 0.18))
+			var sb := BauhausPalette.make_stylebox(c, frame, 3 if on or st[0] == "focus" else 1, Vector2.ZERO, 6)
+			if medal > RallyProgress.NONE and st[0] != "focus": # best medal of this class on the chosen track
+				sb.border_color = RallyProgress.MEDAL_COLORS[medal].lightened(0.35 if on else 0.0)
+				sb.border_width_bottom = 6
+			sb.content_margin_left = 4
+			sb.content_margin_right = 4
+			sb.content_margin_top = 2
+			sb.content_margin_bottom = 2
+			b.add_theme_stylebox_override(st[0], sb)
 
 func _biome_lock(idx: int) -> String:
 	return "biome_" + TrackCatalog.BIOMES[idx]
@@ -1137,6 +1130,8 @@ func set_career(save: SaveGame) -> void:
 	_unlocks_open_btn.text = "FREISCHALTUNGEN  ·  %d PUNKTE" % save.points
 	_refresh_car_lock()
 	_refresh_unlocks()
+	if _garage.visible:
+		_garage.refresh(_sel_car_idx)
 	_refresh_menu_step()
 
 func _refresh_car_lock() -> void:
@@ -1146,6 +1141,7 @@ func _refresh_car_lock() -> void:
 	_car_tag_lbl.add_theme_color_override("font_color", BauhausPalette.YELLOW if locked else Color(0.92, 0.88, 0.80, 0.72))
 	if _preview_svc:
 		_preview_svc.modulate = Color(0.30, 0.32, 0.38) if locked else Color.WHITE
+	_refresh_classes()
 	_refresh_start_btn()
 
 func close_menu_setup() -> void:
@@ -1166,18 +1162,40 @@ func _refresh_menu_step() -> void:
 	_stage_row.visible = mode != 3
 	_biome_row.visible = mode == 0 or (mode == 3 and not is_daily)
 	_ai_panel.visible = mode == 1
-	# Flat phone screens have no room for another row above the rivals
-	var in_hdr: bool = mode == 1 and _last_layout_profile == "mobile_landscape"
-	var strip_home: Control = _stage_top_hdr if in_hdr else _stage_top_hdr.get_parent() as Control
-	if _track_strip.get_parent() != strip_home:
-		_track_strip.reparent(strip_home, false)
-		strip_home.move_child(_track_strip, 1 if in_hdr else _stage_row.get_index() + 1)
-	_track_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_endurance_row.visible = mode == 3
-	_random_note.visible = mode == 3 and _random_note.text != ""
 	_env_row.visible = not _is_champ_shown() and not is_daily # both have fixed conditions
+	# Flat phone screens: weather and night sit beside the start button
+	var flat: bool = _last_layout_profile == "mobile_landscape"
+	var env_home: Control = _cta_row if flat else _cta_row.get_parent() as Control
+	if _env_row.get_parent() != env_home:
+		_env_row.reparent(env_home, false)
+		env_home.move_child(_env_row, 1 if flat else _ai_panel.get_index() + 1)
+	_env_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_layout_tiles()
+	_random_note.visible = mode == 3 and _random_note.text != ""
 	_stage_best_lbl.text = _record_text
 	_refresh_start_btn()
+	_fit_menu()
+
+## Small screens: what is only nice to have steps back until everything fits, the least important first.
+func _fit_menu() -> void:
+	var extras: Array[Control] = [_car_stats_grid, _preview_svc, _car_strip_lbl.get_parent(), _menu_kicker, _ai_row, _stage_desc_lbl, _ai_hdr_lbl.get_parent()]
+	for c: Control in extras:
+		c.visible = true
+	_ai_hdr_lbl.text = "GEGNER  ·  ANTIPPEN WECHSELT DAS AUTO"
+	if _min_font == 0 or not _menu_setup_open:
+		return
+	var room: float = get_viewport().get_visible_rect().size.y - (56.0 if _last_layout_profile == "mobile_portrait" else 30.0)
+	for c: Control in extras:
+		if _menu_box.get_combined_minimum_size().y <= room:
+			break
+		c.visible = false
+	extras.reverse()
+	for c: Control in extras: # in the other column there may have been no need for it
+		if not c.visible:
+			c.visible = true
+			c.visible = _menu_box.get_combined_minimum_size().y <= room
+	if not _ai_row.visible:
+		_ai_hdr_lbl.text = "GEGNER AUS DEINER KLASSE"
 
 func _emit_start() -> void:
 	if _is_car_locked():
@@ -1643,6 +1661,26 @@ func _build_settings() -> void:
 	_shop.event.connect(func(kind: String): workshop_event.emit(kind))
 	_shop.horn_tried.connect(func(car: String, id: String): workshop_horn.emit(car, id))
 	_shop.closed.connect(_on_workshop_closed)
+	_garage = Garage.new()
+	add_child(_garage)
+	move_child(_garage, _unlock_root.get_index()) # both other pages can open on top of it
+	_garage.setup(_make_button, _make_label, _make_car_stage)
+	_garage.picked.connect(func(i: int):
+		car_selected.emit(i)
+		_garage.refresh(_sel_car_idx)
+	)
+	_garage.workshop_wanted.connect(func(i: int):
+		_menu_input_guard = 0.25
+		_garage.visible = false
+		_shop_from_garage = true
+		_shop.open(_save, i)
+	)
+	_garage.unlocks_wanted.connect(func(): open_unlocks("car_sapporo_b22"))
+	_garage.closed.connect(func():
+		_menu_input_guard = 0.25
+		var back: Button = _garage_btn if _menu_setup_open else _shop_open_btn
+		back.call_deferred("grab_focus")
+	)
 
 ## Page for secret codes. Own letter keys: the keyboard of a phone is unreliable in a browser game.
 func _build_code() -> void:
@@ -1815,10 +1853,16 @@ func _build_unlocks() -> void:
 	_unlock_grid = GridContainer.new()
 	_unlock_grid.add_theme_constant_override("h_separation", 12)
 	_unlock_grid.add_theme_constant_override("v_separation", 12)
-	vb.add_child(_unlock_grid)
+	_unlock_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_unlock_scroll = ScrollContainer.new()
+	_unlock_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_unlock_scroll.follow_focus = true
+	_unlock_scroll.add_child(_unlock_grid)
+	vb.add_child(_unlock_scroll)
 	for i in range(Career.MAX_ENTRIES):
 		var b := _make_button("", LOCKED_COL)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.mouse_filter = Control.MOUSE_FILTER_PASS # a finger on a row can scroll too
 		b.pressed.connect(_on_unlock_pressed.bind(i))
 		_unlock_grid.add_child(b)
 		_unlock_btns.append(b)
@@ -1844,9 +1888,9 @@ func _build_unlocks() -> void:
 	_unlock_back_btn.pressed.connect(close_unlocks)
 	vb.add_child(_unlock_back_btn)
 
-func open_workshop() -> void:
+func open_garage() -> void:
 	_menu_input_guard = 0.25
-	_shop.open(_save, _sel_car_idx)
+	_garage.open(_save, _sel_car_idx)
 
 func _on_workshop_closed(car_idx: int, changed: bool) -> void:
 	_menu_input_guard = 0.25
@@ -1854,12 +1898,14 @@ func _on_workshop_closed(car_idx: int, changed: bool) -> void:
 	if _unlock_root.visible: # came from there
 		_refresh_unlocks()
 		_unlock_tab_btns[_unlock_tab].call_deferred("grab_focus")
-	elif _shop_open_btn.is_visible_in_tree():
-		_shop_open_btn.call_deferred("grab_focus")
+	elif _shop_from_garage:
+		_garage.open(_save, _sel_car_idx)
+	_shop_from_garage = false
 
 func _show_unlock_tab(i: int) -> void:
 	_unlock_tab = i
 	_unlock_armed = -1
+	_unlock_scroll.scroll_vertical = 0
 	_unlock_info.text = str(Career.CATEGORIES[i]["info"]).format(Career.COIN_VALUES)
 	_refresh_unlocks()
 
@@ -2170,6 +2216,8 @@ func _get_active_nav_buttons() -> Array[Button]:
 		out.append_array(_unlock_tab_btns)
 		out.append_array(_unlock_btns.filter(func(ub: Button) -> bool: return ub.visible))
 		out.append(_unlock_back_btn)
+	elif _garage and _garage.visible:
+		out.append_array(_garage.nav_buttons())
 	elif _settings_root and _settings_root.visible:
 		out.append_array([_mute_btn, _music_btn])
 		if _tune_btn.visible:
@@ -2193,9 +2241,10 @@ func _get_active_nav_buttons() -> Array[Button]:
 	elif _menu_root and _menu_root.visible:
 		var menu_btns: Array[Button] = []
 		if _menu_setup_open:
-			menu_btns.append_array([_start_btn, _menu_back_btn, _stage_prev_btn, _stage_next_btn, _weather_btn, _night_btn, _ai_rand_btn, _car_prev_btn, _car_next_btn])
+			menu_btns.append_array([_start_btn, _menu_back_btn, _weather_btn, _night_btn, _ai_rand_btn, _garage_btn])
 			menu_btns.append_array(_biome_btns)
-			menu_btns.append_array(_endurance_diff_btns)
+			menu_btns.append_array(_tiles)
+			menu_btns.append_array(_class_btns.values())
 			menu_btns.append_array(_ai_car_btns)
 		else:
 			menu_btns.append_array(_mode_tiles)
@@ -2279,6 +2328,8 @@ func _handle_menu_back() -> void:
 		_shop.close()
 	elif _unlock_root and _unlock_root.visible:
 		close_unlocks()
+	elif _garage and _garage.visible:
+		_garage.close()
 	elif _settings_root and _settings_root.visible:
 		close_settings()
 	elif _pause_root and _pause_root.visible:
@@ -2315,7 +2366,7 @@ func _input(event: InputEvent) -> void:
 			if (ke.keycode >= KEY_A and ke.keycode <= KEY_Z) or ke.keycode in [KEY_BACKSPACE, KEY_ENTER, KEY_KP_ENTER]:
 				get_viewport().set_input_as_handled()
 				return
-		if (_settings_root.visible or _unlock_root.visible or _shop.visible) and ke.keycode == KEY_ESCAPE:
+		if (_settings_root.visible or _unlock_root.visible or _shop.visible or _garage.visible) and ke.keycode == KEY_ESCAPE:
 			_handle_menu_back()
 			get_viewport().set_input_as_handled()
 			return
@@ -2323,13 +2374,13 @@ func _input(event: InputEvent) -> void:
 			_shop.step_car(-1 if ke.keycode == KEY_Q else 1)
 			get_viewport().set_input_as_handled()
 			return
-		if _menu_root.visible and _menu_setup_open and not _settings_root.visible and not _unlock_root.visible:
+		if _menu_root.visible and _menu_setup_open and not _settings_root.visible and not _unlock_root.visible and not _garage.visible:
 			if ke.keycode == KEY_Q:
-				car_selected.emit(CarCatalogScript.step(_sel_car_idx, -1))
+				_step_class(-1)
 				get_viewport().set_input_as_handled()
 				return
 			elif ke.keycode == KEY_E:
-				car_selected.emit(CarCatalogScript.step(_sel_car_idx, 1))
+				_step_class(1)
 				get_viewport().set_input_as_handled()
 				return
 		if ke.keycode == KEY_A or ke.keycode == KEY_LEFT:
@@ -2350,7 +2401,7 @@ func _input(event: InputEvent) -> void:
 		var jb := event as InputEventJoypadButton
 		if not jb.pressed:
 			return
-		if (_settings_root.visible or _unlock_root.visible or _shop.visible) and jb.button_index == JOY_BUTTON_START:
+		if (_settings_root.visible or _unlock_root.visible or _shop.visible or _garage.visible) and jb.button_index == JOY_BUTTON_START:
 			_handle_menu_back()
 			get_viewport().set_input_as_handled()
 			return
@@ -2358,13 +2409,13 @@ func _input(event: InputEvent) -> void:
 			_shop.step_car(-1 if jb.button_index == JOY_BUTTON_LEFT_SHOULDER else 1)
 			get_viewport().set_input_as_handled()
 			return
-		if _menu_root.visible and _menu_setup_open and not _settings_root.visible and not _unlock_root.visible:
+		if _menu_root.visible and _menu_setup_open and not _settings_root.visible and not _unlock_root.visible and not _garage.visible:
 			if jb.button_index == JOY_BUTTON_LEFT_SHOULDER:
-				car_selected.emit(CarCatalogScript.step(_sel_car_idx, -1))
+				_step_class(-1)
 				get_viewport().set_input_as_handled()
 				return
 			elif jb.button_index == JOY_BUTTON_RIGHT_SHOULDER:
-				car_selected.emit(CarCatalogScript.step(_sel_car_idx, 1))
+				_step_class(1)
 				get_viewport().set_input_as_handled()
 				return
 		match jb.button_index:
@@ -2743,18 +2794,6 @@ func set_conditions_ui(wx_key: String, is_night: bool) -> void:
 
 func set_endurance_difficulty(diff_idx: int) -> void:
 	_endurance_diff_idx = clampi(diff_idx, 0, TrackBuilder.ENDURANCE_DIFFICULTIES.size())
-	for i in range(_endurance_diff_btns.size()):
-		var db := _endurance_diff_btns[i]
-		var cfg: Dictionary = TrackBuilder.ENDURANCE_DIFFICULTIES[i] if i < TrackBuilder.ENDURANCE_DIFFICULTIES.size() else { "label": "TAGESSTRECKE", "col": Color("#4A85B5") }
-		var active: bool = (i == _endurance_diff_idx)
-		var col: Color = cfg["col"] as Color
-		var bg: Color = col if active else Color(0.14, 0.17, 0.21, 0.90)
-		var fg: Color = (BauhausPalette.INK if i == 1 else BauhausPalette.CREAM) if active else Color(0.86, 0.84, 0.78, 0.78)
-		var bdr: Color = BauhausPalette.CREAM if active else Color(1, 1, 1, 0.14)
-		db.text = str(cfg["label"])
-		db.add_theme_color_override("font_color", fg)
-		db.add_theme_stylebox_override("normal", BauhausPalette.make_stylebox(bg, bdr, 2 if active else 1, Vector2(0, 3), 6))
-		db.add_theme_stylebox_override("hover", BauhausPalette.make_stylebox(bg.lightened(0.12), BauhausPalette.CREAM, 2, Vector2(0, 5), 6))
 
 func update_endurance_hud(time_left: float, distance_m: float, best_dist_m: float, cp_done: int, cp_total: int, seed_code: int = 0) -> void:
 	var seed_txt: String = ("  ·  #%d" % seed_code) if seed_code > 0 else ""
@@ -2927,10 +2966,6 @@ func set_selected_car(idx: int) -> void:
 	_sel_car_idx = idx if CarCatalogScript.is_listed(idx) else 1
 	var spec: Dictionary = CarCatalogScript.get_car(_sel_car_idx)
 	var tier_col: Color = spec.get("tier_col", BauhausPalette.BLUE) as Color
-	if _car_tier_lbl:
-		_car_tier_lbl.text = str(spec.get("tier", "B"))
-	if _car_tier_panel:
-		_car_tier_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(tier_col, Color(1, 1, 1, 0.30), 1, Vector2.ZERO, 6))
 	if _car_name_lbl:
 		_car_name_lbl.text = str(spec.get("name", ""))
 	if _car_kmh_lbl:
@@ -2957,26 +2992,36 @@ func set_selected_car(idx: int) -> void:
 
 func show_track_card(card: Dictionary) -> void:
 	_card = card
-	_sel_stage_idx = int(card["index"])
 	for mi in range(3):
 		_medal_lbls[mi].text = str(card["goals"][mi])
 		for c: Control in [_medal_discs[mi], _medal_lbls[mi]]:
 			c.modulate.a = 1.0 if mi < int(card["medal"]) else 0.42
-	_stage_badge_lbl.text = str(card["badge"])
-	_stage_badge_panel.add_theme_stylebox_override("panel", BauhausPalette.make_stylebox(card["col"], Color(1, 1, 1, 0.26), 1, Vector2.ZERO, 6))
-	_stage_name_lbl.text = str(card["name"]) if card["champ"] else "%d/%d · %s" % [_sel_stage_idx + 1, int(card["count"]), str(card["name"])]
 	_stage_desc_lbl.text = str(card["desc"])
 	_record_text = str(card["record"])
 	_refresh_menu_step()
 
-func show_medals(tracks: Array[Dictionary], chosen: int, by_car: Array[Dictionary]) -> void:
-	_track_strip.setup(tracks, chosen)
-	_strip_cars.assign(by_car.map(func(d: Dictionary) -> int: return d["car"]))
-	var at: int = _strip_cars.find(_sel_car_idx)
-	_car_strip.setup(by_car, at)
-	var m: int = by_car[at]["medal"] if at >= 0 else RallyProgress.NONE
-	_car_medal_lbl.text = "NUR ZUM SPASS" if at < 0 else RallyProgress.MEDAL_NAMES[m] if m > RallyProgress.NONE else "NOCH KEINE"
-	_car_medal_lbl.add_theme_color_override("font_color", RallyProgress.MEDAL_COLORS[m] if m > RallyProgress.NONE else Color(1, 1, 1, 0.6))
+## tracks: one tile each, see TrackTile; classes: class -> best medal on the chosen track; medal: the one of the chosen car
+func show_medals(tracks: Array[Dictionary], chosen: int, classes: Dictionary, medal: int) -> void:
+	_tile_items = tracks
+	for i in range(_tiles.size()):
+		_tiles[i].visible = i < tracks.size()
+		if i < tracks.size():
+			_tiles[i].show_item(tracks[i], i == chosen)
+	_class_medals = classes
+	_car_medal_lbl.text = "NUR ZUM SPASS" if CarCatalogScript.is_pony(_sel_car_idx) else RallyProgress.MEDAL_NAMES[medal] if medal > RallyProgress.NONE else "NOCH KEINE"
+	_car_medal_lbl.add_theme_color_override("font_color", RallyProgress.MEDAL_COLORS[medal] if medal > RallyProgress.NONE else Color(1, 1, 1, 0.6))
+	_refresh_classes()
+	_layout_tiles()
+
+func _layout_tiles() -> void:
+	var port: bool = _last_layout_profile == "mobile_portrait"
+	var flat: bool = _last_layout_profile == "mobile_landscape"
+	var many: bool = _tile_items.size() > 4
+	var u: float = BauhausPalette.ui_unit(get_viewport()) if _min_font > 0 else 1.0
+	_tile_grid.columns = 2 if port else (3 if many else (4 if flat and _ai_panel.visible else 2))
+	var h: float = 50.0 * u if port else (maxf(minf(40.0 * u, 76.0), _min_tap) if flat else 52.0)
+	for t: TrackTile in _tiles:
+		t.layout(h, maxi(int((13.5 if port else 11.5) * u), _min_font) if _min_font > 0 else 15, maxi(int(11.0 * u), _min_font) if _min_font > 0 else 11, (24.0 if port else 17.0) * u if _min_font > 0 else 25.0, flat and not many and _ai_panel.visible)
 
 ## choice: 0-2 = difficulty, 3 = track of the day
 func show_random_options(choice: int, record: String, note: String, medal: int) -> void:
@@ -2992,7 +3037,7 @@ func set_biome(idx: int) -> void:
 	for i in range(_biome_btns.size()):
 		var on: bool = i == idx
 		var is_free: bool = Career.is_open(_biome_lock(i), _save)
-		_biome_btns[i].text = ScenarioCatalog.get_scenario(i).display_name.to_upper() + ("" if is_free else " · %d P" % Career.price(_biome_lock(i)))
+		_biome_btns[i].text = ScenarioCatalog.get_scenario(i).display_name.to_upper() + ("" if is_free else ("\n%d P" if _last_layout_profile == "mobile_landscape" else " · %d P") % Career.price(_biome_lock(i)))
 		_biome_btns[i].modulate.a = 1.0 if is_free else 0.80
 		var col: Color = BIOME_COLORS[i].lightened(0.16) if on else Color(0.14, 0.17, 0.21, 0.90)
 		_biome_btns[i].add_theme_color_override("font_color", BauhausPalette.CREAM if on else Color(0.86, 0.84, 0.78, 0.78))
@@ -3185,8 +3230,11 @@ func _apply_responsive_layout() -> void:
 	_set_css(_unlocks_open_btn, 15, 14.0, unit)
 	_unlocks_open_btn.custom_minimum_size = Vector2(0.0, 44.0)
 	_set_css(_shop_open_btn, 15, 14.0, unit)
+	_shop_open_btn.text = "GARAGE" if is_port else "GARAGE & WERKSTATT"
+	_unlocks_open_btn.size_flags_stretch_ratio = 2.0 if is_port else 1.25
 	_shop_open_btn.custom_minimum_size = Vector2(0.0, 44.0)
 	_shop.layout(vp, is_port, is_mob, unit, _min_font, sm)
+	_garage.layout(vp, is_port, is_mob, unit, _min_font, sm)
 	_unlock_grid.columns = 1 if is_port else 3
 	_set_fs(_unlock_title, 60 if is_port else (40 if is_mob else 32))
 	_set_css(_unlock_info, 15, 13.0, unit)
@@ -3204,8 +3252,8 @@ func _apply_responsive_layout() -> void:
 		groove.offset_top = -8.0 * u
 		groove.offset_bottom = -5.0 * u
 	var unlock_h: float = 58.0 * unit if is_port else (minf(68.0 * unit, vp.y * 0.18) if is_mob else 84.0)
-	var unlock_rows: int = ceili(float(_unlock_btns.size()) / _unlock_grid.columns)
-	_unlock_grid.custom_minimum_size = Vector2(unlock_w, unlock_h * unlock_rows + 12.0 * (unlock_rows - 1)) # every category takes the same room
+	var unlock_rows: int = mini(ceili(float(_unlock_btns.size()) / _unlock_grid.columns), 6 if is_port else (3 if is_mob else 4)) # the rest scrolls
+	_unlock_scroll.custom_minimum_size = Vector2(unlock_w, minf(unlock_h * unlock_rows + 12.0 * (unlock_rows - 1), vp.y * (0.44 if is_mob else 0.6))) # every category takes the same room
 	for i in range(_unlock_btns.size()):
 		_unlock_btns[i].custom_minimum_size = Vector2(0.0, unlock_h)
 		var pad_u: float = 10.0 * unit if is_mob else 14.0
@@ -3221,31 +3269,22 @@ func _apply_responsive_layout() -> void:
 	# Step 2: options card
 	_set_fs(_stage_hdr_lbl, 26 if is_port else (16 if is_mob else 11))
 	_set_fs(_stage_best_lbl, 26 if is_port else (16 if is_mob else 11))
-	_set_fs(_stage_badge_lbl, 26 if is_port else (17 if is_mob else 11))
-	_set_css(_stage_name_lbl, 18, 16.0, unit)
 	_set_fs(_stage_desc_lbl, 25 if is_port else (16 if is_mob else 11))
 	for mi in range(3):
 		_set_fs(_medal_lbls[mi], 27 if is_port else (17 if is_mob else 12))
 		_style_medal_disc(_medal_discs[mi], mi + 1, 30.0 if is_port else (19.0 if is_mob else 14.0))
-	var strip_px: float = 24.0 * unit if is_port else (minf(22.0 * unit, vp.y * 0.055) if is_mob else 24.0)
-	for strip: MedalStrip in [_track_strip, _car_strip]:
-		strip.set_disc_size(strip_px)
 	_set_css(_car_strip_lbl, 11, 11.0, unit)
 	_set_css(_car_medal_lbl, 13, 12.0, unit)
-	if _stage_prev_btn:
-		_set_fs(_stage_prev_btn, 44 if is_port else (26 if is_mob else 18))
-		_stage_prev_btn.custom_minimum_size = Vector2(104.0, 100.0) if is_port else (Vector2(66.0, 60.0) if is_mob else Vector2(44.0, 44.0))
-	if _stage_next_btn:
-		_set_fs(_stage_next_btn, 44 if is_port else (26 if is_mob else 18))
-		_stage_next_btn.custom_minimum_size = Vector2(104.0, 100.0) if is_port else (Vector2(66.0, 60.0) if is_mob else Vector2(44.0, 44.0))
-	_set_css(_start_btn, 22, 19.0, unit)
+	_set_css(_start_btn, 22, 19.0 if is_port else 16.0, unit)
 	_start_btn.custom_minimum_size = Vector2(0.0, 52.0 * unit if is_port else 58.0)
 	_set_css(_menu_back_btn, 14, 14.0, unit)
 	_menu_back_btn.custom_minimum_size = Vector2(0.0, 58.0)
 	_biome_row.columns = 2 if is_port else 4
 	_set_css(_random_note, 12, 12.0, unit)
 	for bb: Button in _biome_btns:
-		_set_css(bb, 13, 13.0, unit)
+		_set_css(bb, 13, 13.0 if is_port else 11.5, unit)
+		bb.clip_text = true
+		bb.add_theme_constant_override("line_spacing", -2)
 		bb.custom_minimum_size = Vector2(0.0, 82.0 if is_port else (54.0 if is_mob else 38.0))
 	if _weather_btn:
 		_set_css(_weather_btn, 13, 13.0, unit)
@@ -3253,9 +3292,6 @@ func _apply_responsive_layout() -> void:
 	if _night_btn:
 		_set_css(_night_btn, 13, 13.0, unit)
 		_night_btn.custom_minimum_size = Vector2(0.0, 82.0 if is_port else (54.0 if is_mob else 38.0))
-	for db: Button in _endurance_diff_btns:
-		_set_css(db, 14, 14.0, unit)
-		db.custom_minimum_size = Vector2(0.0, 96.0 if is_port else (62.0 if is_mob else 44.0))
 	# AI opponents
 	_set_fs(_ai_hdr_lbl, 24 if is_port else (15 if is_mob else 11))
 	if _ai_rand_btn:
@@ -3268,16 +3304,14 @@ func _apply_responsive_layout() -> void:
 		ab.custom_minimum_size = Vector2(0.0, 74.0 if is_port else (46.0 if is_mob else 34.0))
 
 	# Vehicle showcase card
-	_set_fs(_car_tier_lbl, 34 if is_port else (22 if is_mob else 16))
 	_set_css(_car_name_lbl, 17, 16.0, unit)
 	_set_fs(_car_tag_lbl, 24 if is_port else (15 if is_mob else 11))
 	_set_fs(_car_kmh_lbl, 30 if is_port else (19 if is_mob else 12))
-	if _car_prev_btn:
-		_set_fs(_car_prev_btn, 44 if is_port else (26 if is_mob else 18))
-		_car_prev_btn.custom_minimum_size = Vector2(102.0, 96.0) if is_port else (Vector2(62.0, 58.0) if is_mob else Vector2(42.0, 42.0))
-	if _car_next_btn:
-		_set_fs(_car_next_btn, 44 if is_port else (26 if is_mob else 18))
-		_car_next_btn.custom_minimum_size = Vector2(102.0, 96.0) if is_port else (Vector2(62.0, 58.0) if is_mob else Vector2(42.0, 42.0))
+	_set_css(_garage_btn, 13, 12.0, unit)
+	_garage_btn.custom_minimum_size = Vector2(82.0 * unit if is_mob else 104.0, 44.0)
+	for cb: Button in _class_btns.values():
+		_set_css(cb, 15, 13.0, unit)
+		cb.custom_minimum_size = Vector2(0.0, 44.0 * unit if is_port else (40.0 * unit if is_mob else 46.0))
 	if _preview_svc:
 		var pv_sz := Vector2(540.0, 290.0) if is_port else (Vector2(290.0, 166.0) if is_mob else Vector2(280.0, 162.0))
 		_preview_svc.custom_minimum_size = pv_sz
@@ -3290,7 +3324,7 @@ func _apply_responsive_layout() -> void:
 
 	if _menu_ctrl_lbl:
 		_menu_ctrl_lbl.visible = not is_mob
-		_menu_ctrl_lbl.text = "WASD / Pfeile / Controller  ·  Enter / A / R2  OK  ·  Esc / B  Zurück  ·  Q/E  Auto  ·  R  Reset"
+		_menu_ctrl_lbl.text = "WASD / Pfeile / Controller  ·  Enter / A / R2  OK  ·  Esc / B  Zurück  ·  Q/E  Klasse  ·  R  Reset"
 		_menu_ctrl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	# 2. Active HUD typography
@@ -3429,3 +3463,5 @@ func _relayout_bottom_hud() -> void:
 			bottom -= 36.0 + clampf(vp.y * 0.12, 220.0, 420.0)
 	_br_box.offset_top = bottom - h
 	_br_box.offset_bottom = bottom
+	if _garage != null:
+		_refresh_menu_step()

@@ -83,8 +83,8 @@ static func tint_car_material(mat: BaseMaterial3D, body_col: Color, accent_col: 
 		out.albedo_color = body_col.darkened(0.18)
 	elif mname.contains("Mat_Taillight"):
 		out.emission_enabled = true
-		out.emission = Color("#FF2A18")
-		out.emission_energy_multiplier = 2.8
+		out.emission = Color("#E0160C")
+		out.emission_energy_multiplier = 0.7
 	return out
 
 static func apply_ghost_material(root: Node) -> void:

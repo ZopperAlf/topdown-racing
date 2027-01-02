@@ -9,7 +9,7 @@ extends Resource
 @export var tier: String = "S"
 @export var tier_col: Color = Color("#D9422C")
 @export var tag: String = "Gruppe B Endstufe · Stärkstes Auto"
-@export var model_path: String = "res://assets/models/car_body.glb"
+@export var model_path: String = "res://assets/models/car_valenza_hf.glb"
 @export var body_color: Color = Color("#C9422C")
 @export var accent_color: Color = Color("#EFE6D4")
 

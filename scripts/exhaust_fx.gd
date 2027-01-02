@@ -6,16 +6,14 @@ extends MeshInstance3D
 
 signal popped(strength: float)
 
-## outlets: tail pipe ends (model space), pops: how readily it bangs, flame: flame size (0 = none)
+## pops: how readily it bangs, flame: flame size (0 = none)
 const SETUPS := {
-	"firth_mk2": { "outlets": [Vector3(-0.46, 0.24, 2.0)], "pops": 0.45, "flame": 0.0 },
-	"valenza_hf": { "outlets": [Vector3(-0.42, 0.24, 2.0), Vector3(0.42, 0.24, 2.0)], "pops": 0.6, "flame": 0.0 },
-	"sapporo_b22": { "outlets": [Vector3(0.48, 0.24, 2.14)], "pops": 0.7, "flame": 0.8 },
-	"alpen_4s": { "outlets": [Vector3(-0.44, 0.23, 2.03), Vector3(0.44, 0.23, 2.03)], "pops": 0.65, "flame": 0.85 },
-	"monza_b4": { "outlets": [Vector3(-0.36, 0.26, 1.97), Vector3(0.36, 0.26, 1.97)], "pops": 0.8, "flame": 1.0 },
-	"e_scooter": { "outlets": [], "pops": 0.0, "flame": 0.0 },
-	"pony_mucki": { "outlets": [], "pops": 0.0, "flame": 0.0 },
-	"pony_macki": { "outlets": [], "pops": 0.0, "flame": 0.0 },
+	"firth_mk2": { "pops": 0.45, "flame": 0.0 }, "meteora_hf": { "pops": 0.6, "flame": 0.4 },
+	"valenza_hf": { "pops": 0.6, "flame": 0.0 }, "bavaro_m": { "pops": 0.5, "flame": 0.0 },
+	"sapporo_b22": { "pops": 0.7, "flame": 0.8 }, "hayate_evo": { "pops": 0.85, "flame": 0.9 },
+	"alpen_4s": { "pops": 0.65, "flame": 0.85 }, "zuffen_rs": { "pops": 0.55, "flame": 0.5 },
+	"monza_b4": { "pops": 0.8, "flame": 1.0 }, "firth_rs2": { "pops": 0.75, "flame": 1.0 },
+	"e_scooter": { "pops": 0.0, "flame": 0.0 }, "pony_mucki": { "pops": 0.0, "flame": 0.0 }, "pony_macki": { "pops": 0.0, "flame": 0.0 },
 }
 const FLAME_TIME := 0.085 # s, about five frames
 
@@ -34,8 +32,10 @@ var _rng := RandomNumberGenerator.new() # own generator: must not disturb seeded
 ## outlets: pipe ends from the workshop, empty for the stock exhaust
 func setup(car_id: String, outlets: Array = []) -> void:
 	_setup = (SETUPS.get(car_id, SETUPS["valenza_hf"]) as Dictionary).duplicate()
-	if not outlets.is_empty():
-		_setup["outlets"] = outlets
+	if outlets.is_empty() and CarDims.ALL.has(car_id):
+		var d: Dictionary = CarDims.ALL[car_id]
+		outlets = (d["pipes"] as Array).map(func(p: Array) -> Vector3: return Vector3(float(p[0]), float(p[1]), float(d["tail"]) + 0.07))
+	_setup["outlets"] = outlets
 	_gears = int(EngineSound.profile(car_id)["gears"])
 	_rng.randomize()
 	visible = false

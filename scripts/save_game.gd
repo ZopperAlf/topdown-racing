@@ -13,6 +13,8 @@ var points: int = 0
 var unlocked: Array = [] # ids from Career.ITEMS
 var parts: Array = [] # bought in the workshop, see CarParts.key()
 var builds: Dictionary = {} # car id -> { slot: option }
+var favourites: Dictionary = {} # class -> id of the car driven in it
+var last_class: String = "B"
 var _medals: Dictionary = {} # best medal already paid per track, not derived from the times: those are older than the career
 var car_medals: Dictionary = {} # car id -> { track key: best medal of this car }, only shown, coins are paid per track
 var seen_lands: Array = [] # countries whose title card has been shown
@@ -46,6 +48,13 @@ func build(car: String) -> Dictionary:
 
 func medal(key: String) -> int:
 	return int(_medals.get(key, 0))
+
+## The car that is driven from now on, and the favourite of its class.
+func choose_car(cls: String, id: String) -> void:
+	if last_class != cls or str(favourites.get(cls, "")) != id:
+		last_class = cls
+		favourites[cls] = id
+		store()
 
 ## Only raises a medal. Of the daily tracks just the last one is kept.
 func set_medal(key: String, m: int) -> void:
@@ -117,12 +126,17 @@ func load_file() -> void:
 	car_medals = d.get("car_medals", {})
 	parts = d.get("parts", [])
 	builds = d.get("builds", {})
+	for b: Dictionary in builds.values():
+		if str(b.get("lamps", "")) == "none":
+			b.erase("lamps") # no car has lamps ex works any more
 	seen_lands = d.get("seen_lands", [])
+	favourites = d.get("favourites", {})
+	last_class = str(d.get("last_class", "B"))
 
 func store() -> void:
 	var f := FileAccess.open(PATH, FileAccess.WRITE)
 	if f != null:
-		f.store_string(JSON.stringify({ "times": _times, "places": _places, "champs": _champs, "daily": daily, "points": points, "unlocked": unlocked, "medals": _medals, "car_medals": car_medals, "parts": parts, "builds": builds, "seen_lands": seen_lands }))
+		f.store_string(JSON.stringify({ "times": _times, "places": _places, "champs": _champs, "daily": daily, "points": points, "unlocked": unlocked, "medals": _medals, "car_medals": car_medals, "parts": parts, "builds": builds, "seen_lands": seen_lands, "favourites": favourites, "last_class": last_class }))
 		f.close()
 
 func _take_over_old_results() -> void:

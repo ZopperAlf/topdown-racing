@@ -14,7 +14,7 @@ Top-Down-3D-Renn- und Rallye-Spiel in **Godot 4.8** im ***Art of Rally*-Golden-H
 
 **Werkstatt:** Eigene Autos umbauen: Lackierungen mit Startnummern und erfundenen Sponsoren, Front, Haube und Dach, Seite mit Wide Body, Heck, Auspuff, Spoiler, Felgen und Hupen. Die Kamera fährt an das jeweilige Teil, Anprobieren kostet nichts. Nichts davon macht schneller, Zeiten bleiben vergleichbar (Teile und Preise in `scripts/car_parts.gd`).
 
-**Autoklassen:** Jede Klasse (C, B, B+, A, S) hat eigene Zielzeiten, Gold ist also mit jedem Auto möglich. Der **Co-Pilot** sagt Kurven und Hindernisse über Funk an (abschaltbar in den Einstellungen).
+**Autoklassen:** Im Menü wählst du nur die Klasse (C, B, B+, A, S) und fährst dein Lieblingsauto daraus, das du in der **Garage** festlegst. Jede Klasse hat zwei gleich schnelle Autos mit eigenem Fahrverhalten (Modelle aus `tools/make_cars.py`) und eigene Zielzeiten, Gold ist also mit jedem Auto möglich. Der **Co-Pilot** sagt Kurven und Hindernisse über Funk an (abschaltbar in den Einstellungen).
 
 ## Steuerung
 **PC:**

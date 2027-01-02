@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "bavaro_m"
+display_name = "Bavaro M"
+short_name = "BAVARO M"
+tier = "B"
+tier_col = Color(0.290196, 0.521569, 0.709804, 1)
+tag = "Gruppe A Heckantrieb · Stark auf Asphalt"
+model_path = "res://assets/models/car_bavaro_m.glb"
+body_color = Color(0.902, 0.706, 0.133, 1)
+accent_color = Color(0.090, 0.098, 0.118, 1)
+max_speed = 35.6
+accel = 22.0
+brake = 32.0
+steer_rate = 3.02
+drift_steer_mult = 1.6
+offroad_grip = 0.88
+boost_mult = 1.02
+wheelspin = 1.05
+gauge_style = "analog_italy"
+sweet_min = 0.66
+sweet_max = 0.85
+wheel_x = 0.799
+front_z = -1.33
+rear_z = 1.23
+wheel_scale = 0.92

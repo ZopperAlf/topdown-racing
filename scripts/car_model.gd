@@ -1,13 +1,14 @@
 class_name CarModel
 extends RefCounted
 
-## Turns a car/wheel GLB (up to 82 separate mesh parts) into ONE mesh with ONE material = one draw call.
+## Turns a car/wheel GLB (up to 100 separate mesh parts) into ONE mesh with ONE material = one draw call.
 ## The GLB files stay untouched and editable in Blender; merging happens once per model and is cached.
 ## Each vertex only stores which material it belongs to (UV.x), the colors come from uniforms, so
 ## all cars of a model share the same mesh whatever their paint is.
 
-const FALLBACK_PATH := "res://assets/models/car_body.glb"
+const FALLBACK_PATH := "res://assets/models/car_valenza_hf.glb"
 const WHEEL_PATH := "res://assets/models/car_wheel.glb"
+const SILVER := Color("#B9BDC4")
 const MAX_MATERIALS := 16
 const CACHE_MAX := 40
 
@@ -53,6 +54,8 @@ static func create_custom(spec: Dictionary, build: Dictionary) -> Node3D:
 	return n if n != null else create_body(path, col[0], col[1])
 
 static func create_wheel(body_col: Color, accent_col: Color, rim: String = "", path: String = WHEEL_PATH) -> Node3D:
+	if rim == "" and path == WHEEL_PATH:
+		accent_col = SILVER
 	return create(path, body_col, accent_col, CarParts.rim_recipe(rim), rim)
 
 ## Body with four wheels, for the pictures in the menu.
@@ -135,7 +138,7 @@ static func _collect(node: Node, parent_xf: Transform3D, buf: Dictionary) -> voi
 	if node is Node3D:
 		xf = parent_xf * (node as Node3D).transform
 	var recipe: Dictionary = buf["recipe"]
-	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null and not _matches(node.name, recipe.get("hide", [])):
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null and not _matches(node.name, recipe.get("hide", [])) and (not str(node.name).begins_with("Alt_") or _matches(node.name, recipe.get("show", []))):
 		var mesh := (node as MeshInstance3D).mesh
 		var nb := xf.basis.inverse().transposed()
 		var mirrored: bool = xf.basis.determinant() < 0.0

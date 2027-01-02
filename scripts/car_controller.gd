@@ -43,7 +43,7 @@ const TIER2_TIME := 1.60
 
 var car_index: int = 0
 var car_id: String = "monza_b4"
-var car_model_path: String = "res://assets/models/car_body.glb"
+var car_model_path: String = CarModel.FALLBACK_PATH
 var car_max_speed: float = MAX_SPEED
 var car_accel: float = ACCEL
 var car_brake: float = BRAKE_FORCE
@@ -228,7 +228,7 @@ func setup(p_index: int, p_track: TrackBuilder, p_skid: SkidmarkManager, p_playe
 
 	if not p_spec.is_empty():
 		car_id = str(p_spec.get("id", "monza_b4"))
-		car_model_path = str(p_spec.get("model", "res://assets/models/car_body.glb"))
+		car_model_path = str(p_spec.get("model", CarModel.FALLBACK_PATH))
 		car_max_speed = float(p_spec.get("max_speed", MAX_SPEED))
 		car_accel = float(p_spec.get("accel", ACCEL))
 		car_brake = float(p_spec.get("brake", BRAKE_FORCE))
@@ -388,11 +388,11 @@ func _build_visuals() -> void:
 	_headlights_root.visible = false
 	_visual_root.add_child(_headlights_root)
 	var lens_m := SphereMesh.new()
-	lens_m.radius = 0.17
-	lens_m.height = 0.22
+	lens_m.radius = 0.11
+	lens_m.height = 0.18
 	var lens_mat := BauhausPalette.make_emissive(Color("#FFF4D4"), 5.0, 0.08)
 	var tail_m := BoxMesh.new()
-	tail_m.size = Vector3(0.42, 0.14, 0.10)
+	tail_m.size = Vector3(0.28, 0.10, 0.10)
 	var tail_mat := BauhausPalette.make_emissive(Color("#FF3024"), 4.0, 0.12)
 	var cone_m := CylinderMesh.new()
 	cone_m.top_radius = 0.18    # +Y tip -> rotated +90 deg X sits at bumper (z = -2.05)!
@@ -404,18 +404,20 @@ func _build_visuals() -> void:
 	var cone_mat := ShaderMaterial.new()
 	cone_mat.shader = _get_beam_shader()
 	cone_m.material = cone_mat
-	for sx_hl: float in ([0.0] if two_wheels else [-0.62, 0.62]):
+	var at: Dictionary = CarDims.ALL.get(car_id, { "lamp": [0.62, 0.58], "back": [0.65, 0.58], "nose": -2.04, "tail": 2.0 })
+	for side: float in ([0.0] if two_wheels else [-1.0, 1.0]):
+		var sx_hl: float = side * float(at["lamp"][0])
 		var lens := MeshInstance3D.new()
 		lens.mesh = lens_m
 		lens.material_override = lens_mat
-		lens.position = Vector3(sx_hl, 0.58, -2.04)
+		lens.position = Vector3(sx_hl, float(at["lamp"][1]), float(at["nose"]) + 0.03)
 		lens.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_headlights_root.add_child(lens)
 
 		var tail := MeshInstance3D.new()
 		tail.mesh = tail_m
 		tail.material_override = tail_mat
-		tail.position = Vector3(sx_hl * 1.05, 0.58, 2.02)
+		tail.position = Vector3(side * float(at["back"][0]), float(at["back"][1]), float(at["tail"]) - 0.03)
 		tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_headlights_root.add_child(tail)
 
@@ -476,10 +478,10 @@ func _build_visuals() -> void:
 				part.visible = false # a pony has no lamps, but its way is lit all the same
 			elif part is MeshInstance3D and (part as MeshInstance3D).mesh == lens_m:
 				part.position = Vector3(0, 1.67, -0.81)
-				part.scale = Vector3.ONE * 0.6
+				part.scale = Vector3.ONE * 0.93
 			elif part is MeshInstance3D and (part as MeshInstance3D).mesh == tail_m:
 				part.position = Vector3(0, 0.41, 1.25)
-				part.scale = Vector3.ONE * 0.4
+				part.scale = Vector3.ONE * 0.6
 			else:
 				part.position.z += 1.2
 

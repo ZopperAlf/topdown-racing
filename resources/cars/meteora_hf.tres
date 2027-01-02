@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="CarTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_tuning.gd" id="1_ct"]
+
+[resource]
+script = ExtResource("1_ct")
+id = "meteora_hf"
+display_name = "Meteora HF"
+short_name = "METEORA HF"
+tier = "C"
+tier_col = Color(0.541176, 0.580392, 0.639216, 1)
+tag = "70er Mittelmotor · Kurzer Keil, dreht sofort ein"
+model_path = "res://assets/models/car_meteora_hf.glb"
+body_color = Color(0.102, 0.545, 0.541, 1)
+accent_color = Color(0.957, 0.929, 0.871, 1)
+max_speed = 31.3
+accel = 18.3
+brake = 25.5
+steer_rate = 3.1
+drift_steer_mult = 1.6
+offroad_grip = 0.74
+boost_mult = 0.97
+wheelspin = 1.1
+gauge_style = "analog_classic"
+sweet_min = 0.64
+sweet_max = 0.84
+wheel_x = 0.813
+front_z = -1.1
+rear_z = 1.1
+wheel_scale = 0.89

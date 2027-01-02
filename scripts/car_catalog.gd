@@ -10,12 +10,19 @@ const PATHS: Array[String] = [
 	"res://resources/cars/sapporo_b22.tres",
 	"res://resources/cars/alpen_4s.tres",
 	"res://resources/cars/monza_b4.tres",
-	"res://resources/cars/e_scooter.tres", # from here on hidden, see Career.SECRETS
+	"res://resources/cars/e_scooter.tres", # the next three are hidden, see Career.SECRETS
 	"res://resources/cars/pony_mucki.tres",
 	"res://resources/cars/pony_macki.tres",
+	"res://resources/cars/meteora_hf.tres", # new cars go to the end: saved ghosts know their car by its place in this list
+	"res://resources/cars/bavaro_m.tres",
+	"res://resources/cars/hayate_evo.tres",
+	"res://resources/cars/zuffen_rs.tres",
+	"res://resources/cars/firth_rs2.tres",
 ]
-const SECRET := 5 # the scooter; it and all after it are not listed before the player has found them
-const RIVALS := 5 # rivals choose among the cars before it
+const SECRET := 5 # the scooter
+const HIDDEN: Array[int] = [5, 6, 7] # not listed before the player has found them
+const CLASSES: Array[String] = ["C", "B", "B+", "A", "S"]
+const FUN := "FUN" # class of the hidden ones
 
 static var found: Array[int] = [] # hidden ones that are open
 
@@ -44,20 +51,35 @@ static func _ensure_loaded() -> void:
 		})
 
 static func is_listed(idx: int) -> bool:
-	return idx >= 0 and idx < PATHS.size() and (idx < SECRET or found.has(idx))
+	return idx >= 0 and idx < PATHS.size() and (not HIDDEN.has(idx) or found.has(idx))
 
-## Cars the player can see, in the order of the menu.
+## Cars the player can see, from the slowest class to the fastest.
 static func listed() -> Array[int]:
+	var out := rally_cars()
+	out.append_array(found)
+	return out
+
+static func rally_cars() -> Array[int]:
+	var out: Array[int] = []
+	for c: String in CLASSES:
+		out.append_array(in_class(c))
+	return out
+
+static func class_of(idx: int) -> String:
+	return FUN if HIDDEN.has(idx) else get_car_resource(idx).tier
+
+static func in_class(cls: String) -> Array[int]:
 	var out: Array[int] = []
 	for i in range(PATHS.size()):
-		if is_listed(i):
+		if is_listed(i) and class_of(i) == cls:
 			out.append(i)
 	return out
 
-## Next listed car in this direction, round and round.
-static func step(idx: int, dir: int) -> int:
-	var all := listed()
-	return all[posmod(all.find(idx) + dir, all.size())]
+## Cars the rivals in Rallye-Cross choose from when the player drives this one.
+static func rival_pool(idx: int) -> Array[int]:
+	if idx == SECRET:
+		return [SECRET] # nobody brings a rally car to a scooter race
+	return in_class("B" if is_pony(idx) else class_of(idx)) # a pony races against cars
 
 static func is_pony(idx: int) -> bool:
 	return get_car_resource(idx).pony != ""
@@ -77,10 +99,10 @@ static func get_car(idx: int) -> Dictionary:
 ## What decides how fast a car is; everything else in the spec is looks and measures.
 const PACE_KEYS: Array[String] = ["max_speed", "accel", "brake", "steer_rate", "drift_steer_mult", "offroad_grip", "boost_mult", "wheelspin", "tier", "tier_col"]
 
-## Any model with the class and pace of another car: rivals in Rallye-Cross always drive in the class of the player.
+## A rival's car with exactly the pace of the player's: nobody wins just because of the model.
 static func get_car_in_class_of(idx: int, class_idx: int) -> Dictionary:
 	if class_idx == SECRET:
-		return get_car(SECRET) # nobody brings a rally car to a scooter race
+		return get_car(SECRET)
 	var out := get_car(idx)
 	var pace := get_car(1 if is_pony(class_idx) else class_idx) # a pony races against cars
 	for k: String in PACE_KEYS:

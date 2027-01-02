@@ -116,6 +116,15 @@ const CARS = {
 	firth_mk2: { src: 'r19', cyl: 4, lift: 1.6, drive: 0.7 },
 	sapporo_b22: { src: 'wrx', cyl: 4, lift: 1.8, drive: 0.7 },
 	monza_b4: { src: 'mini', idle: 'wrx', load_lo: 'r19', load_hi: 'r19', cyl: 5, amp: [1, 0.5, 0.95, 0.42, 0.75], lift: 2.6, drive: 0.95 },
+	meteora_hf: { src: 'r19', cyl: 6, amp: [1, 0.62, 0.92, 0.7, 1, 0.58], lift: 2.0, drive: 0.95 }, // V6 with open carburettors
+	bavaro_m: { src: 'mini', idle: 'r19', load_lo: 'r19', cyl: 4, lift: 1.9, drive: 0.7 }, // four cylinders that love revs
+	hayate_evo: { idle: 'wrx', cyl: 4, lift: 2.1, drive: 1.0, mix: { // hard turbo four, more metal than the Valenza
+		load_lo: [['mini_load_lo', 0.7], ['wrx_load_hi', 0.5], ['r19_load_lo', 0.35]],
+		load_hi: [['mini_load_hi', 0.7], ['wrx_load_hi', 0.45], ['r19_load_hi', 0.35]],
+		coast_lo: [['mini_coast_lo', 0.7], ['wrx_coast_lo', 0.5]],
+		coast_hi: [['mini_coast_hi', 0.7], ['wrx_coast_hi', 0.5]] } },
+	zuffen_rs: { src: 'wrx', load_hi: 'r19', coast_hi: 'r19', cyl: 6, amp: [1, 0.74, 0.96, 0.8, 1, 0.7], lift: 1.9, drive: 0.85 }, // flat six, rasping
+	firth_rs2: { src: 'mini', idle: 'wrx', cyl: 4, amp: [1, 0.72, 0.94, 0.66], lift: 2.4, drive: 1.0 }, // rough turbo four
 	alpen_4s: { src: 'r19', idle: 'wrx', cyl: 6, amp: [1, 0.9, 0.96, 0.88, 1, 0.9], lift: 1.5, drive: 0.6 },
 };
 const takes = {}, rpms = {};

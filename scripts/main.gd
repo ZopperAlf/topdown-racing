@@ -151,6 +151,8 @@ func _ready() -> void:
 
 	save.load_file()
 	_find_secrets()
+	var last: int = Career.favourite(save.last_class, save)
+	selected_car_index = last if last >= 0 else 1
 	_recover_car_medals()
 	_load_endurance_best()
 
@@ -174,6 +176,7 @@ func _ready() -> void:
 	hud.stage_selected.connect(_on_stage_selected)
 	hud.menu_mode_opened.connect(_on_menu_mode_opened)
 	hud.car_selected.connect(_on_car_selected)
+	hud.class_selected.connect(func(cls: String): _on_car_selected(Career.favourite(cls, save)))
 	hud.unlock_requested.connect(_on_unlock_requested)
 	hud.workshop_event.connect(_on_workshop_event)
 	hud.workshop_horn.connect(func(car: String, id: String): sound.try_horn(car, id))
@@ -322,6 +325,9 @@ func _on_unlock_requested(id: String) -> void:
 		sound.play_result("unlock")
 		sound.jukebox.set_open(Career.open_tunes(save))
 		sound.jukebox.unlocked(Career.tune_of(id))
+		if id.begins_with("car_"):
+			_on_car_selected(CarCatalogScript.index_of(id.trim_prefix("car_"))) # new cars want to be driven
+			sound.play_result("unlock")
 		_sync_menu_track()
 	else:
 		sound.play_back()
@@ -533,15 +539,21 @@ func _recover_car_medals() -> void:
 ## Medal overview for the menu: all tracks of the page, and all cars on the chosen one.
 func _show_medals(keys: Array[String], texts: Array[String], chosen: int) -> void:
 	var tracks: Array[Dictionary] = []
+	var list: Array[Dictionary] = []
+	if mode != GameMode.ENDURANCE:
+		list = _menu_tracks()
 	for i in range(keys.size()):
-		tracks.append({ "text": texts[i], "medal": save.medal(keys[i]), "dim": false })
-	var by_car: Array[Dictionary] = []
+		var item := { "text": texts[i], "medal": save.medal(keys[i]), "dim": false, "name": "Meisterschaft", "badge": "ALLE 5", "col": BauhausPalette.RED }
+		if mode == GameMode.ENDURANCE:
+			item.merge({ "name": "Tagesstrecke", "badge": "FÜR ALLE GLEICH", "col": Color("#4A85B5") } if i == DAILY else { "name": str(TrackBuilder.ENDURANCE_DIFFICULTIES[i]["label"]).capitalize(), "badge": "ZUFALL", "col": TrackBuilder.ENDURANCE_DIFFICULTIES[i]["col"] }, true)
+		elif i < list.size():
+			item.merge({ "name": list[i]["name"], "badge": list[i]["difficulty"], "col": TrackCatalog.DIFF_COLORS[list[i]["difficulty"]] }, true)
+		tracks.append(item)
+	var classes: Dictionary = {}
 	for i in CarCatalogScript.listed():
-		var car := CarCatalogScript.get_car_resource(i)
-		if car.pony != "":
-			continue
-		by_car.append({ "car": i, "text": car.tier, "medal": save.car_medal(car.id, keys[chosen]), "dim": not Career.is_open("car_" + car.id, save) })
-	hud.show_medals(tracks, chosen, by_car)
+		var cls: String = CarCatalogScript.class_of(i)
+		classes[cls] = maxi(int(classes.get(cls, 0)), save.car_medal(CarCatalogScript.get_car_resource(i).id, keys[chosen]))
+	hud.show_medals(tracks, chosen, classes, save.car_medal(_car_id(), keys[chosen]))
 
 ## Under this key the medals of the current track are paid.
 func _medal_key() -> String:
@@ -1143,15 +1155,24 @@ func _build_ghost_visual() -> void:
 		ghost_body_node.add_child(body)
 
 func _randomize_ai_cars() -> void:
-	var n: int = CarCatalogScript.RIVALS
-	var pool: Array[int] = []
-	for k in range(n):
-		pool.append(k)
+	var pool := CarCatalogScript.rival_pool(selected_car_index)
 	pool.shuffle()
 	ai_car_indices.clear()
 	for i in range(3):
 		ai_car_indices.append(pool[i % pool.size()])
-		ai_builds[i] = CarParts.random_build(CarCatalogScript.get_car_resource(ai_car_indices[i]).id)
+		_dress_rival(i)
+
+## Two rivals in the same model should not look like twins.
+func _dress_rival(slot: int) -> void:
+	var id: String = CarCatalogScript.get_car_resource(ai_car_indices[slot]).id
+	for _try in range(8):
+		ai_builds[slot] = CarParts.random_build(id)
+		var paint: String = str(ai_builds[slot].get("paint", ""))
+		var taken: bool = paint == str(save.build(id).get("paint", "")) and ai_car_indices[slot] == selected_car_index
+		for o in range(slot):
+			taken = taken or (ai_car_indices[o] == ai_car_indices[slot] and str(ai_builds[o].get("paint", "")) == paint)
+		if not taken:
+			return
 
 func _on_ai_cars_randomize() -> void:
 	_randomize_ai_cars()
@@ -1164,9 +1185,9 @@ func _on_ai_cars_randomize() -> void:
 func _on_ai_car_cycle(slot: int) -> void:
 	if slot < 0 or slot >= ai_car_indices.size():
 		return
-	var n: int = CarCatalogScript.RIVALS
-	ai_car_indices[slot] = (ai_car_indices[slot] + 1) % n
-	ai_builds[slot] = CarParts.random_build(CarCatalogScript.get_car_resource(ai_car_indices[slot]).id)
+	var pool := CarCatalogScript.rival_pool(selected_car_index)
+	ai_car_indices[slot] = pool[(pool.find(ai_car_indices[slot]) + 1) % pool.size()]
+	_dress_rival(slot)
 	sound.play_click()
 	if hud:
 		hud.set_ai_cars(ai_car_indices)
@@ -1175,6 +1196,11 @@ func _on_ai_car_cycle(slot: int) -> void:
 
 func _on_car_selected(idx: int) -> void:
 	selected_car_index = idx if CarCatalogScript.is_listed(idx) else 1
+	if Career.is_open("car_" + _car_id(), save):
+		save.choose_car(CarCatalogScript.class_of(selected_car_index), _car_id())
+	if not CarCatalogScript.rival_pool(selected_car_index).has(ai_car_indices[0]):
+		_randomize_ai_cars() # rivals come from the same class
+		hud.set_ai_cars(ai_car_indices)
 	sound.play_click()
 	hud.set_selected_car(selected_car_index)
 	_build_ghost_visual()

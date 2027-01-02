@@ -12,11 +12,11 @@ const RANDOM_STEPS: Array[float] = [1.0 / 3.0, 2.0 / 3.0, 1.0] # part of a rando
 const CATEGORIES: Array[Dictionary] = [
 	{ "id": "mode", "title": "MODI", "info": "Münzen gibt es in jedem Modus: Bronze zählt {1}, Silber {2}, Gold {3} Punkte." },
 	{ "id": "biome", "title": "STRECKEN", "info": "Jedes Land bringt fünf Etappen und eine Meisterschaft mit." },
-	{ "id": "car", "title": "FAHRZEUGE", "info": "Medaillen kannst du mit jedem Auto sammeln." },
+	{ "id": "car", "title": "FAHRZEUGE", "info": "Medaillen kannst du mit jedem Auto sammeln. Ein Auto genügt, um in seiner Klasse zu starten." },
 	{ "id": "look", "title": "AUSSEHEN", "info": "Umbauten und Hupen aus der Werkstatt. Wähle ein Auto, um es umzubauen." },
 	{ "id": "tune", "title": "MUSIK", "info": "Jeder Modus und jedes Land bringt ein Stück mit. Freie Stücke kannst du hier anhören." },
 ]
-const MAX_ENTRIES := 6 # per category
+const MAX_ENTRIES := 11 # per category
 
 const ITEMS: Array[Dictionary] = [
 	{ "id": "mode_random", "title": "ZUFALLSMODUS", "desc": "Tagesstrecke + Musik „Blindflug“", "price": 6, "tune": "blindflug" },
@@ -25,8 +25,13 @@ const ITEMS: Array[Dictionary] = [
 	{ "id": "biome_regenwald", "title": "WALES", "desc": "5 Etappen + Musik „Wolkenbruch“", "price": 10, "tune": "monsun" },
 	{ "id": "biome_wueste", "title": "MAROKKO", "desc": "5 Etappen + Musik „Sandsturm“", "price": 15, "tune": "sandsturm" },
 	{ "id": "biome_schneenacht", "title": "NORWEGEN", "desc": "5 Etappen + Musik „Blitzeis“", "price": 20, "tune": "blitzeis" },
+	{ "id": "car_meteora_hf", "title": "METEORA HF", "desc": "Auto, Klasse C", "price": 5 },
+	{ "id": "car_bavaro_m", "title": "BAVARO M", "desc": "Auto, Klasse B", "price": 6 },
+	{ "id": "car_hayate_evo", "title": "HAYATE EVO", "desc": "Auto, Klasse B+", "price": 10 },
 	{ "id": "car_sapporo_b22", "title": "SAPPORO B22", "desc": "Auto, Klasse B+", "price": 12 },
+	{ "id": "car_zuffen_rs", "title": "ZUFFEN RS", "desc": "Auto, Klasse A", "price": 26 },
 	{ "id": "car_alpen_4s", "title": "ALPEN 4S", "desc": "Auto, Klasse A", "price": 30 },
+	{ "id": "car_firth_rs2", "title": "FIRTH RS2", "desc": "Auto, Klasse S", "price": 45 },
 	{ "id": "car_monza_b4", "title": "MONZA B4", "desc": "Auto, Klasse S", "price": 50 },
 ]
 
@@ -49,9 +54,9 @@ static func open_tunes(save: SaveGame) -> Array[String]:
 ## Not for sale and not listed anywhere, only a code opens them. The codes themselves are not written down here.
 const SECRETS: Array[Dictionary] = [
 	{ "hash": "0c805c3bd3dbec511991e87f80a60abb2f5bd65fae1b385e280bed225d745a96", "cars": ["e_scooter"],
-		"new": "E-SCOOTER FREIGESCHALTET! Er steht jetzt bei den Autos.", "old": "Den hast du schon. Er steht bei den Autos." },
+		"new": "E-SCOOTER FREIGESCHALTET! Er steht jetzt in der Garage.", "old": "Den hast du schon. Er steht in der Garage." },
 	{ "hash": "e3fd5f465216848589c7386441711f74f1c7ce3bc42d7f3cc89bcb61b81eb218", "cars": ["pony_mucki", "pony_macki"],
-		"new": "ZWEI PONYS FREIGESCHALTET! Sie warten bei den Autos.", "old": "Die Ponys sind schon da. Sie stehen bei den Autos." },
+		"new": "ZWEI PONYS FREIGESCHALTET! Sie warten in der Garage.", "old": "Die Ponys sind schon da. Sie stehen in der Garage." },
 ]
 
 ## What this code opens, empty if it is none.
@@ -77,6 +82,18 @@ static func price(id: String) -> int:
 static func is_open(id: String, save: SaveGame) -> bool:
 	return (item(id).is_empty() and not _is_secret(id)) or save.unlocked.has(id)
 
+## The car the player drives in this class: the chosen one or the first that is open. -1 = the class is still locked.
+static func favourite(cls: String, save: SaveGame) -> int:
+	var free: Array[int] = CarCatalog.in_class(cls).filter(func(i: int) -> bool: return is_open("car_" + CarCatalog.get_car_resource(i).id, save))
+	var fav: int = CarCatalog.index_of(str(save.favourites.get(cls, "")))
+	return fav if free.has(fav) else (-1 if free.is_empty() else free[0])
+
+## Cheapest way into a locked class.
+static func class_key(cls: String) -> String:
+	var ids: Array = CarCatalog.in_class(cls).map(func(i: int) -> String: return "car_" + CarCatalog.get_car_resource(i).id)
+	ids.sort_custom(func(a: String, b: String) -> bool: return price(a) < price(b))
+	return "" if ids.is_empty() else ids[0]
+
 static func can_buy(id: String, save: SaveGame) -> bool:
 	return not is_open(id, save) and save.points >= price(id)
 
@@ -99,7 +116,7 @@ static func entries(category: String, save: SaveGame) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	match category:
 		"look":
-			for i in range(CarCatalog.SECRET):
+			for i in CarCatalog.rally_cars():
 				var car := CarCatalog.get_car(i)
 				var owned: bool = is_open("car_" + str(car["id"]), save)
 				var n := CarParts.owned_count(str(car["id"]), save)
@@ -123,7 +140,7 @@ static func entries(category: String, save: SaveGame) -> Array[Dictionary]:
 static func progress(category: String, save: SaveGame) -> Vector2i:
 	var sum := Vector2i.ZERO
 	if category == "look":
-		for i in range(CarCatalog.SECRET):
+		for i in CarCatalog.rally_cars():
 			sum += CarParts.owned_count(CarCatalog.get_car_resource(i).id, save)
 		return sum + CarParts.owned_count("", save)
 	for e: Dictionary in entries(category, save):

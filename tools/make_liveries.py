@@ -3,7 +3,7 @@
 One picture holds three flat views of the car, 4.4 m long: from above (upper half, nose left), left side, right side.
 The shader in scripts/car_model.gd projects them on. Sponsors are invented. Letters: Aileron (CC0), part of Pillow.
 """
-import math, sys
+import math, re, sys
 from PIL import Image, ImageDraw, ImageFont
 
 OUT, PX, SS = "assets/liveries/", 1024 / 4.4, 2  # px per metre, drawn twice as large
@@ -40,7 +40,48 @@ SETS = {
         ("zacken", "#f4ead2", ["#d9422c", "#1b2230", "#3fa7c9"], "55", "STAUBFUNK", "NADELÖHR"),
         ("zielflagge", "#f2b632", ["#14171c", "#d9422c"], "13", "NADELÖHR", "SCHOTTERFIX"),
     ],
+    "meteora_hf": [
+        ("streifen", "#f4ead2", ["#1d6b4f", "#d9422c", "#14171c"], "14", "GRIPWERK", "STAUBFUNK"),
+        ("zacken", "#d9422c", ["#f2b632", "#f4ead2", "#14171c"], "8", "NADELÖHR", "KURVENÖL"),
+        ("werksteam", "#14171c", ["#f2b632", "#d9422c"], "3", "SCHOTTERFIX", "GRIPWERK"),
+        ("abendrot", "#4a1d3a", ["#f7c948", "#f0743e", "#d83a6a"], "61", "STAUBFUNK", "NADELÖHR"),
+    ],
+    "bavaro_m": [
+        ("streifen", "#f4ead2", ["#3fa7c9", "#1c2f5c", "#d9422c"], "10", "KURVENÖL", "STAUBFUNK"),
+        ("zielflagge", "#1c2f5c", ["#f4ead2", "#3fa7c9"], "31", "NADELÖHR", "GRIPWERK"),
+        ("werksteam", "#2b2f36", ["#3fb7a3", "#f4ead2"], "6", "STAUBFUNK", "SCHOTTERFIX"),
+        ("abendrot", "#14171c", ["#f2b632", "#e8742a", "#d9422c"], "77", "SCHOTTERFIX", "KURVENÖL"),
+    ],
+    "hayate_evo": [
+        ("zacken", "#f4ead2", ["#d9422c", "#14171c", "#f2b632"], "18", "SCHOTTERFIX", "NADELÖHR"),
+        ("streifen", "#14171c", ["#d9422c", "#f4ead2", "#8a8f98"], "29", "GRIPWERK", "STAUBFUNK"),
+        ("zielflagge", "#f2b632", ["#14171c", "#d9422c"], "36", "KURVENÖL", "GRIPWERK"),
+        ("werksteam", "#1f4fa3", ["#f4ead2", "#d9422c"], "15", "STAUBFUNK", "KURVENÖL"),
+    ],
+    "zuffen_rs": [
+        ("streifen", "#f4ead2", ["#1c2f5c", "#d9422c", "#f2b632"], "20", "STAUBFUNK", "KURVENÖL"),
+        ("werksteam", "#e8742a", ["#9ccbe0", "#1b2230"], "23", "GRIPWERK", "SCHOTTERFIX"),
+        ("zacken", "#1c2f5c", ["#f2b632", "#f4ead2", "#d9422c"], "47", "NADELÖHR", "GRIPWERK"),
+        ("zielflagge", "#8a8f98", ["#14171c", "#d9422c"], "12", "KURVENÖL", "NADELÖHR"),
+    ],
+    "firth_rs2": [
+        ("werksteam", "#f4ead2", ["#1c2f5c", "#3fa7c9"], "21", "SCHOTTERFIX", "GRIPWERK"),
+        ("abendrot", "#1b2230", ["#3fb7a3", "#3fa7c9", "#f4ead2"], "66", "NADELÖHR", "STAUBFUNK"),
+        ("streifen", "#1d5c3f", ["#f2b632", "#f4ead2", "#14171c"], "52", "KURVENÖL", "SCHOTTERFIX"),
+        ("zacken", "#d9422c", ["#f4ead2", "#1b2230", "#f2b632"], "38", "GRIPWERK", "NADELÖHR"),
+    ],
 }
+
+
+def measures():
+    """scripts/car_dims.gd, written by tools/make_cars.py"""
+    out = {}
+    for m in re.finditer(r'"(\w+)": (\{.*\}),\n', open("scripts/car_dims.gd", encoding="utf8").read()):
+        out[m[1]] = eval(m[2], {"true": True, "false": False})
+    return out
+
+
+DIMS = measures()
 
 
 def font(size): return ImageFont.load_default(size)
@@ -83,10 +124,6 @@ class View:
         self.text(x, y, num, r * (1.25 if len(num) < 2 else 1.1), ink, bold=0.07)
 
 
-# door panel between the fenders, metres from the nose end of the picture
-DOORS = {"firth_mk2": (1.56, 2.82), "valenza_hf": (1.60, 2.74), "sapporo_b22": (1.52, 2.86), "alpen_4s": (1.80, 2.44), "monza_b4": (1.58, 2.31)}
-
-
 def side(v, design, col, num, sp, body, d0, d1):
     # x: metres from the nose tip line, y: from 1.2 m above ground downwards; doors about 1.45..2.9, panel y 0.38..0.9
     ink = INK if light(body) else CREAM
@@ -118,24 +155,15 @@ def side(v, design, col, num, sp, body, d0, d1):
     r = .19
     v.plate(d0 + r, .60, num, r)
     w = d1 - d0 - 2 * r - .06
-    if w > .3:  # on the Alpen and the Monza something else is there
+    if w > .3:
         v.text(d1 - w / 2, {"streifen": .77, "zielflagge": .50}.get(design, .68), sp, .15, ink if design != "werksteam" else (INK if light(col[0]) else CREAM), w)
 
 
-# sponsor on the bonnet: x from the middle, metres from the nose end of the picture, size, width; between scoops and lamps
-HOOD = {
-    "firth_mk2": {"streifen": (.26, .80, .16, .62), "zielflagge": (0, .95, .13, .43), "abendrot": (0, 1.44, .13, .8), "werksteam": (0, .56, .15, .62)},
-    "valenza_hf": {"streifen": (.04, .76, .15, .60), "werksteam": (0, .70, .13, .50)},
-    "sapporo_b22": {"zielflagge": (0, .48, .13, .43), "werksteam": (0, .48, .15, .62), "streifen": (.14, .48, .15, .80)},
-    "alpen_4s": {"werksteam": (0, .74, .13, .50), "streifen": (.30, .80, .16, .66), "zielflagge": (0, .78, .13, .43)},
-    "monza_b4": {},  # lamps and scoop take up the whole bonnet
-}
-
-
-def top(v, car, design, col, num, sp, sp2, body):
+def top(v, d, design, col, num, sp, sp2, body):
     # x: 0..2.2 across (middle 1.1), y: metres from the nose
     ink = INK if light(body) else CREAM
     m = 1.1
+    h0, h1 = d["hood"][0] + 2.2, d["hood"][2] + 2.2; mid = (h0 + h1) / 2; r0, r1 = d["roof"][0] + 2.2, d["roof"][1] + 2.2
     if design == "streifen":
         for i, c in enumerate(col):
             o = .17 * i
@@ -157,17 +185,17 @@ def top(v, car, design, col, num, sp, sp2, body):
                 if (a + b) % 2 == 0:
                     v.poly([(a * q - .1, 3.15 + b * q), (a * q + q - .1, 3.15 + b * q), (a * q + q - .1, 3.15 + q + b * q), (a * q - .1, 3.15 + q + b * q)], col[0])
     elif design == "abendrot":
-        v.circle(m, .88, .46, col[1])
+        v.circle(m, mid, .40, col[1])
         for i in range(7):
-            y = .46 + i * .135
+            y = mid - .36 + i * .118
             v.poly([(m - .7, y), (m + .7, y), (m + .7, y + .02 + .009 * (6 - i)), (m - .7, y + .02 + .009 * (6 - i))], body)
         for i, c in enumerate(col):
             v.poly([(0, 3.25 + i * .2), (2.2, 3.25 + i * .2), (2.2, 3.37 + i * .2), (0, 3.37 + i * .2)], c)
-    v.plate(m, 2.50, num, .40)
-    if design in ("streifen", "werksteam"):
-        v.text(m - (.33 if design == "streifen" else 0), 3.72, sp2, .17, ink if design == "streifen" else (INK if light(col[0]) else CREAM), .62 if design == "streifen" else .80)
+    v.plate(m, (r0 + r1) / 2 + .02, num, min(.38, (r1 - r0) / 2 + .01))
+    if design in ("streifen", "werksteam") and d["boot"] and d["boot"][1] - d["boot"][0] > .3:  # engine covers have slats instead
+        v.text(m - (.33 if design == "streifen" else 0), sum(d["boot"]) / 2 + 2.2, sp2, .16, ink if design == "streifen" else (INK if light(col[0]) else CREAM), .56 if design == "streifen" else .80)
     # on the bonnet to be read from the front; roof and boot from behind, like the camera in the race
-    spot = HOOD[car].get(design)
+    spot = {"streifen": (.20, mid, .13, .46), "zielflagge": (0, mid, .12, .42), "werksteam": (0, h0 + .16, .12, .46)}.get(design)
     if spot:
         x, y, size, width = spot
         v.text(m + x, y, sp, size, ink if design != "werksteam" else (INK if light(col[0]) else CREAM), width, turned=True)
@@ -176,11 +204,12 @@ def top(v, car, design, col, num, sp, sp2, body):
 def main():
     for car, sets in SETS.items():
         for design, body, col, num, sp, sp2 in sets:
-            out = Image.new("RGB", (1024, 1024), body)
-            t = View(2.2, 4.4, body); top(t, car, design, col, num, sp, sp2, body)
+            out = Image.new("RGB", (1024, 1024), body); d = DIMS[car]; r = .36 * d["wheel"][1] + .15
+            doors = (d["arch"][0] + 2.2 + r, d["arch"][1] + 2.2 - r)
+            t = View(2.2, 4.4, body); top(t, DIMS[car], design, col, num, sp, sp2, body)
             out.paste(t.img.transpose(Image.Transpose.TRANSPOSE).resize((1024, 512), Image.Resampling.LANCZOS), (0, 0))
             for i in range(2):
-                s = View(4.4, 1.1, body, flip=i == 1); side(s, design, col, num, sp, body, *DOORS[car])
+                s = View(4.4, 1.1, body, flip=i == 1); side(s, design, col, num, sp, body, *doors)
                 out.paste(s.img.resize((1024, 256), Image.Resampling.LANCZOS), (0, 512 + 256 * i))
             out.quantize(64, dither=Image.Dither.NONE).save(f"{OUT}{car}_{design}.png", optimize=True)
 

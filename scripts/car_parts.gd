@@ -32,32 +32,25 @@ const PAINTS := {
 	"sapporo_b22": { "zacken": ["#f4ead2", "#1f4fa3"], "zielflagge": ["#14171c", "#3fb7a3"], "werksteam": ["#d9422c", "#f4ead2"], "streifen": ["#2b7f6b", "#f2b632"] },
 	"alpen_4s": { "werksteam": ["#f2b632", "#1b2230"], "zacken": ["#1b2230", "#e8742a"], "streifen": ["#f4ead2", "#d9422c"], "zielflagge": ["#2a5988", "#f2b632"] },
 	"monza_b4": { "abendrot": ["#14171c", "#e8742a"], "streifen": ["#1d5c8f", "#f2b632"], "zacken": ["#f4ead2", "#d9422c"], "zielflagge": ["#f2b632", "#14171c"] },
+	"meteora_hf": { "streifen": ["#f4ead2", "#1d6b4f"], "zacken": ["#d9422c", "#f2b632"], "werksteam": ["#14171c", "#f2b632"], "abendrot": ["#4a1d3a", "#f7c948"] },
+	"bavaro_m": { "streifen": ["#f4ead2", "#3fa7c9"], "zielflagge": ["#1c2f5c", "#f4ead2"], "werksteam": ["#2b2f36", "#3fb7a3"], "abendrot": ["#14171c", "#f2b632"] },
+	"hayate_evo": { "zacken": ["#f4ead2", "#d9422c"], "streifen": ["#14171c", "#d9422c"], "zielflagge": ["#f2b632", "#14171c"], "werksteam": ["#1f4fa3", "#f4ead2"] },
+	"zuffen_rs": { "streifen": ["#f4ead2", "#1c2f5c"], "werksteam": ["#e8742a", "#9ccbe0"], "zacken": ["#1c2f5c", "#f2b632"], "zielflagge": ["#8a8f98", "#14171c"] },
+	"firth_rs2": { "werksteam": ["#f4ead2", "#1c2f5c"], "abendrot": ["#1b2230", "#3fb7a3"], "streifen": ["#1d5c3f", "#f2b632"], "zacken": ["#d9422c", "#f4ead2"] },
 }
 
-## Measures of the models in metres. hw: half width of the hull, nose/tail: its ends, bump: front face of the bumpers,
-## bw: half width of the bumpers, hood: [z, y, z, y], roof: [z front, z rear, y, half width], deck: [y, z end, half width],
-## arch: wheel centres, out: how far the wide body goes out, lou: place and width of the hood slits
-const DIMS := {
-	"firth_mk2": { "hw": 0.78, "nose": -1.87, "tail": 1.87, "bump": 1.99, "bw": 0.80, "hood": [-1.8, 0.83, -0.56, 0.89], "roof": [-0.30, 0.74, 1.39, 0.59], "deck": [0.83, 1.85, 0.70], "arch": [-1.18, 1.16], "out": 0.10, "lou": [0.49, 0.34], "hood_add": 0.0 },
-	"valenza_hf": { "hw": 0.88, "nose": -1.86, "tail": 1.86, "bump": 1.98, "bw": 0.88, "hood": [-1.78, 0.84, -0.54, 0.91], "roof": [-0.24, 1.32, 1.42, 0.67], "deck": [0.84, 1.84, 0.78], "arch": [-1.14, 1.08], "out": 0.10, "lou": [0.60, 0.32], "hood_add": 0.05 },
-	"sapporo_b22": { "hw": 0.91, "nose": -2.02, "tail": 2.02, "bump": 2.12, "bw": 0.91, "hood": [-1.95, 0.83, -0.57, 0.89], "roof": [-0.20, 0.80, 1.40, 0.65], "deck": [0.85, 1.98, 0.82], "arch": [-1.22, 1.20], "out": 0.10, "lou": [0.57, 0.36], "hood_add": 0.0 },
-	"alpen_4s": { "hw": 0.96, "nose": -1.87, "tail": 1.87, "bump": 2.06, "bw": 1.03, "hood": [-1.78, 0.84, -0.50, 0.89], "roof": [-0.20, 0.80, 1.40, 0.65], "deck": [0.84, 1.84, 0.88], "arch": [-1.00, 1.00], "out": 0.08, "lou": [0.60, 0.36], "hood_add": 0.0 },
-	"monza_b4": { "hw": 0.88, "nose": -1.89, "tail": 1.87, "bump": 2.00, "bw": 0.94, "hood": [-1.5, 0.66, -0.80, 0.75], "roof": [-0.18, 0.88, 1.29, 0.56], "deck": [0.70, 1.84, 0.84], "arch": [-1.14, 1.12], "out": 0.08, "lou": [0.48, 0.34], "hood_add": 0.0 },
-}
-## Names of the parts in the models that a slot replaces
+## Names of the parts that a slot replaces, the same in all models of tools/make_cars.py
 const STOCK := {
-	"firth_mk2": { "stripes": ["E_SideStripe*", "E_HoodStr*", "E_RoofStr*"], "front": ["E_BumpF"], "lamps": ["E_Spot*"], "hood": ["E_HoodSlope"], "hood_top": ["E_HoodStr*"], "roof": [], "skirt": [], "rear": ["E_BumpR"], "exhaust": ["E_Exhaust"], "wing": ["E_Ducktail"], "flares": ["E_Flare*"], "outer": ["E_Flap*"] },
-	"valenza_hf": { "stripes": ["D_Stripe*", "D_RoofStripe"], "front": ["D_BumpF", "D_IntakeF"], "lamps": [], "hood": ["D_Hood", "D_Bulge"], "hood_top": ["D_HoodVent"], "roof": ["D_RoofVent"], "skirt": ["D_Skirt*"], "rear": ["D_BumpR"], "exhaust": ["D_Exh*"], "wing": ["D_RoofWing", "D_WingEnd*"], "flares": ["D_Flare*"], "outer": ["D_Flap*", "D_Skirt*"] },
-	"sapporo_b22": { "stripes": ["I_SideLivery*"], "front": ["I_BumpF", "I_Mouth", "I_Fog*"], "lamps": [], "hood": ["I_Hood"], "hood_top": ["I_HoodScoop", "I_ScoopMouth", "I_HoodVent*"], "roof": ["I_RoofScoop"], "skirt": ["I_Skirt*"], "rear": ["I_BumpR"], "exhaust": ["I_CannonExh"], "wing": ["I_Wing*"], "flares": ["I_Flare*"], "outer": ["I_Flap*", "I_Skirt*"] },
-	"alpen_4s": { "stripes": ["Q_Stripe*"], "front": ["Q_BumpF", "Q_Splitter", "Q_MouthF", "Q_Canard*"], "lamps": ["Q_LightBar", "Q_Pod*"], "hood": ["Q_Hood"], "hood_top": ["Q_HoodVent", "Q_NoseSlot*"], "roof": [], "skirt": ["Q_Skirt*"], "rear": ["Q_BumpR"], "exhaust": ["Q_Exh*"], "wing": ["Q_Wing*"], "flares": ["Q_Box*"], "outer": ["Q_Flap*", "Q_Skirt*", "Q_SideDuct*"] },
-	"monza_b4": { "stripes": ["Hood_Stripe", "Roof_Stripe", "Side_Livery*"], "front": ["Front_Bumper", "Front_Splitter", "S4_Canard*", "S4_TowFront"], "lamps": ["LightPod_Bar", "Pod*"], "hood": ["Hood"], "hood_top": ["S4_HoodScoop", "S4_HoodVent*"], "roof": ["Roof_Vent"], "skirt": ["Skirt*"], "rear": ["Rear_Bumper", "S4_Diff*"], "exhaust": ["Exhaust*"], "wing": ["Wing_*", "S4_Upper*"], "flares": ["Fender*"], "outer": ["Mudflap*", "Skirt*", "Intake*", "S4_SidePod*"] },
+	"stripes": ["Stripe*", "Mould*"], "front": ["BumpF*"], "hood": ["Hood"], "hood_top": ["HoodTop*"], "roof": ["RoofTop*"], "skirt": ["Skirt*"],
+	"rear": ["BumpR*"], "exhaust": ["Exh*"], "wing": ["Wing*"], "flares": ["Flare*"], "outer": ["Flap*", "Skirt*", "Intake*"],
 }
+const WIDER := 0.08 # m, how far the wide body goes out on each side
 
 ## --- Catalog, prices, saved builds ---
 
 ## Only cars with measures can be rebuilt in the workshop.
 static func can_rebuild(car: String) -> bool:
-	return DIMS.has(car)
+	return CarDims.ALL.has(car)
 
 ## Options of a slot for this car, stock first: [id, title, price]
 static func options(car: String, slot: String) -> Array:
@@ -67,10 +60,7 @@ static func options(car: String, slot: String) -> Array:
 			for id: String in PAINTS.get(car, {}):
 				out.append([id, PAINT_TITLES[id], PAINT_PRICE])
 		"lamps":
-			if (STOCK[car]["lamps"] as Array).is_empty():
-				out.append(["four", "VIER VORN", 2])
-			else:
-				out.append(["none", "OHNE", 0])
+			out.append(["four", "VIER VORN", 2])
 			out.append(["roof", "AUF DEM DACH", 3])
 		"exhaust":
 			out.append(["twin", "DOPPELROHR", 2] if _has_single_pipe(car) else ["center", "MITTE", 2])
@@ -81,7 +71,7 @@ static func options(car: String, slot: String) -> Array:
 	return out
 
 static func _has_single_pipe(car: String) -> bool:
-	return car == "firth_mk2" or car == "sapporo_b22"
+	return (CarDims.ALL[car]["pipes"] as Array).size() == 1
 
 static func price(car: String, slot: String, id: String) -> int:
 	for o: Array in options(car, slot):
@@ -131,8 +121,10 @@ static func fit(car: String, slot: String, id: String, save: SaveGame) -> void:
 ## Look for a rival: nearly always a livery, some parts, now and then a wide body.
 static func random_build(car: String) -> Dictionary:
 	var out: Dictionary = {}
+	if not can_rebuild(car):
+		return out
 	for slot: String in SLOTS:
-		var chance: float = { "paint": 0.9, "wide": 0.3, "rims": 0.7 }.get(slot, 0.45)
+		var chance: float = { "paint": 0.9, "wide": 0.2, "rims": 0.6, "wing": 0.3 }.get(slot, 0.35)
 		if randf() < chance:
 			out[slot] = options(car, slot).slice(1).pick_random()[0]
 	return out
@@ -150,7 +142,7 @@ static func livery(car: String, build: Dictionary) -> Texture2D:
 	return load("%s%s_%s.png" % [LIVERY_DIR, car, id]) as Texture2D if (PAINTS.get(car, {}) as Dictionary).has(id) else null
 
 static func wheel_out(car: String, build: Dictionary) -> float:
-	return float(DIMS[car]["out"]) if DIMS.has(car) and str(build.get("wide", "")) == "wide" else 0.0
+	return WIDER if can_rebuild(car) and str(build.get("wide", "")) == "wide" else 0.0
 
 ## --- Shapes ---
 
@@ -171,103 +163,90 @@ static func recipe(car: String, build: Dictionary) -> Dictionary:
 	var move: Array = []
 	var carbon: Array = []
 	var add: Array[Dictionary] = []
-	var out := { "hide": hide, "grow": grow, "move": move, "carbon": carbon, "add": add, "out": 0.0, "outlets": [] }
-	if not DIMS.has(car):
+	var show: Array = []
+	var out := { "hide": hide, "show": show, "grow": grow, "move": move, "carbon": carbon, "add": add, "out": 0.0, "outlets": [] }
+	if not can_rebuild(car):
 		return out
-	var d: Dictionary = DIMS[car]
-	var st: Dictionary = STOCK[car]
+	var d: Dictionary = CarDims.ALL[car]
+	var st: Dictionary = STOCK
 	var o := wheel_out(car, build)
 	out["out"] = o
 	if (PAINTS[car] as Dictionary).has(str(build.get("paint", ""))):
 		hide.append_array(st["stripes"])
-	_front(str(build.get("front", "")), d, st, hide, add)
-	_lamps(str(build.get("lamps", "")), d, st, hide, add)
-	_hood(str(build.get("hood", "")), car, d, st, hide, carbon, add)
+	_front(str(build.get("front", "")), d, st, hide, show, add)
+	_lamps(str(build.get("lamps", "")), d, add)
+	_hood(str(build.get("hood", "")), d, st, hide, carbon, add)
 	_roof(str(build.get("roof", "")), d, st, hide, add)
 	if o > 0.0:
 		grow.append_array(st["flares"])
 		move.append_array(st["outer"])
-	_skirt(str(build.get("skirt", "")), car, d, st, o, hide, add)
-	_rear(str(build.get("rear", "")), d, st, hide, add)
+	_skirt(str(build.get("skirt", "")), d, st, o, hide, add)
+	_rear(str(build.get("rear", "")), d, st, hide, show, add)
 	out["outlets"] = _exhaust(str(build.get("exhaust", "")), car, d, st, o, hide, add)
-	_wing(str(build.get("wing", "")), car, d, st, hide, add)
+	_wing(str(build.get("wing", "")), d, st, hide, add)
 	return out
 
-static func _front(id: String, d: Dictionary, st: Dictionary, hide: Array, add: Array[Dictionary]) -> void:
-	var z: float = -float(d["bump"])
-	var w: float = d["bw"]
+static func _front(id: String, d: Dictionary, st: Dictionary, hide: Array, show: Array, add: Array[Dictionary]) -> void:
 	if id == "rallye":
 		hide.append_array(st["front"])
-		add.append(_box(Vector3(0, 0.31, z + 0.13), Vector3(w * 2.0 + 0.06, 0.32, 0.34), "Body"))
-		add.append(_box(Vector3(0, 0.29, z - 0.035), Vector3(0.82, 0.15, 0.04), "Dark"))
-		for y: float in [0.25, 0.29, 0.33]:
-			add.append(_box(Vector3(0, y, z - 0.055), Vector3(0.80, 0.012, 0.02), "Steel"))
-		add.append(_cyl(Vector3(w - 0.20, 0.31, z - 0.03), 0.095, 0.05, "Dark", BACK, true))
-		add.append(_cyl(Vector3(w - 0.20, 0.31, z - 0.045), 0.070, 0.05, "Amber", BACK, true))
-		add.append(_box(Vector3(0, 0.135, z + 0.04), Vector3(w * 2.0 + 0.16, 0.035, 0.46), "Carbon"))
-		add.append(_box(Vector3(w + 0.055, 0.22, z + 0.06), Vector3(0.03, 0.16, 0.36), "Accent", Vector3.ZERO, true))
-		add.append(_box(Vector3(0.34, 0.20, z - 0.10), Vector3(0.018, 0.16, 0.018), "Steel", Vector3(-38, 0, 0), true))
+		show.append("Alt_front_rallye*")
 	elif id == "bar":
-		var f := z - 0.14
-		add.append(_cyl(Vector3(0, 0.84, f + 0.03), 0.034, 0.84, "Steel"))
-		add.append(_cyl(Vector3(0, 0.38, f), 0.034, 1.36, "Steel"))
-		add.append(_cyl(Vector3(0.38, 0.61, f + 0.015), 0.034, 0.47, "Steel", Vector3(3, 0, 86), true))
-		add.append(_cyl(Vector3(0.59, 0.53, f + 0.05), 0.026, 0.42, "Steel", Vector3(0, 18, -52), true))
-		add.append(_cyl(Vector3(0.38, 0.38, f + 0.10), 0.03, 0.24, "Steel", BACK, true))
-		add.append(_box(Vector3(0, 0.38, f - 0.005), Vector3(0.52, 0.13, 0.09), "Dark"))
+		var f := -float(d["bump"]) - 0.10
+		var top: float = float(d["hood"][1]) - 0.02
+		add.append(_cyl(Vector3(0, top, f + 0.03), 0.028, 0.84, "Steel"))
+		add.append(_cyl(Vector3(0, 0.34, f), 0.028, 1.24, "Steel"))
+		add.append(_cyl(Vector3(0.36, (top + 0.34) * 0.5, f + 0.015), 0.028, top - 0.34, "Steel", Vector3(3, 0, 88), true))
+		add.append(_cyl(Vector3(0.34, 0.34, f + 0.12), 0.026, 0.26, "Steel", BACK, true))
+		add.append(_cyl(Vector3(0.36, top - 0.03, f + 0.15), 0.022, 0.26, "Steel", Vector3(0, 90, 0), true))
 
 static func _lamp(add: Array[Dictionary], x: float, y: float, z: float, r: float) -> void:
 	add.append(_cyl(Vector3(x, y, z + 0.03), r, 0.10, "Dark", BACK, true))
 	add.append(_cyl(Vector3(x, y, z - 0.025), r * 0.84, 0.03, "Headlight", BACK, true))
 
-static func _lamps(id: String, d: Dictionary, st: Dictionary, hide: Array, add: Array[Dictionary]) -> void:
+static func _lamps(id: String, d: Dictionary, add: Array[Dictionary]) -> void:
 	if id == "four":
-		var z: float = float(d["nose"]) - 0.12
-		for x: float in [0.14, 0.42]:
-			_lamp(add, x, 0.60, z, 0.115)
-		add.append(_box(Vector3(0, 0.50, z + 0.07), Vector3(1.12, 0.05, 0.10), "Dark"))
-	elif id == "none" or id == "roof":
-		hide.append_array(st["lamps"])
-	if id == "roof":
+		var z: float = -float(d["bump"]) - 0.05
+		var y: float = float(d["hood"][1]) - 0.13
+		for x: float in [0.13, 0.38]:
+			_lamp(add, x, y, z, 0.100)
+		add.append(_box(Vector3(0, y - 0.105, z + 0.05), Vector3(1.00, 0.04, 0.16), "Dark"))
+	elif id == "roof":
 		var roof: Array = d["roof"]
 		var y: float = float(roof[2])
-		var zf: float = float(roof[0]) + 0.06
-		add.append(_box(Vector3(0, y + 0.045, zf + 0.03), Vector3(1.04, 0.05, 0.10), "Dark"))
-		for x: float in [0.13, 0.39]:
-			_lamp(add, x, y + 0.14, zf, 0.105)
+		var zf: float = float(roof[0]) + 0.10
+		add.append(_box(Vector3(0, y + 0.025, zf + 0.03), Vector3(0.96, 0.045, 0.09), "Dark"))
+		for x: float in [0.12, 0.36]:
+			_lamp(add, x, y + 0.110, zf, 0.088)
 
 static func _hood_y(d: Dictionary, z: float) -> float:
 	var h: Array = d["hood"]
 	return lerpf(float(h[1]), float(h[3]), inverse_lerp(float(h[0]), float(h[2]), z))
 
-static func _hood(id: String, car: String, d: Dictionary, st: Dictionary, hide: Array, carbon: Array, add: Array[Dictionary]) -> void:
+static func _hood(id: String, d: Dictionary, st: Dictionary, hide: Array, carbon: Array, add: Array[Dictionary]) -> void:
 	if id == "":
 		return
 	var h: Array = d["hood"]
 	var tilt: float = -rad_to_deg(atan2(float(h[3]) - float(h[1]), float(h[2]) - float(h[0])))
-	var mid: float = -1.06
+	var mid: float = lerpf(float(h[0]), float(h[2]), 0.60)
+	var l: float = float(h[2]) - float(h[0])
 	if id == "scoop":
 		hide.append_array(st["hood_top"])
-		var y: float = _hood_y(d, mid) + float(d["hood_add"])
-		var w: float = 0.84 if car == "sapporo_b22" else 0.64
-		add.append(_box(Vector3(0, y + 0.065, mid), Vector3(w, 0.17, 0.66), "Body", Vector3(tilt + 5.0, 0, 0)))
-		add.append(_box(Vector3(0, y + 0.085, mid - 0.335), Vector3(w - 0.12, 0.095, 0.03), "Dark", Vector3(tilt, 0, 0)))
-		add.append(_box(Vector3(0, y + 0.160, mid - 0.315), Vector3(w + 0.02, 0.022, 0.07), "Accent", Vector3(tilt, 0, 0)))
+		var y: float = _hood_y(d, mid)
+		var ln: float = minf(0.56, l * 0.8)
+		add.append(_box(Vector3(0, y + 0.035, mid), Vector3(0.56, 0.12, ln), "Body", Vector3(tilt + 4.0, 0, 0)))
+		add.append(_box(Vector3(0, y + 0.050, mid - ln * 0.5 - 0.004), Vector3(0.46, 0.062, 0.03), "Dark", Vector3(tilt, 0, 0)))
+		add.append(_box(Vector3(0, y + 0.098, mid - ln * 0.5 + 0.015), Vector3(0.57, 0.018, 0.06), "Accent", Vector3(tilt, 0, 0)))
 	elif id == "louvres":
-		if car != "valenza_hf":
-			hide.append_array(st["hood_top"])
-		var lx: float = float(d["lou"][0])
-		var lw: float = float(d["lou"][1])
-		add.append(_box(Vector3(lx, _hood_y(d, mid) + 0.004, mid), Vector3(lw + 0.04, 0.022, 0.62), "Dark", Vector3(tilt, 0, 0), true))
+		hide.append_array(st["hood_top"])
+		var ln: float = minf(0.58, l * 0.8)
+		add.append(_box(Vector3(0.26, _hood_y(d, mid) + 0.002, mid), Vector3(0.30, 0.020, ln), "Dark", Vector3(tilt, 0, 0), true))
 		for i in range(5):
-			var z: float = mid - 0.24 + 0.12 * i
-			add.append(_box(Vector3(lx, _hood_y(d, z) + 0.026, z), Vector3(lw, 0.014, 0.10), "Body", Vector3(tilt + 20.0, 0, 0), true))
+			var z: float = mid + ln * (-0.39 + 0.195 * i)
+			add.append(_box(Vector3(0.26, _hood_y(d, z) + 0.016, z), Vector3(0.27, 0.012, ln * 0.16), "Body", Vector3(tilt + 18.0, 0, 0), true))
 	elif id == "carbon":
 		carbon.append_array(st["hood"])
-		if car == "firth_mk2":
-			hide.append_array(st["hood_top"])
-		for z: float in [float(h[0]) + 0.14, float(h[2]) - 0.16]:
-			add.append(_cyl(Vector3(float(d["hw"]) - 0.20, _hood_y(d, z) + 0.008, z), 0.028, 0.03, "Steel", UP, true))
+		for z: float in [float(h[0]) + 0.10, float(h[2]) - 0.12]:
+			add.append(_cyl(Vector3(0.36, _hood_y(d, z) + 0.006, z), 0.024, 0.025, "Steel", UP, true))
 
 static func _roof(id: String, d: Dictionary, st: Dictionary, hide: Array, add: Array[Dictionary]) -> void:
 	if id == "":
@@ -278,24 +257,25 @@ static func _roof(id: String, d: Dictionary, st: Dictionary, hide: Array, add: A
 	var z0: float = float(r[0])
 	var z1: float = float(r[1])
 	if id == "scoop":
-		var z := z0 + 0.42
-		add.append(_box(Vector3(0, y + 0.05, z), Vector3(0.44, 0.14, 0.46), "Carbon", Vector3(6, 0, 0)))
-		add.append(_box(Vector3(0, y + 0.085, z - 0.232), Vector3(0.36, 0.075, 0.03), "Dark"))
+		var z := lerpf(z0, z1, 0.5)
+		add.append(_box(Vector3(0, y + 0.05, z), Vector3(0.44, 0.12, 0.42), "Carbon", Vector3(4, 0, 0)))
+		add.append(_box(Vector3(0, y + 0.062, z - 0.208), Vector3(0.36, 0.060, 0.03), "Dark"))
 	elif id == "spare":
 		var z := lerpf(z0, z1, 0.56)
-		add.append(_cyl(Vector3(0, y + 0.10, z), 0.345, 0.17, "Tire", UP))
-		add.append(_cyl(Vector3(0, y + 0.10, z), 0.235, 0.185, "Steel", UP))
-		add.append(_cyl(Vector3(0, y + 0.11, z), 0.185, 0.18, "Dark", UP))
-		add.append(_cyl(Vector3(0, y + 0.11, z), 0.07, 0.19, "Steel", UP))
+		add.append(_cyl(Vector3(0, y + 0.085, z), 0.300, 0.15, "Tire", UP))
+		add.append(_cyl(Vector3(0, y + 0.085, z), 0.215, 0.165, "Steel", UP))
+		add.append(_cyl(Vector3(0, y + 0.095, z), 0.170, 0.16, "Dark", UP))
+		add.append(_cyl(Vector3(0, y + 0.095, z), 0.06, 0.17, "Steel", UP))
 		for a: float in [-45.0, 45.0]:
-			add.append(_box(Vector3(0, y + 0.20, z), Vector3(0.74, 0.014, 0.045), "Red", Vector3(0, a, 0)))
+			add.append(_box(Vector3(0, y + 0.18, z), Vector3(0.64, 0.014, 0.045), "Red", Vector3(0, a, 0)))
 	elif id == "rack":
 		var hw: float = float(r[3]) - 0.07
-		var a := z0 + 0.26
-		var l := z1 - a
+		var l := maxf(z1 - z0 - 0.16, 0.46)
+		var a := (z0 + z1 - l) * 0.5
+		z1 = a + l
 		var m := (a + z1) * 0.5
 		for h: float in [0.07, 0.17]:
-			add.append(_cyl(Vector3(hw, y + h, m), 0.018, l, "Steel", BACK, true))
+			add.append(_cyl(Vector3(hw, y + h, m), 0.014, l, "Steel", BACK, true))
 		for i in range(5):
 			add.append(_cyl(Vector3(0, y + 0.07, a + l * i / 4.0), 0.016, hw * 2.0, "Steel"))
 		for z: float in [a, z1]:
@@ -304,68 +284,59 @@ static func _roof(id: String, d: Dictionary, st: Dictionary, hide: Array, add: A
 		add.append(_box(Vector3(-0.15, y + 0.165, m), Vector3(0.52, 0.17, minf(l * 0.62, 0.56)), "Steel"))
 		add.append(_box(Vector3(0.28, y + 0.185, m), Vector3(0.17, 0.21, minf(l * 0.55, 0.40)), "Red"))
 
-static func _skirt(id: String, car: String, d: Dictionary, st: Dictionary, o: float, hide: Array, add: Array[Dictionary]) -> void:
-	if id == "" and not (o > 0.0 and car == "firth_mk2"): # the only car without skirts gets some with the wide body
+static func _skirt(id: String, d: Dictionary, st: Dictionary, o: float, hide: Array, add: Array[Dictionary]) -> void:
+	if id == "":
 		return
 	hide.append_array(st["skirt"])
 	var x: float = float(d["hw"]) + o
-	var a: float = float(d["arch"][0]) + 0.44
-	var b: float = float(d["arch"][1]) - 0.44
+	var r: float = 0.36 * float(d["wheel"][1]) + 0.05
+	var a: float = float(d["arch"][0]) + r
+	var b: float = float(d["arch"][1]) - r
 	var m := (a + b) * 0.5
-	add.append(_box(Vector3(x + 0.0 - o * 0.5, 0.25, m), Vector3(0.19 + o, 0.20, b - a), "Body", Vector3.ZERO, true))
-	if id == "":
-		return
-	add.append(_box(Vector3(x + 0.05, 0.145, m), Vector3(0.24, 0.03, b - a + 0.04), "Carbon", Vector3.ZERO, true))
+	add.append(_box(Vector3(x - 0.03 - o * 0.5, 0.235, m), Vector3(0.16 + o, 0.15, b - a), "Body", Vector3.ZERO, true))
+	add.append(_box(Vector3(x + 0.01, 0.150, m), Vector3(0.18, 0.025, b - a + 0.02), "Carbon", Vector3.ZERO, true))
 	if id == "duct":
-		var low: bool = car == "monza_b4" # the side pods are above
-		var y := 0.42 if low else 0.55
-		var h := 0.16 if low else 0.32
-		if car == "alpen_4s":
-			hide.append("Q_SideDuct*")
-		add.append(_box(Vector3(x + 0.03 - o * 0.5, y, b - 0.16), Vector3(0.20 + o, h, 0.42), "Body", Vector3(0, -6, 0), true))
-		add.append(_box(Vector3(x + 0.055, y, b - 0.375), Vector3(0.10, h - 0.07, 0.03), "Dark", Vector3.ZERO, true))
-		add.append(_box(Vector3(x + 0.05, y + h * 0.5, b - 0.16), Vector3(0.17, 0.02, 0.44), "Accent", Vector3(0, -6, 0), true))
+		hide.append("Intake*")
+		var y := 0.55
+		var h := 0.26
+		add.append(_box(Vector3(x - 0.01 - o * 0.5, y, b - 0.13), Vector3(0.13 + o, h, 0.34), "Body", Vector3(0, -7, 0), true))
+		add.append(_box(Vector3(x + 0.010, y, b - 0.305), Vector3(0.07, h - 0.06, 0.03), "Dark", Vector3.ZERO, true))
+		add.append(_box(Vector3(x + 0.005, y + h * 0.5, b - 0.13), Vector3(0.12, 0.018, 0.36), "Accent", Vector3(0, -7, 0), true))
 
-static func _rear(id: String, d: Dictionary, st: Dictionary, hide: Array, add: Array[Dictionary]) -> void:
+static func _rear(id: String, d: Dictionary, st: Dictionary, hide: Array, show: Array, add: Array[Dictionary]) -> void:
 	if id == "":
 		return
 	hide.append_array(st["rear"])
 	var z: float = d["tail"]
 	var w: float = d["bw"]
 	if id == "diffuser":
-		add.append(_box(Vector3(0, 0.40, z + 0.03), Vector3(w * 2.0 + 0.04, 0.20, 0.24), "Body"))
-		add.append(_box(Vector3(0, 0.215, z + 0.02), Vector3(w * 2.0 - 0.10, 0.03, 0.44), "Carbon", Vector3(-14, 0, 0)))
-		add.append(_box(Vector3(0, 0.30, z + 0.06), Vector3(w * 2.0 - 0.20, 0.10, 0.16), "Dark"))
-		add.append(_box(Vector3(0, 0.21, z + 0.09), Vector3(0.028, 0.19, 0.36), "Carbon"))
-		for x: float in [0.24, 0.66]:
-			add.append(_box(Vector3(x, 0.21, z + 0.09), Vector3(0.028, 0.19, 0.36), "Carbon", Vector3.ZERO, true))
+		show.append("Alt_rear_diffuser*")
 	elif id == "open":
-		add.append(_box(Vector3(0, 0.36, z + 0.005), Vector3(w * 1.56, 0.18, 0.03), "Dark"))
-		add.append(_cyl(Vector3(0, 0.41, z + 0.09), 0.034, w * 1.50, "Steel"))
-		add.append(_cyl(Vector3(w * 0.62, 0.39, z + 0.03), 0.03, 0.14, "Steel", BACK, true))
-		add.append(_cyl(Vector3(0, 0.25, z + 0.0), 0.085, 0.58, "Steel"))
+		add.append(_box(Vector3(0, 0.36, z + 0.005), Vector3(w * 1.50, 0.14, 0.03), "Dark"))
+		add.append(_cyl(Vector3(0, 0.40, z + 0.07), 0.028, w * 1.44, "Steel"))
+		add.append(_cyl(Vector3(w * 0.60, 0.39, z + 0.03), 0.026, 0.12, "Steel", BACK, true))
 
 ## Returns the new pipe ends, or nothing if the stock exhaust stays.
 static func _exhaust(id: String, car: String, d: Dictionary, st: Dictionary, o: float, hide: Array, add: Array[Dictionary]) -> Array:
 	if id == "":
 		return []
 	hide.append_array(st["exhaust"])
-	var z: float = float(d["bump"]) + 0.02
+	var z: float = float(d["bumpr"]) + 0.02
 	if id == "twin" or id == "center":
-		var cx: float = 0.0 if id == "center" else (-0.46 if car == "firth_mk2" else 0.46)
+		var cx: float = 0.0 if id == "center" else signf(float(d["pipes"][0][0])) * 0.46
 		var out: Array = []
 		for s: float in [-0.085, 0.085]:
-			add.append(_cyl(Vector3(cx + s, 0.25, z - 0.05), 0.066, 0.34, "Steel", BACK))
-			add.append(_cyl(Vector3(cx + s, 0.25, z + 0.122), 0.050, 0.01, "Dark", BACK))
-			out.append(Vector3(cx + s, 0.25, z + 0.10))
+			add.append(_cyl(Vector3(cx + s * 0.8, 0.235, z - 0.07), 0.050, 0.30, "Steel", BACK))
+			add.append(_cyl(Vector3(cx + s * 0.8, 0.235, z + 0.082), 0.038, 0.01, "Dark", BACK))
+			out.append(Vector3(cx + s * 0.8, 0.235, z + 0.08))
 		return out
-	var x: float = float(d["hw"]) + o + 0.17
+	var x: float = float(d["hw"]) + o + 0.13
 	var zs: float = float(d["arch"][1]) - 0.66
-	add.append(_cyl(Vector3(x - 0.12, 0.215, zs), 0.072, 0.40, "Steel", Vector3(0, -20, 0), true))
-	add.append(_cyl(Vector3(x + 0.072, 0.215, zs + 0.070), 0.056, 0.01, "Dark", Vector3(0, -20, 0), true))
+	add.append(_cyl(Vector3(x - 0.12, 0.215, zs), 0.052, 0.36, "Steel", Vector3(0, -20, 0), true))
+	add.append(_cyl(Vector3(x + 0.053, 0.215, zs + 0.063), 0.040, 0.01, "Dark", Vector3(0, -20, 0), true))
 	return [Vector3(-x, 0.215, zs + 0.05), Vector3(x, 0.215, zs + 0.05)]
 
-static func _wing(id: String, car: String, d: Dictionary, st: Dictionary, hide: Array, add: Array[Dictionary]) -> void:
+static func _wing(id: String, d: Dictionary, st: Dictionary, hide: Array, add: Array[Dictionary]) -> void:
 	if id == "":
 		return
 	hide.append_array(st["wing"])
@@ -373,63 +344,63 @@ static func _wing(id: String, car: String, d: Dictionary, st: Dictionary, hide: 
 	var z: float = float(d["deck"][1])
 	var w: float = float(d["deck"][2])
 	if id == "duck":
-		if car == "valenza_hf": # a hatchback carries it on the edge of the roof
+		if bool(d["hatch"]): # a hatchback carries it on the edge of the roof
 			y = float(d["roof"][2]) - 0.02
-			z = float(d["roof"][1]) + 0.20
+			z = float(d["roof"][1]) + 0.12
 			w = float(d["roof"][3])
 		add.append(_box(Vector3(0, y + 0.06, z - 0.10), Vector3(w * 2.0, 0.07, 0.32), "Body", Vector3(-20, 0, 0)))
 		add.append(_box(Vector3(0, y + 0.125, z + 0.045), Vector3(w * 2.0 + 0.02, 0.028, 0.06), "Accent", Vector3(-20, 0, 0)))
 	elif id == "mid":
 		z -= 0.02
-		add.append(_box(Vector3(0, y + 0.36, z), Vector3(w * 2.0 + 0.06, 0.05, 0.36), "Body", Vector3(-9, 0, 0)))
-		add.append(_box(Vector3(0, y + 0.395, z + 0.17), Vector3(w * 2.0 + 0.06, 0.05, 0.025), "Accent", Vector3(-9, 0, 0)))
-		add.append(_box(Vector3(w + 0.035, y + 0.34, z), Vector3(0.03, 0.22, 0.44), "Accent", Vector3.ZERO, true))
-		add.append(_box(Vector3(w * 0.55, y + 0.16, z - 0.03), Vector3(0.035, 0.40, 0.20), "Dark", Vector3(10, 0, 0), true))
+		add.append(_box(Vector3(0, y + 0.27, z), Vector3(w * 2.0 + 0.06, 0.045, 0.31), "Body", Vector3(-9, 0, 0)))
+		add.append(_box(Vector3(0, y + 0.302, z + 0.145), Vector3(w * 2.0 + 0.06, 0.05, 0.025), "Accent", Vector3(-9, 0, 0)))
+		add.append(_box(Vector3(w + 0.035, y + 0.26, z), Vector3(0.03, 0.15, 0.36), "Accent", Vector3.ZERO, true))
+		add.append(_box(Vector3(w * 0.55, y + 0.12, z - 0.03), Vector3(0.035, 0.30, 0.17), "Dark", Vector3(10, 0, 0), true))
 	elif id == "high":
 		z -= 0.02
-		add.append(_box(Vector3(0, y + 0.70, z), Vector3(w * 2.0 + 0.10, 0.05, 0.40), "Accent", Vector3(-10, 0, 0)))
-		add.append(_box(Vector3(0, y + 0.40, z - 0.02), Vector3(w * 2.0 + 0.10, 0.04, 0.30), "Carbon", Vector3(-7, 0, 0)))
-		add.append(_box(Vector3(w + 0.055, y + 0.55, z), Vector3(0.03, 0.50, 0.50), "Body", Vector3.ZERO, true))
-		add.append(_box(Vector3(w * 0.50, y + 0.32, z - 0.04), Vector3(0.035, 0.76, 0.18), "Dark", Vector3(6, 0, 0), true))
+		add.append(_box(Vector3(0, y + 0.46, z), Vector3(w * 2.0 + 0.10, 0.045, 0.32), "Accent", Vector3(-10, 0, 0)))
+		add.append(_box(Vector3(0, y + 0.27, z - 0.02), Vector3(w * 2.0 + 0.10, 0.035, 0.24), "Carbon", Vector3(-7, 0, 0)))
+		add.append(_box(Vector3(w + 0.055, y + 0.37, z), Vector3(0.03, 0.27, 0.38), "Body", Vector3.ZERO, true))
+		add.append(_box(Vector3(w * 0.50, y + 0.20, z - 0.04), Vector3(0.035, 0.50, 0.16), "Dark", Vector3(6, 0, 0), true))
 
 ## Rims are added to both sides of the wheel: the shapes simply go through it.
 static func rim_recipe(id: String) -> Dictionary:
 	var add: Array[Dictionary] = []
-	var out := { "hide": ["Hub", "Rim_Dish", "Spoke*"], "add": add }
+	var out := { "hide": ["Hub*", "Rim_*", "Spoke*"], "add": add }
 	match id:
 		"star":
 			_rim_ring(add, "White")
 			for i in range(5):
 				var a: float = TAU * i / 5.0
-				add.append(_box(Vector3(0, cos(a) * 0.12, sin(a) * 0.12), Vector3(0.345, 0.22, 0.072), "White", Vector3(rad_to_deg(a), 0, 0)))
-			add.append(_cyl(Vector3.ZERO, 0.062, 0.37, "Dark"))
+				add.append(_box(Vector3(0, cos(a) * 0.12, sin(a) * 0.12), Vector3(0.241, 0.22, 0.072), "White", Vector3(rad_to_deg(a), 0, 0)))
+			add.append(_cyl(Vector3.ZERO, 0.062, 0.259, "Dark"))
 		"fan":
-			add.append(_cyl(Vector3.ZERO, 0.245, 0.335, "Accent"))
+			add.append(_cyl(Vector3.ZERO, 0.264, 0.234, "Accent"))
 			for i in range(12):
 				var a: float = TAU * i / 12.0
-				add.append(_box(Vector3(0, cos(a) * 0.165, sin(a) * 0.165), Vector3(0.345, 0.10, 0.024), "Dark", Vector3(rad_to_deg(a) + 24.0, 0, 0)))
-			add.append(_cyl(Vector3.ZERO, 0.075, 0.36, "Steel"))
+				add.append(_box(Vector3(0, cos(a) * 0.165, sin(a) * 0.165), Vector3(0.241, 0.10, 0.024), "Dark", Vector3(rad_to_deg(a) + 24.0, 0, 0)))
+			add.append(_cyl(Vector3.ZERO, 0.075, 0.252, "Steel"))
 		"cross":
 			_rim_ring(add, "Gold")
 			for i in range(10):
 				var a: float = TAU * i / 10.0
 				for s: float in [-12.0, 12.0]:
-					add.append(_box(Vector3(0, cos(a) * 0.13, sin(a) * 0.13), Vector3(0.345, 0.19, 0.018), "Gold", Vector3(rad_to_deg(a) + s, 0, 0)))
-			add.append(_cyl(Vector3.ZERO, 0.055, 0.365, "Gold"))
+					add.append(_box(Vector3(0, cos(a) * 0.13, sin(a) * 0.13), Vector3(0.241, 0.19, 0.018), "Gold", Vector3(rad_to_deg(a) + s, 0, 0)))
+			add.append(_cyl(Vector3.ZERO, 0.055, 0.256, "Gold"))
 		"steel":
-			add.append(_cyl(Vector3.ZERO, 0.245, 0.33, "White"))
+			add.append(_cyl(Vector3.ZERO, 0.264, 0.231, "White"))
 			for i in range(8):
 				var a: float = TAU * i / 8.0
-				add.append(_cyl(Vector3(0, cos(a) * 0.165, sin(a) * 0.165), 0.034, 0.34, "Dark"))
-			add.append(_cyl(Vector3.ZERO, 0.09, 0.36, "White"))
-			add.append(_cyl(Vector3.ZERO, 0.035, 0.38, "Dark"))
+				add.append(_cyl(Vector3(0, cos(a) * 0.165, sin(a) * 0.165), 0.034, 0.238, "Dark"))
+			add.append(_cyl(Vector3.ZERO, 0.09, 0.252, "White"))
+			add.append(_cyl(Vector3.ZERO, 0.035, 0.266, "Dark"))
 		_:
 			return {}
 	return out
 
 static func _rim_ring(add: Array[Dictionary], m: String) -> void:
-	add.append(_cyl(Vector3.ZERO, 0.245, 0.335, m))
-	add.append(_cyl(Vector3.ZERO, 0.208, 0.340, "Dark"))
+	add.append(_cyl(Vector3.ZERO, 0.264, 0.234, m))
+	add.append(_cyl(Vector3.ZERO, 0.226, 0.238, "Dark"))
 
 ## --- Materials that the models do not have ---
 
