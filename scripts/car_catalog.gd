@@ -23,17 +23,18 @@ const PATHS: Array[String] = [
 	"res://resources/cars/lyonne.tres",
 	"res://resources/cars/torino_37.tres",
 	"res://resources/cars/lyonne_t.tres",
-	"res://resources/cars/sandfloh.tres", # the next four only drive in the Wüstentour
+	"res://resources/cars/sandfloh.tres", # the next five only drive in the Wüstentour
 	"res://resources/cars/kolibri_450.tres",
 	"res://resources/cars/karawan_v8.tres",
 	"res://resources/cars/koloss_4x4.tres",
+	"res://resources/cars/bison_1000.tres",
 ]
 const SECRET := 5 # the scooter
 const HIDDEN: Array[int] = [5, 6, 7] # not listed before the player has found them
 const CLASSES: Array[String] = ["C", "B", "B+", "A", "S"]
 const FUN := "FUN" # class of the hidden ones
 const DESERT := "W" # class of the vehicles that come with the Wüstentour
-const DESERT_IDS: Array[String] = ["sandfloh", "kolibri_450", "karawan_v8", "koloss_4x4"]
+const DESERT_IDS: Array[String] = ["sandfloh", "kolibri_450", "karawan_v8", "koloss_4x4", "bison_1000"]
 static var desert_open: bool = false # the Wüstentour is unlocked, so they stand in the garage
 
 static var found: Array[int] = [] # hidden ones that are open

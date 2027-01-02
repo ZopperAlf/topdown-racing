@@ -28,6 +28,7 @@ const PROFILES := {
 	"lyonne_t": { "turbo": 0.075, "pitch": 1.03, "gears": 5 }, # small engine, big turbo
 	"sandfloh": { "turbo": 0.0, "pitch": 1.20, "gears": 4, "like": "zuffen_rs" }, # air cooled engine in the open
 	"kolibri_450": { "turbo": 0.0, "pitch": 1.34, "gears": 6, "like": "firth_mk2" }, # one cylinder, screams
+	"bison_1000": { "turbo": 0.0, "pitch": 0.80, "gears": 6, "like": "zuffen_rs" }, # big boxer twin, deep and round
 	"karawan_v8": { "turbo": 0.0, "pitch": 0.86, "gears": 5, "like": "sapporo_b22" }, # deep burble
 	"koloss_4x4": { "turbo": 0.085, "pitch": 0.66, "gears": 8, "like": "firth_rs2" }, # big diesel with a loud turbo
 	"e_scooter": { "turbo": 0.0, "pitch": 0.95, "gears": 1 }, # electric, see tools/make_scooter_sound.py

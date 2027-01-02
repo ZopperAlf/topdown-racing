@@ -1,5 +1,5 @@
-"""Builds the vehicles of the Wüstentour: buggy, motorbike with rider, raid car and truck, and their wheels.
-Usage from the project folder: blender --background --factory-startup --python tools/make_desert.py
+"""Builds the vehicles of the Wüstentour: buggy, two motorbikes with riders, raid car and truck, and their wheels.
+Usage from the project folder: blender --background --factory-startup --python tools/make_desert.py [-- big_bike ...]
 Coordinates are those of the game: x right, y up, z back.
 """
 import bpy, math, os, sys
@@ -116,6 +116,77 @@ def bike(size=1.32):
     export("assets/models/car_kolibri.glb", size)
 
 
+def big_bike(size=1.42):
+    """Heavy tourer with a boxer engine and cases; its rider sits."""
+    reset()
+    for s in SIDES:
+        tube("Fork", (s * .105, .31, -.80), (s * .105, 1.06, -.50), .042, "Metal")
+        tube("ForkTop", (s * .105, .70, -.645), (s * .105, 1.06, -.50), .052, "Dark")
+        tube("Frame", (s * .12, .88, -.36), (s * .15, .44, -.24), .030, "Metal")
+        tube("Frame2", (s * .13, .84, .16), (s * .14, .40, .16), .030, "Metal")
+        # boxer: one cylinder on each side, with a bar around it
+        tube("Cylinder", (s * .12, .50, -.17), (s * .30, .53, -.17), .095, "Dark", n=14)
+        box("Head", (s * .345, .535, -.17), (.11, .17, .21), "Metal", bevel=.035)
+        box("HeadLine", (s * .403, .535, -.17), (.012, .05, .15), "Dark", bevel=.004)
+        limb("Bar", [(s * .14, .78, -.42), (s * .42, .66, -.34), (s * .42, .40, -.28), (s * .14, .32, -.26)], [.024, .024, .024, .024], "Dark")
+        tube("Header", (s * .33, .46, -.20), (s * .15, .30, -.02), .032, "Metal")
+        prism("TankSide", [(-.56, .74), (-.52, 1.00), (-.30, 1.10), (.02, 1.00), (.12, .80), (-.14, .64)], .075, "Body", .045, .03, s * .165)
+        box("TankLine", (s * .243, .87, -.22), (.012, .07, .44), "Accent", 6, .005)
+        prism("SidePanel", [(.06, .62), (.08, .82), (.52, .90), (.44, .70)], .035, "Dark", .03, .012, s * .15)
+        box("Case", (s * .315, .74, .68), (.21, .38, .50), "Metal", bevel=.03)
+        box("CaseLid", (s * .315, .935, .68), (.225, .05, .52), "Dark", bevel=.015)
+        for z in (.52, .84):
+            box("Strap", (s * .424, .74, z), (.012, .36, .045), "Dark", bevel=.003)
+        box("CaseSign", (s * .424, .78, .68), (.012, .16, .20), "Accent", bevel=.004)
+        tube("Peg", (s * .12, .38, .10), (s * .28, .38, .10), .020, "Metal", n=8)
+        tube("Grip", (s * .28, 1.17, -.38), (s * .47, 1.15, -.32), .030, "Dark")
+        box("Guard", (s * .41, 1.17, -.435), (.19, .12, .035), "Body", bevel=.014)
+        ball("Lamp_F", (s * .075, 1.00, -.80), (.070, .070, .035), "Lamp")
+        ball("Fog", (s * .25, .72, -.49), (.055, .055, .045), "Lamp")
+        tube("MirrorArm", (s * .30, 1.18, -.38), (s * .36, 1.34, -.36), .012, "Dark", n=6)
+        box("Mirror", (s * .37, 1.36, -.36), (.13, .08, .03), "Dark", bevel=.014)
+    tube("Swing", (.13, .31, .78), (.11, .42, .18), .050, "Metal")  # one arm, with the shaft in it
+    ball("Drive", (.11, .31, .78), (.07, .10, .10), "Metal")
+    box("Motor", (0, .47, -.06), (.30, .36, .50), "Metal", bevel=.06)
+    box("Skid", (0, .28, -.08), (.32, .05, .62), "Metal", bevel=.02)
+    prism("Tank", [(-.52, .80), (-.46, 1.08), (-.28, 1.15), (-.04, 1.04), (.06, .86)], .17, "Body", .11, .04)
+    tube("Cap", (0, 1.13, -.26), (0, 1.155, -.255), .045, "Metal")
+    box("SeatB", (0, .94, .24), (.30, .11, .46), "Dark", 5, .045)
+    box("SeatP", (0, 1.00, .60), (.27, .10, .34), "Dark", 3, .04)
+    prism("Nose", [(-.86, .88), (-.84, 1.06), (-.70, 1.20), (-.50, 1.14), (-.50, .84)], .19, "Body", .14, .035)
+    prism("Beak", [(-1.10, .83), (-1.08, .87), (-.72, .98), (-.72, .88)], .075, "Accent", .06, .015)
+    prism("Shield", [(-.80, 1.15), (-.60, 1.58), (-.57, 1.58), (-.66, 1.13)], .17, "Glass", .13, .012)
+    box("Mud_F", (0, .70, -.83), (.19, .03, .46), "Dark", -12, .012)
+    box("Mud_R", (0, .76, 1.00), (.20, .03, .36), "Dark", 24, .012)
+    tube("BarH", (-.30, 1.17, -.38), (.30, 1.17, -.38), .024, "Metal")
+    tube("Muffler", (-.17, .46, .40), (-.20, .58, 1.02), .070, "Metal")
+    tube("MufflerEnd", (-.20, .58, 1.02), (-.202, .588, 1.06), .050, "Dark")
+    box("Rack", (0, 1.00, .92), (.30, .03, .32), "Metal", bevel=.01)
+    tube("Roll", (-.30, 1.11, .90), (.30, 1.11, .90), .105, "Body", n=14)
+    for s in SIDES:
+        tube("RollStrap", (s * .17, 1.11, .90), (s * .21, 1.11, .90), .110, "Dark", n=14)
+    box("Lamp_R", (0, .93, 1.10), (.17, .06, .03), "Taillight", bevel=.01)
+    # rider, sitting upright
+    for s in SIDES:
+        box("Boot", (s * .215, .45, .06), (.12, .14, .32), "Dark", bevel=.035)
+        limb("Leg", [(s * .11, 1.05, .24), (s * .265, .90, -.13), (s * .215, .50, .12)], [.120, .098, .078], "Suit")
+        ball("Knee", (s * .270, .905, -.155), (.085, .10, .07), "Dark")
+        limb("ArmB", [(s * .24, 1.56, .10), (s * .43, 1.33, -.02), (s * .385, 1.19, -.30)], [.092, .078, .060], "Suit")
+        ball("Elbow", (s * .435, 1.33, .00), (.085, .085, .085), "Accent")
+        ball("Glove", (s * .380, 1.185, -.335), (.062, .055, .07), "Dark")
+    ball("Hip", (0, 1.07, .27), (.21, .15, .19), "Suit")
+    tube("TorsoB", (0, 1.08, .27), (0, 1.54, .11), .190, "Suit", .235, 16)
+    ball("Shoulders", (0, 1.56, .10), (.285, .135, .17), "Suit")
+    tube("Band", (0, 1.34, .180), (0, 1.42, .152), .222, "Accent", .230, 16)  # reflecting
+    tube("Throat", (0, 1.60, .08), (0, 1.72, .04), .075, "Dark")
+    ball("Helmet", (0, 1.82, .02), (.165, .175, .20), "Body")
+    box("HelmetStripe", (0, 1.925, .06), (.08, .15, .30), "Accent", 10, .03)
+    box("Chin", (0, 1.735, -.10), (.23, .10, .18), "Dark", bevel=.045)
+    box("Goggles", (0, 1.83, -.145), (.22, .11, .08), "Glass", bevel=.03)
+    box("Peak", (0, 1.95, -.17), (.20, .02, .18), "Dark", 10, .008)
+    export("assets/models/car_bison.glb", size)
+
+
 def raid():
     reset()
     low = [(-2.02, .62), (-2.05, .88), (-1.96, 1.04), (-.82, 1.14), (1.96, 1.14), (2.04, 1.02), (2.02, .62), (1.80, .54), (-1.80, .54)]
@@ -228,9 +299,17 @@ def wheel(path, r, width, knobs, rim, spokes):
     export(path)
 
 
-buggy()
-bike()
-raid()
-truck()
-wheel("assets/models/desert_wheel.glb", .35, .27, 16, .20, 6)
-wheel("assets/models/bike_wheel.glb", .35, .115, 22, .265, 9)
+def wheels():
+    wheel("assets/models/desert_wheel.glb", .35, .27, 16, .20, 6)
+    wheel("assets/models/bike_wheel.glb", .35, .115, 22, .265, 9)
+
+
+def big_wheel():
+    wheel("assets/models/big_bike_wheel.glb", .35, .19, 18, .225, 10)
+
+
+ALL = [buggy, bike, big_bike, raid, truck, wheels, big_wheel]
+wanted = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+for make in ALL:
+    if not wanted or make.__name__ in wanted:
+        make()

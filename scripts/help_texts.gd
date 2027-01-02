@@ -40,7 +40,7 @@ static func pages() -> Array:
 		["WÜSTE", [
 			["Darum geht es", "Vier Etappen ohne feste Straße. Fahre durch alle Tore in der richtigen Reihenfolge, den Weg dazwischen suchst du dir selbst aus."],
 			["Pfeil und Karte", "Der Pfeil zeigt zum nächsten Tor, die kleine Karte alle Tore und deinen Standort. Lässt du ein Tor aus, zählt die Fahrt erst weiter, wenn du es nachholst."],
-			["Fahrzeuge", "Buggy, Motorrad, Geländewagen und Truck gehören nur zur Wüstentour und sind dort etwa gleich schnell. Weicher Sand bremst, Dünenkämme lassen dich abheben."],
+			["Fahrzeuge", "Buggy, Enduro, Big Bike, Geländewagen und Truck gehören nur zur Wüstentour und sind dort etwa gleich schnell. Weicher Sand bremst, Dünenkämme lassen dich abheben."],
 		]],
 		["STADT", [
 			["Darum geht es", "Fünf Etappen durch Lissabon: nur Asphalt, Häuser bis an die Straße und keine Auslaufzonen. Du fährst deine Rallye-Autos."],

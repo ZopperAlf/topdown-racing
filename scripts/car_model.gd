@@ -120,7 +120,7 @@ static func create_car(spec: Dictionary, build: Dictionary) -> Node3D:
 static func show_scale(spec: Dictionary) -> float:
 	if str(spec.get("pony", "")) != "":
 		return 0.72
-	return float({ "e_scooter": 0.58, "kolibri_450": 0.60, "koloss_4x4": 0.58, "sandfloh": 0.84, "karawan_v8": 0.80 }.get(str(spec.get("id", "")), 1.0))
+	return float({ "e_scooter": 0.58, "kolibri_450": 0.60, "bison_1000": 0.52, "koloss_4x4": 0.58, "sandfloh": 0.84, "karawan_v8": 0.80 }.get(str(spec.get("id", "")), 1.0))
 
 static func create_ghost(spec: Dictionary, build: Dictionary = {}) -> Node3D:
 	var n := create_custom(spec, build)

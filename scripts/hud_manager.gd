@@ -939,7 +939,7 @@ func _build_menu() -> void:
 		cb.pressed.connect(_on_class_pressed.bind(cls))
 		_class_row.add_child(cb)
 		_class_btns[cls] = cb
-	# In the Wüstentour its four vehicles take the place of the classes
+	# In the Wüstentour its own vehicles take the place of the classes
 	_desert_row = HBoxContainer.new()
 	_desert_row.add_theme_constant_override("separation", 6)
 	_desert_row.visible = false

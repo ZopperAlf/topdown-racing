@@ -22,7 +22,7 @@ const ITEMS: Array[Dictionary] = [
 	{ "id": "mode_random", "title": "ZUFALLSMODUS", "desc": "Tagesstrecke + Musik „Blindflug“", "price": 6, "tune": "blindflug" },
 	{ "id": "mode_cross", "title": "RALLYE-CROSS", "desc": "4 Rundkurse + Musik „Vollkontakt“", "price": 10, "tune": "vollkontakt" },
 	{ "id": "mode_hill", "title": "BERGRENNEN", "desc": "4 Pässe + Musik „Gipfelsturm“", "price": 15, "tune": "gipfelsturm" },
-	{ "id": "mode_desert", "title": "WÜSTENTOUR", "desc": "4 Etappen, 4 Fahrzeuge + Musik „Karawane“", "price": 20, "tune": "karawane" },
+	{ "id": "mode_desert", "title": "WÜSTENTOUR", "desc": "4 Etappen, 5 Fahrzeuge + Musik „Karawane“", "price": 20, "tune": "karawane" },
 	{ "id": "mode_city", "title": "STADTMEISTERSCHAFT", "desc": "5 Etappen in Lissabon + Musik „Alfama“", "price": 25, "tune": "alfama" },
 	{ "id": "biome_regenwald", "title": "WALES", "desc": "5 Etappen + Musik „Wolkenbruch“", "price": 10, "tune": "monsun" },
 	{ "id": "biome_wueste", "title": "MAROKKO", "desc": "5 Etappen + Musik „Sandsturm“", "price": 15, "tune": "sandsturm" },

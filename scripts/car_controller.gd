@@ -34,6 +34,7 @@ const LAMPS := {
 	"e_scooter": { "lamp": [0.0, 1.67], "back": [0.0, 0.41], "nose": -0.84, "tail": 1.28 },
 	"sandfloh": { "lamp": [0.24, 0.70], "back": [0.33, 0.98], "nose": -1.95, "tail": 1.92 },
 	"kolibri_450": { "lamp": [0.0, 1.31], "back": [0.0, 1.32], "nose": -1.04, "tail": 1.28 },
+	"bison_1000": { "lamp": [0.0, 1.42], "back": [0.0, 1.32], "nose": -1.20, "tail": 1.56 },
 	"karawan_v8": { "lamp": [0.60, 0.88], "back": [0.68, 0.98], "nose": -2.10, "tail": 2.10 },
 	"koloss_4x4": { "lamp": [0.78, 0.86], "back": [0.90, 0.88], "nose": -2.80, "tail": 2.60 },
 }

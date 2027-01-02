@@ -16,7 +16,7 @@ const ONCE: Array[String] = ["melodie", "ente", "klingel", "pony_mucki", "pony_m
 const STOCK_PITCH := { "firth_mk2": 1.10, "valenza_hf": 1.20, "sapporo_b22": 0.96, "alpen_4s": 1.03, "monza_b4": 0.86,
 	"meteora_hf": 1.15, "bavaro_m": 0.92, "hayate_evo": 1.06, "zuffen_rs": 1.00, "firth_rs2": 0.89,
 	"pixie_13": 1.28, "falke_gt": 1.05, "lyonne": 1.13, "torino_37": 0.98, "lyonne_t": 1.17,
-	"sandfloh": 1.22, "kolibri_450": 1.34, "karawan_v8": 0.90 }
+	"sandfloh": 1.22, "kolibri_450": 1.34, "bison_1000": 1.05, "karawan_v8": 0.90 }
 const MIN_TIME := 0.13 # s, also a short tap is a proper honk
 const FADE := 900.0 # dB per second
 const SILENT := -60.0
