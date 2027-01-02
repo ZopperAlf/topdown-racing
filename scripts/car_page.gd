@@ -62,25 +62,7 @@ func setup(make_button: Callable, make_label: Callable, stage: Callable) -> void
 	_stats = GridContainer.new()
 	_stats.columns = 2
 	_panel.add_child(_stats)
-	for st: Array in STATS:
-		var vb := VBoxContainer.new()
-		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vb.add_theme_constant_override("separation", 1)
-		var row := HBoxContainer.new()
-		var l: Label = make_label.call(st[0], 13, Color(0.92, 0.88, 0.80, 0.78))
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
-		var v: Label = make_label.call("", 13)
-		row.add_child(v)
-		vb.add_child(row)
-		var groove := ColorRect.new()
-		groove.color = Color(1, 1, 1, 0.14)
-		vb.add_child(groove)
-		var bar := ColorRect.new()
-		bar.anchor_bottom = 1.0
-		groove.add_child(bar)
-		_stats.add_child(vb)
-		_stat_views.append({ "label": l, "value": v, "groove": groove, "bar": bar })
+	_stat_views = add_stats(_stats, make_label)
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -109,6 +91,40 @@ func setup(make_button: Callable, make_label: Callable, stage: Callable) -> void
 	for b: Button in [_prev_btn, _next_btn, _back_btn]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_foot.add_child(b)
+
+## Name, number and bar for every value of a car. Also used in the workshop.
+static func add_stats(into: GridContainer, make_label: Callable) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for st: Array in STATS:
+		var vb := VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_theme_constant_override("separation", 1)
+		var row := HBoxContainer.new()
+		var l: Label = make_label.call(st[0], 13, Color(0.92, 0.88, 0.80, 0.78))
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		var v: Label = make_label.call("", 13)
+		row.add_child(v)
+		vb.add_child(row)
+		var groove := ColorRect.new()
+		groove.color = Color(1, 1, 1, 0.14)
+		vb.add_child(groove)
+		var bar := ColorRect.new()
+		bar.anchor_bottom = 1.0
+		groove.add_child(bar)
+		into.add_child(vb)
+		out.append({ "label": l, "value": v, "groove": groove, "bar": bar })
+	return out
+
+static func fill_stats(views: Array[Dictionary], spec: Dictionary) -> void:
+	var ratios := CarCatalog.stat_ratios(spec)
+	ratios["drift"] = clampf((float(spec["drift_steer_mult"]) - 1.28) / 0.56, 0.12, 1.0)
+	ratios["brake"] = clampf((float(spec["brake"]) - 21.0) / 14.0, 0.12, 1.0)
+	for i in range(STATS.size()):
+		var u: float = ratios[STATS[i][1]]
+		(views[i]["value"] as Label).text = "%d km/h" % roundi(float(spec["max_speed"]) * 4.9) if i == 0 else str(roundi(u * 10.0))
+		(views[i]["bar"] as ColorRect).anchor_right = u
+		(views[i]["bar"] as ColorRect).color = spec["tier_col"]
 
 func open(save: SaveGame, car_idx: int, current: int) -> void:
 	_save = save
@@ -142,14 +158,7 @@ func _show(idx: int) -> void:
 	_story.text = info["story"]
 	_feel.text = "Fahrverhalten: " + str(info["feel"])
 	_scroll.scroll_vertical = 0
-	var ratios := CarCatalog.stat_ratios(spec)
-	ratios["drift"] = clampf((float(spec["drift_steer_mult"]) - 1.28) / 0.56, 0.12, 1.0)
-	ratios["brake"] = clampf((float(spec["brake"]) - 21.0) / 14.0, 0.12, 1.0)
-	for i in range(STATS.size()):
-		var u: float = ratios[STATS[i][1]]
-		(_stat_views[i]["value"] as Label).text = "%d km/h" % roundi(float(spec["max_speed"]) * 4.9) if i == 0 else str(roundi(u * 10.0))
-		(_stat_views[i]["bar"] as ColorRect).anchor_right = u
-		(_stat_views[i]["bar"] as ColorRect).color = spec["tier_col"]
+	fill_stats(_stat_views, spec)
 	refresh(_current)
 	_show_car(spec)
 

@@ -1,24 +1,28 @@
 class_name Workshop
 extends ColorRect
 
-## Page of the main menu where the player dresses up the cars he owns. The camera flies to the part that is being
-## changed, "GANZES AUTO" shows the whole car. Parts can be tried on for free, only buying costs points.
+## Page of the main menu: showroom with the chosen car big in front, its values and the next two cars on each side. Own cars
+## can be dressed up: the camera flies to the part that is being changed, "ÜBERSICHT" shows the whole car. Parts can
+## be tried on for free, only buying costs points. Every car, locked ones too, can be taken to the test track.
 
 signal event(kind: String) # click, fit, buy, poor: for the sounds
 signal horn_tried(car: String, id: String)
 signal closed(car_idx: int, changed: bool)
+signal test_wanted(car_idx: int)
+signal unlock_wanted(item_id: String)
+signal armed(item_id: String) # a car that can be bought has been looked at for a moment: time to prepare its entrance
 
 const FREE_COL := Color("#24594A")
 const TRIAL_COL := Color("#9A6A14")
 const IDLE_COL := Color("#2F4A66")
 ## title, slots
 const TABS: Array = [
-	["GANZES AUTO", []], ["LACK", ["paint"]], ["FRONT", ["front", "lamps"]], ["HAUBE, DACH", ["hood", "roof"]],
-	["SEITE", ["wide", "skirt"]], ["HECK", ["rear", "exhaust"]], ["SPOILER", ["wing"]], ["FELGEN, HUPE", ["rims", "horn"]],
+	["ÜBERSICHT", []], ["LACK", ["paint"]], ["FRONT", ["front", "lamps"]], ["HAUBE, DACH", ["hood", "roof"]],
+	["SEITE", ["wide", "skirt"]], ["HECK", ["rear", "exhaust"]], ["SPOILER", ["wing"]], ["FELGEN/HUPE", ["rims", "horn"]],
 ]
 ## Camera: degrees around the car (0 = from behind, 90 = from the right), degrees up, distance, where it looks
 const VIEWS := {
-	"": [145.0, 17.0, 7.0, Vector3(0, 0.55, 0)],
+	"": [145.0, 17.0, 9.2, Vector3(0, 1.45, 0)], # the other cars stand around and behind it
 	"paint": [122.0, 30.0, 6.9, Vector3(0, 0.55, 0)],
 	"front": [152.0, 11.0, 4.0, Vector3(0, 0.45, -1.45)],
 	"lamps": [162.0, 14.0, 4.3, Vector3(0, 0.62, -1.3)],
@@ -44,7 +48,7 @@ var _trial_slot: String = "" # tried on, but not bought
 var _trial_id: String = ""
 var _changed: bool = false
 var _start_car: int = 0
-var _first_car: int = 0 # shown first
+var _arm_t: float = -1.0
 
 var _view := Vector3.ZERO # yaw, pitch, distance
 var _at := Vector3.ZERO
@@ -56,10 +60,20 @@ var _svc: SubViewportContainer
 var _cam: Camera3D
 var _holder: Node3D
 var _title: Label
-var _car_row: HBoxContainer
-var _prev_btn: Button
-var _next_btn: Button
-var _car_lbl: Label
+var _classes: HBoxContainer
+var _class_btns: Dictionary = {} # class -> button
+var _plate: Button # name of the chosen car: left and right change it
+var _arc: Control # the half circle of small cars; a finger or the mouse wheel on it changes the car
+var _studio: Control # small pictures are taken here
+var _cards: Array[Dictionary] = [] # car, box, vp, cam, holder, pic, name, shot (what the picture shows)
+var _shooting: int = -1 # card in front of the camera
+var _shoot_wait: int = 0
+var _drag_from: float = 0.0
+var _turning: bool = false # the finger began on the big car
+var _slide: Tween
+var _by_key: bool = true # the plate was pressed without the mouse
+var _hand_t: float = 0.0 # s until the car turns by itself again
+var _swiped: bool = false
 var _panel: VBoxContainer
 var _tabs: GridContainer
 var _tab_btns: Array[Button] = []
@@ -73,11 +87,18 @@ var _back_btn: Button
 var _opts: Array[Dictionary] = [] # btn, slot, id
 var _heads: Array[Label] = []
 var _grids: Array[GridContainer] = []
+var _stats: GridContainer
+var _stat_views: Array[Dictionary] = []
+var _test_btn: Button
+var _make_label: Callable
+var _make_stage: Callable
 var _make_btn: Callable # the buttons look like everywhere in the menu
 var _size: Dictionary = { "port": false, "mob": false, "unit": 1.0, "min": 0 }
 
 func setup(make_button: Callable, make_label: Callable, stage: Callable) -> void:
 	_make_btn = make_button
+	_make_label = make_label
+	_make_stage = stage
 	color = Color(0.075, 0.09, 0.115)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
@@ -93,19 +114,34 @@ func setup(make_button: Callable, make_label: Callable, stage: Callable) -> void
 
 	_title = make_label.call("WERKSTATT", 30)
 	add_child(_title)
-	_car_row = HBoxContainer.new()
-	_car_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_car_row.add_theme_constant_override("separation", 10)
-	add_child(_car_row)
-	_prev_btn = _button("<", IDLE_COL)
-	_prev_btn.accessibility_name = "Voriges Auto"
-	_prev_btn.pressed.connect(step_car.bind(-1))
-	_car_lbl = make_label.call("", 20, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-	_next_btn = _button(">", IDLE_COL)
-	_next_btn.accessibility_name = "Nächstes Auto"
-	_next_btn.pressed.connect(step_car.bind(1))
-	for c: Control in [_prev_btn, _car_lbl, _next_btn]:
-		_car_row.add_child(c)
+	_arc = Control.new()
+	_arc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_arc.draw.connect(_draw_floor)
+	add_child(_arc)
+	move_child(_arc, 0) # the big car stands in front of it
+	_classes = HBoxContainer.new()
+	add_child(_classes)
+	for cls: String in CarCatalog.CLASSES + [CarCatalog.FUN]:
+		var b := _button(cls, IDLE_COL)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.accessibility_name = "Klasse " + cls
+		b.custom_minimum_size = Vector2.ZERO
+		b.pressed.connect(_choose_class.bind(cls))
+		_classes.add_child(b)
+		_class_btns[cls] = b
+	_plate = _button("", IDLE_COL)
+	_plate.pressed.connect(func():
+		step_car(-1 if not _by_key and _plate.get_local_mouse_position().x < _plate.size.x * 0.5 else 1)
+		_by_key = true
+	)
+	_plate.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton:
+			_by_key = false
+	)
+	add_child(_plate)
+	_studio = Control.new()
+	_studio.visible = false
+	add_child(_studio)
 
 	_panel = VBoxContainer.new()
 	_panel.add_theme_constant_override("separation", 12)
@@ -135,11 +171,15 @@ func setup(make_button: Callable, make_label: Callable, stage: Callable) -> void
 	_panel.add_child(_foot)
 	_buy_btn = _button("KAUFEN", BauhausPalette.RED)
 	_buy_btn.pressed.connect(_on_buy)
-	_stock_btn = _button("ALLES AUF SERIE", IDLE_COL)
+	_stock_btn = _button("AUF SERIE", IDLE_COL)
 	_stock_btn.pressed.connect(_on_stock)
+	_test_btn = _button("PROBEFAHRT", BauhausPalette.YELLOW)
+	for s: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		_test_btn.add_theme_color_override(s, BauhausPalette.INK)
+	_test_btn.pressed.connect(func(): test_wanted.emit(_car))
 	_back_btn = _button("FERTIG", BauhausPalette.TEAL)
 	_back_btn.pressed.connect(close)
-	for b: Button in [_buy_btn, _stock_btn, _back_btn]:
+	for b: Button in [_buy_btn, _stock_btn, _test_btn, _back_btn]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_foot.add_child(b)
 
@@ -153,8 +193,8 @@ static func _paint(b: Button, col: Color, marked: bool) -> void:
 		var c := col.lightened(float(st[1])) if float(st[1]) >= 0.0 else col.darkened(-float(st[1]))
 		var focus: bool = st[0] == "focus"
 		var sb := BauhausPalette.make_stylebox(c, BauhausPalette.CREAM if focus else (BauhausPalette.YELLOW if marked else Color(1, 1, 1, 0.18)), 3 if focus or marked else 1, Vector2.ZERO, 6)
-		sb.content_margin_left = 6
-		sb.content_margin_right = 6
+		sb.content_margin_left = 2
+		sb.content_margin_right = 2
 		sb.content_margin_top = 3
 		sb.content_margin_bottom = 3
 		b.add_theme_stylebox_override(st[0], sb)
@@ -166,52 +206,242 @@ func open(save: SaveGame, car_idx: int) -> void:
 	_changed = false
 	_start_car = car_idx
 	_car = car_idx
-	if not _is_owned_car(_car):
-		_car = owned_cars()[0]
-	_first_car = _car
 	visible = true
+	_fill_row()
 	_load_car()
 	show_tab(0)
 	_view = _goal_view + Vector3(-50, 6, 2.0) # fly in
 	_at = _goal_at
-	_tab_btns[0].call_deferred("grab_focus")
+	_plate.call_deferred("grab_focus")
 
 func close() -> void:
 	if not visible:
 		return
+	leave()
+	var chosen: int = _car if _is_open() else _start_car # a locked one was only looked at
+	closed.emit(chosen, _changed or chosen != _start_car)
+
+## Hides the page without choosing a car.
+func leave() -> void:
 	visible = false
+	_arm_t = -1.0
 	for ch: Node in _holder.get_children():
 		ch.queue_free()
-	if _car == _first_car and not _changed:
-		_car = _start_car # came with a vehicle that cannot be rebuilt
-	closed.emit(_car, _changed or _car != _start_car)
 
-func owned_cars() -> Array[int]:
-	var out: Array[int] = []
-	for i in CarCatalog.listed():
-		if _is_owned_car(i):
-			out.append(i)
-	return out
+func _is_open() -> bool:
+	return Career.is_open("car_" + car_id(), _save)
 
-func _is_owned_car(idx: int) -> bool:
-	var id := CarCatalog.get_car_resource(idx).id
-	return CarParts.can_rebuild(id) and Career.is_open("car_" + id, _save)
+func _can_rebuild() -> bool:
+	return _is_open() and CarParts.can_rebuild(car_id())
 
 func step_car(dir: int) -> void:
-	var cars := owned_cars()
-	if cars.size() < 2:
+	var cars := CarCatalog.listed()
+	choose(cars[posmod(cars.find(_car) + dir, cars.size())])
+
+func _choose_class(cls: String) -> void:
+	if cls == CarCatalog.class_of(_car):
 		return
+	var fav: int = Career.favourite(cls, _save)
+	choose(fav if fav >= 0 else CarCatalog.in_class(cls)[0])
+
+func choose(idx: int) -> void:
 	event.emit("click")
-	_car = cars[posmod(cars.find(_car) + dir, cars.size())]
+	_car = idx
 	_load_car()
-	show_tab(_tab)
+	show_tab(_tab if _can_rebuild() else 0)
+
+## Left and right on the name plate change the car instead of moving on to another button.
+func takes_side(focused: Control, dir: int) -> bool:
+	if focused != _plate:
+		return false
+	step_car(dir)
+	return true
 
 func _load_car() -> void:
 	_spec = CarCatalog.get_car(_car)
-	var cars := owned_cars()
-	_car_lbl.text = "%s\nAuto %d von %d" % [_spec["name"], cars.find(_car) + 1, cars.size()]
-	_prev_btn.visible = cars.size() > 1
-	_next_btn.visible = cars.size() > 1
+	_plate.text = "<   %s   >" % str(_spec["name"]).to_upper()
+	for cls: String in _class_btns:
+		(_class_btns[cls] as Button).visible = not CarCatalog.in_class(cls).is_empty()
+		_paint(_class_btns[cls], BauhausPalette.RED if cls == CarCatalog.class_of(_car) else IDLE_COL, false)
+	_arm_t = 0.35 if not _is_open() and Career.can_buy("car_" + car_id(), _save) else -1.0
+	_place_cards(0.28)
+
+## --- Showroom: small pictures of all cars ---
+
+func _card() -> Dictionary:
+	for c: Dictionary in _cards:
+		if c["car"] == _car:
+			return c
+	return _cards[0]
+
+func _fill_row() -> void:
+	var cars := CarCatalog.listed()
+	if _cards.map(func(c: Dictionary) -> int: return c["car"]) == cars:
+		return
+	_shooting = -1
+	_cards.clear()
+	for box: Node in [_arc, _studio]:
+		for ch: Node in box.get_children():
+			box.remove_child(ch)
+			ch.queue_free()
+	for i: int in cars:
+		var b := Control.new()
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE # the big picture in front takes all clicks, see _on_arc_input()
+		_arc.add_child(b)
+		var vp: SubViewport = _make_stage.call(_studio)
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		vp.size = Vector2i(256, 128)
+		var cam: Camera3D = vp.get_node("Cam")
+		cam.position = Vector3(3.15, 1.75, -4.5)
+		cam.look_at(Vector3(0, 0.52, 0), Vector3.UP)
+		var holder := Node3D.new()
+		vp.add_child(holder)
+		var pic := TextureRect.new()
+		pic.texture = vp.get_texture()
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pic.modulate.a = 0.0
+		b.add_child(pic)
+		pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var lbl: Label = _make_label.call("", 12, BauhausPalette.CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		b.add_child(lbl)
+		lbl.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE) # above the car: the big one covers the ground beside it
+		lbl.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		lbl.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		_cards.append({ "car": i, "box": b, "vp": vp, "holder": holder, "pic": pic, "name": lbl, "shot": "" })
+
+func _paint_cards() -> void:
+	for c: Dictionary in _cards:
+		var spec := CarCatalog.get_car(c["car"])
+		var item := "car_" + str(spec["id"])
+		var open_car := Career.is_open(item, _save)
+		(c["name"] as Label).text = str(spec["name"]) if open_car else "%s · %d P" % [spec["name"], Career.price(item)]
+		(c["name"] as Label).add_theme_color_override("font_color", BauhausPalette.CREAM if open_car else BauhausPalette.YELLOW)
+		(c["pic"] as TextureRect).self_modulate = Color.WHITE if open_car else Color(0.62, 0.65, 0.72)
+
+const PLACES: Array[float] = [0.0, 16.0, 64.0, 90.0] # degrees on the half circle: 0 = beside the big car, 90 = behind it
+
+## Half circle around the chosen car: the next ones to its right, the ones before to its left, two on each side.
+func _place_cards(time: float) -> void:
+	if _arc.size.x <= 0.0 or _cards.is_empty():
+		return
+	if _slide != null:
+		_slide.kill()
+	_slide = create_tween().set_parallel()
+	_slide.tween_interval(0.01)
+	for i in range(_cards.size()):
+		var box: Control = _cards[i]["box"]
+		var k := _places_from(i)
+		var angle: float = deg_to_rad(PLACES[mini(absi(k), 3)])
+		var wide: float = _card_width() * lerpf(1.06, 0.70, sin(angle))
+		var at: Vector2 = _arc_center() + Vector2((1.0 if k > 0 else -1.0) * _arc_radius().x * cos(angle), -_arc_radius().y * sin(angle))
+		var shown: float = 1.0 if absi(k) in [1, 2] else 0.0 # the chosen one stands in front, more than two wait behind
+		if k == 0:
+			at = _arc_center()
+		var rect := Rect2(at - Vector2(wide * 0.5, wide * 0.36), Vector2(wide, wide * 0.5))
+		if time <= 0.0 or not visible:
+			box.position = rect.position
+			box.size = rect.size
+			box.modulate.a = shown
+		else:
+			_slide.tween_property(box, "position", rect.position, time).set_trans(Tween.TRANS_SINE)
+			_slide.tween_property(box, "size", rect.size, time).set_trans(Tween.TRANS_SINE)
+			_slide.tween_property(box, "modulate:a", shown, time)
+	_arc.queue_redraw()
+
+## Cars between this one and the chosen one, negative = to the left. The last car is followed by the first.
+func _places_from(i: int) -> int:
+	var n: int = _cards.size()
+	var k: int = posmod(i - _cards.find(_card()), n)
+	return k - n if k > n / 2 else k
+
+func _card_width() -> float:
+	return clampf(_arc.size.x * 0.30, _px(0, 90), _px(330, 190))
+
+func _arc_radius() -> Vector2:
+	var x: float = _arc.size.x * 0.5 - _card_width() * 0.5
+	return Vector2(x, minf(_arc_center().y - _px(112, 74) - _card_width() * 0.20, x * 0.95))
+
+func _arc_center() -> Vector2:
+	return Vector2(_arc.size.x * 0.5, _arc.size.y * 0.74)
+
+func _draw_floor() -> void:
+	for ring: Array in [[1.0, 0.16], [0.80, 0.07]]:
+		var line: PackedVector2Array = []
+		for i in range(49):
+			var a: float = PI * float(i) / 48.0
+			line.append(_arc_center() + Vector2(cos(a), -sin(a)) * _arc_radius() * float(ring[0]))
+		_arc.draw_polyline(line, Color(BauhausPalette.CREAM, float(ring[1])), _px(3, 1.5), true)
+
+## Chooses the small car under the finger.
+func _tap(at: Vector2) -> void:
+	var best := -1
+	var best_d: float = _card_width() * 0.5
+	for i in range(_cards.size()):
+		var d: float = (_cards[i]["box"] as Control).get_rect().get_center().distance_to(at)
+		if (_cards[i]["box"] as Control).modulate.a > 0.5 and _cards[i]["car"] != _car and d < best_d:
+			best_d = d
+			best = i
+	if best >= 0:
+		choose(_cards[best]["car"])
+
+## Small cars, and everywhere around the big one: a swipe changes the car, a longer one goes past several.
+func _on_arc_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton:
+		var mb := ev as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			_drag_from = mb.global_position.x
+			_swiped = false
+		elif mb.button_index == MOUSE_BUTTON_LEFT and not _swiped:
+			_tap(mb.position)
+		elif mb.pressed and mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			step_car(-1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+	elif ev is InputEventMouseMotion and (ev as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT:
+		var way: float = (ev as InputEventMouseMotion).global_position.x - _drag_from
+		if absf(way) > _px(80, 46):
+			_drag_from = (ev as InputEventMouseMotion).global_position.x
+			_swiped = true
+			step_car(-1 if way > 0.0 else 1)
+
+## One picture after the other, the closest to the chosen car first; each car only stays for the moment of its picture.
+func _take_pictures() -> void:
+	if _shooting >= 0:
+		_shoot_wait -= 1
+		if _shoot_wait > 0:
+			return
+		for ch: Node in (_cards[_shooting]["holder"] as Node3D).get_children():
+			ch.queue_free()
+		_cards[_shooting]["pic"].modulate.a = 1.0
+		_shooting = -1
+		return
+	var best := -1
+	for i in range(_cards.size()):
+		if _cards[i]["shot"] != _look_of(i) and absi(_places_from(i)) <= 3 and (best < 0 or absi(_places_from(i)) < absi(_places_from(best))):
+			best = i
+	if best < 0:
+		return
+	_cards[best]["shot"] = _look_of(best)
+	var car := _make_car(CarCatalog.get_car(_cards[best]["car"]), _save.build(CarCatalog.get_car_resource(_cards[best]["car"]).id))
+	if car == null:
+		return
+	_cards[best]["holder"].add_child(car)
+	_cards[best]["vp"].render_target_update_mode = SubViewport.UPDATE_ONCE
+	_shooting = best
+	_shoot_wait = 3
+
+func _look_of(i: int) -> String:
+	var id := CarCatalog.get_car_resource(_cards[i]["car"]).id
+	return "%s %s" % [id, _save.build(id)]
+
+static func _make_car(spec: Dictionary, build: Dictionary) -> Node3D:
+	var car := CarModel.create_car(spec, build)
+	if car != null and bool(spec.get("two_wheels", false)):
+		car.scale = Vector3.ONE * 0.58 # a standing rider is much taller than a car
+	elif car is PonyRig:
+		car.scale = Vector3.ONE * 0.72
+	return car
 
 func car_id() -> String:
 	return str(_spec["id"])
@@ -255,6 +485,11 @@ func show_tab(i: int) -> void:
 	_rebuild_car()
 
 func _add_summary() -> void:
+	_stats = GridContainer.new()
+	_stats.columns = 2
+	_body.add_child(_stats)
+	_stat_views = CarPage.add_stats(_stats, _make_label)
+	CarPage.fill_stats(_stat_views, _spec)
 	var l := Label.new()
 	var build := _save.build(car_id())
 	var lines: PackedStringArray = []
@@ -262,7 +497,11 @@ func _add_summary() -> void:
 		if str(build.get(slot, "")) != "":
 			lines.append("%s: %s" % [CarParts.SLOT_TITLES[slot].capitalize(), CarParts.title(car_id(), slot, build[slot]).capitalize()])
 	l.text = "Alles im Serienzustand." if lines.is_empty() else ("  ·  " if _size["mob"] and not _size["port"] else "\n").join(lines)
-	l.text += "\n\nWähle oben einen Bereich. Anprobieren kostet nichts."
+	l.text += "\nWähle oben einen Bereich. Anprobieren kostet nichts."
+	if not _is_open():
+		l.text = "Noch gesperrt. Auf der Teststrecke kannst du es trotzdem schon fahren."
+	elif not CarParts.can_rebuild(car_id()):
+		l.text = "Hier gibt es nichts umzubauen."
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.add_theme_color_override("font_color", BauhausPalette.CREAM)
 	_body.add_child(l)
@@ -296,6 +535,13 @@ func _on_option(slot: String, id: String) -> void:
 	_rebuild_car()
 
 func _on_buy() -> void:
+	if not _is_open():
+		_changed = true
+		unlock_wanted.emit("car_" + car_id())
+		_load_car()
+		show_tab(0)
+		_plate.call_deferred("grab_focus")
+		return
 	if _trial_slot == "":
 		return
 	if not CarParts.buy(car_id(), _trial_slot, _trial_id, _save):
@@ -345,12 +591,21 @@ func _refresh() -> void:
 		_buy_btn.disabled = _save.points < cost
 		_buy_btn.modulate.a = 0.5 if _buy_btn.disabled else 1.0
 	_stock_btn.visible = _tab == 0 and not build.is_empty()
+	_tabs.visible = _can_rebuild()
+	_arc.visible = _tab == 0
+	if not _is_open():
+		var miss: int = Career.price("car_" + car_id()) - _save.points
+		_buy_btn.visible = true
+		_buy_btn.text = "KAUFEN · %d P" % Career.price("car_" + car_id()) if miss <= 0 else "ES FEHLEN %d P" % miss
+		_buy_btn.disabled = miss > 0
+		_buy_btn.modulate.a = 0.5 if _buy_btn.disabled else 1.0
+	_paint_cards()
 
 func _rebuild_car() -> void:
 	for ch: Node in _holder.get_children():
 		_holder.remove_child(ch)
 		ch.queue_free()
-	var car := CarModel.create_car(_spec, shown_build())
+	var car := _make_car(_spec, shown_build())
 	if car != null:
 		_holder.add_child(car)
 
@@ -365,16 +620,33 @@ func fly_to(view: String) -> void:
 	if view == "rims":
 		_goal_at = Vector3(float(_spec["wheel_x"]), 0.37, float(_spec["front_z"]))
 
+## On the big car: turn it. Beside it, while the others are shown: change the car.
 func _on_drag(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed:
+		var off: Vector2 = (ev as InputEventMouseButton).position - _svc.size * Vector2(0.5, 0.66)
+		_turning = _tab != 0 or (absf(off.x) < _svc.size.x * 0.27 and absf(off.y) < _svc.size.y * 0.27)
+	if not _turning:
+		_on_arc_input(ev)
+		return
 	if ev is InputEventMouseMotion and (ev as InputEventMouseMotion).button_mask & MOUSE_BUTTON_MASK_LEFT:
 		var d: Vector2 = (ev as InputEventMouseMotion).relative / maxf(_svc.size.y, 1.0)
 		_spin = false
+		_hand_t = 2.5 if _tab == 0 else 0.0
 		_goal_view.x -= d.x * 260.0
 		_goal_view.y = clampf(_goal_view.y + d.y * 120.0, 3.0, 70.0)
 
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	_take_pictures()
+	if _arm_t > 0.0:
+		_arm_t -= delta
+		if _arm_t <= 0.0:
+			armed.emit("car_" + car_id())
+	if _hand_t > 0.0:
+		_hand_t -= delta
+		if _hand_t <= 0.0 and _tab == 0:
+			_spin = true
 	if _spin:
 		_goal_view.x += delta * 14.0
 	var k := 1.0 - exp(-delta / FLY_TIME)
@@ -400,22 +672,27 @@ func layout(vp: Vector2, is_port: bool, is_mob: bool, unit: float, min_font: int
 	var head: float = _px(44, 30)
 	var row: float = _px(56, 44)
 	if is_port:
-		var ph: float = maxf(_px(0, 418), (b - t) * 0.50)
+		var ph: float = maxf(_px(0, 268), (b - t) * 0.45)
 		_svc.position = Vector2(0, t + head)
-		_svc.size = Vector2(vp.x, b - ph - _svc.position.y)
+		_svc.size = Vector2(vp.x, b - ph - row - _px(12, 8) - _svc.position.y)
 		_panel.position = Vector2(l, b - ph)
 		_panel.size = Vector2(r - l, ph)
-		_car_row.position = Vector2(l, b - ph - row - _px(6, 6))
-		_car_row.size = Vector2(r - l, row)
+		_plate.position = Vector2(l, b - ph - row - _px(10, 8))
+		_plate.size = Vector2(r - l, row)
 	else:
 		var pw: float = clampf(vp.x * (0.48 if is_mob else 0.40), 0.0, _px(600, 440))
 		_svc.position = Vector2(0, t + head * 0.5)
-		_svc.size = Vector2(r - pw - _px(12, 8), b - row * (0.9 if is_mob else 0.6) - _svc.position.y)
+		_svc.size = Vector2(r - pw - _px(12, 8), b - row - _svc.position.y)
 		_panel.position = Vector2(r - pw, t)
 		_panel.size = Vector2(pw, b - t)
-		_car_row.position = Vector2(l, b - row)
-		_car_row.size = Vector2(_svc.size.x - l, row)
+		_plate.position = Vector2(l, b - row)
+		_plate.size = Vector2(_svc.size.x - l, row)
 	_title.position = Vector2(l, t)
+	_classes.position = Vector2(l, t + _px(48, 28))
+	_classes.size = Vector2(minf((r if is_port else _svc.size.x) - l, _px(460, 400)), _px(42, 36))
+	_arc.position = _svc.position
+	_arc.size = _svc.size
+	_place_cards(0.0)
 	_apply_sizes()
 
 func _px(desktop: float, phone_css: float) -> float:
@@ -428,11 +705,19 @@ func _apply_sizes() -> void:
 	var port: bool = _size["port"]
 	var tap: float = _px(44, 44)
 	_fs(_title, 28, 17)
-	_fs(_car_lbl, 18, 13)
-	_car_lbl.custom_minimum_size.x = _px(230, 150)
-	for b: Button in [_prev_btn, _next_btn]:
-		_fs(b, 22, 18)
-		b.custom_minimum_size = Vector2(_px(56, 48), tap)
+	_classes.add_theme_constant_override("separation", int(_px(8, 5)))
+	for cls: String in _class_btns:
+		_fs(_class_btns[cls], 17, 13)
+	_fs(_plate, 20, 13)
+	for c: Dictionary in _cards:
+		_fs(c["name"], 15, 10)
+	if _tab == 0 and is_instance_valid(_stats):
+		_stats.add_theme_constant_override("h_separation", int(_px(18, 12)))
+		_stats.add_theme_constant_override("v_separation", int(_px(14, 3)))
+		for v: Dictionary in _stat_views:
+			_fs(v["label"], 17, 10)
+			_fs(v["value"], 17, 10)
+			(v["groove"] as ColorRect).custom_minimum_size.y = _px(7, 4)
 	_panel.add_theme_constant_override("separation", int(_px(14, 6)))
 	_body.add_theme_constant_override("separation", int(_px(8, 3)))
 	_tabs.columns = 4
@@ -444,7 +729,7 @@ func _apply_sizes() -> void:
 		b.clip_text = true
 		b.custom_minimum_size = Vector2(0, tap)
 	for h: Label in _heads:
-		_fs(h, 15 if _opts.is_empty() else 13, 13 if _opts.is_empty() else 11)
+		_fs(h, 18 if _opts.is_empty() else 13, 13 if _opts.is_empty() else 11)
 	for g: GridContainer in _grids:
 		g.columns = 4 if g.get_child_count() == 4 and not port else 3
 	for o: Dictionary in _opts:
@@ -453,16 +738,16 @@ func _apply_sizes() -> void:
 		(o["btn"] as Button).custom_minimum_size = Vector2(0, _px(62, 48 if port else 44))
 		(o["btn"] as Button).clip_text = true
 	_fs(_info, 15, 12)
-	for b: Button in [_buy_btn, _stock_btn, _back_btn]:
-		_fs(b, 17, 14)
+	for b: Button in [_buy_btn, _stock_btn, _test_btn, _back_btn]:
+		_fs(b, 16, 12)
 		b.custom_minimum_size = Vector2(0, _px(52, 46 if port else 44))
 
 func nav_buttons() -> Array[Button]:
 	var out: Array[Button] = []
-	for b: Button in [_prev_btn, _next_btn] + _tab_btns:
+	for b: Button in _class_btns.values() + [_plate] + _tab_btns:
 		out.append(b)
 	for o: Dictionary in _opts:
 		out.append(o["btn"])
-	for b: Button in [_buy_btn, _stock_btn, _back_btn]:
+	for b: Button in [_buy_btn, _stock_btn, _test_btn, _back_btn]:
 		out.append(b)
 	return out.filter(func(b: Button) -> bool: return b.is_visible_in_tree() and not b.disabled)

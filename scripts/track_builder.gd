@@ -317,6 +317,8 @@ func build_step(step_idx: int) -> Dictionary:
 			return { "label": "Curbs & Leitplanken…", "progress": 0.64, "done": false }
 		4:
 			_build_start_finish_graphics()
+			if str(spec["kind"]) == "test":
+				TestGround.decorate(self)
 			collision_posts.clear()
 			knockables.clear()
 			pacenotes.clear()
@@ -326,6 +328,8 @@ func build_step(step_idx: int) -> Dictionary:
 				_build_rally_checkpoints()
 			_build_rally_water_features()
 			_build_patches()
+			if is_rally_stage:
+				_build_ditch_water()
 			return { "label": "Checkpoints & Bäche…", "progress": 0.84, "done": false }
 		6:
 			_build_rally_obstacles()
@@ -542,6 +546,29 @@ func is_climb() -> bool:
 	return str(spec["kind"]) == "hill"
 
 ## Boards with the height gained so far, every 25 m, facing the driver.
+## Yellow board on two legs beside the road, facing the drivers.
+func add_sign_board(pos: Vector3, tang: Vector3, text: String) -> void:
+	var board_node := Node3D.new()
+	board_node.position = pos
+	board_node.rotation.y = atan2(-tang.x, -tang.z)
+	add_child(board_node)
+	for part: Array in [[Vector3(6.6, 2.3, 0.25), Vector3(0, 3.5, 0), HazardLook.SIGNAL_YELLOW], [Vector3(0.3, 6.4, 0.2), Vector3(-2.6, 0.2, -0.1), HazardLook.BLACK], [Vector3(0.3, 6.4, 0.2), Vector3(2.6, 0.2, -0.1), HazardLook.BLACK]]:
+		var mi := MeshInstance3D.new()
+		var box := BoxMesh.new()
+		box.size = part[0]
+		mi.mesh = box
+		mi.material_override = BauhausPalette.make_emissive(part[2], 0.4, 0.6) if part[2] == HazardLook.SIGNAL_YELLOW else BauhausPalette.make_matte(part[2], 0.8, 0.0)
+		mi.position = part[1]
+		board_node.add_child(mi)
+	var txt := Label3D.new()
+	txt.text = text
+	txt.font_size = 220
+	txt.pixel_size = minf(0.0075, 6.0 / ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 220).x)
+	txt.modulate = HazardLook.BLACK
+	txt.outline_size = 0
+	txt.position = Vector3(0, 3.5, 0.15)
+	board_node.add_child(txt)
+
 func _build_height_boards() -> void:
 	var next := 25.0
 	for i in range(20, sample_n - 20):
@@ -552,26 +579,7 @@ func _build_height_boards() -> void:
 			if is_open_near(cum_len[i], -side, 6.0):
 				continue
 			side = -side
-		var board_node := Node3D.new()
-		board_node.position = points[i] + normals[i] * (side * (half_w[i] + SHOULDER + 2.4))
-		board_node.rotation.y = atan2(-tangents[i].x, -tangents[i].z)
-		add_child(board_node)
-		for part: Array in [[Vector3(6.6, 2.3, 0.25), Vector3(0, 3.5, 0), HazardLook.SIGNAL_YELLOW], [Vector3(0.3, 6.4, 0.2), Vector3(-2.6, 0.2, -0.1), HazardLook.BLACK], [Vector3(0.3, 6.4, 0.2), Vector3(2.6, 0.2, -0.1), HazardLook.BLACK]]:
-			var mi := MeshInstance3D.new()
-			var box := BoxMesh.new()
-			box.size = part[0]
-			mi.mesh = box
-			mi.material_override = BauhausPalette.make_emissive(part[2], 0.4, 0.6) if part[2] == HazardLook.SIGNAL_YELLOW else BauhausPalette.make_matte(part[2], 0.8, 0.0)
-			mi.position = part[1]
-			board_node.add_child(mi)
-		var txt := Label3D.new()
-		txt.text = "+%d m" % int(next)
-		txt.font_size = 220
-		txt.pixel_size = 0.0075
-		txt.modulate = HazardLook.BLACK
-		txt.outline_size = 0
-		txt.position = Vector3(0, 3.5, 0.15)
-		board_node.add_child(txt)
+		add_sign_board(points[i] + normals[i] * (side * (half_w[i] + SHOULDER + 2.4)), tangents[i], "+%d m" % int(next))
 		next += 25.0
 
 func _dense_course() -> Array[Vector3]:
@@ -710,6 +718,8 @@ static func verge(beyond: float) -> float:
 func _checkpoint_fracs() -> Array[float]:
 	if not is_rally_stage:
 		return []
+	if str(spec["kind"]) == "test":
+		return []
 	if not is_endurance_stage:
 		return [0.16, 0.32, 0.48, 0.64, 0.78, 0.90]
 	var out: Array[float] = []
@@ -771,7 +781,8 @@ func _plan_widths() -> void:
 	var want: PackedFloat32Array = []
 	want.resize(sample_n)
 	want.fill(ROAD_HALF_WIDTH)
-	var at: float = 50.0
+	var on_square: bool = str(spec["kind"]) == "test" # only its start is wider
+	var at: float = 50.0 if not on_square else total_length
 	var last := 0
 	while at < total_length - 50.0:
 		var run: float = rng.randf_range(42.0, 88.0)
@@ -801,6 +812,9 @@ func _plan_widths() -> void:
 				for k in range(i - reach, i + reach + 1):
 					var at_k: int = clampi(k, 0, sample_n - 1) if is_rally_stage else posmod(k, sample_n)
 					want[at_k] = maxf(want[at_k], ROAD_HALF_WIDTH)
+	if on_square:
+		for i in range(int(44.0 / ds), int((TestGround.GATE_AT + 14.0) / ds)):
+			want[i] = TestGround.LANES_HALF
 	half_w = _soften(_soften(want, 7.0), 5.0)
 	var i0 := -1
 	for i in range(sample_n):
@@ -1116,6 +1130,7 @@ func _prepare_stage_rivers() -> void:
 		_flatten(sample_n - 1, 9.0, level)
 		_limit_slopes(float(spec["max_slope"]), level)
 		_add_crests(fords)
+		_dig_ditches(spec.get("ditches", []))
 		for fi: int in fords:
 			var pos: Vector3 = points[fi]
 			_river_defs.append({
@@ -1154,12 +1169,7 @@ func _shape_circuit() -> void:
 			var d: float = _lap_dist(cum_len[i], float(b[0]) * total_length)
 			if d < float(b[2]):
 				points[i].y += float(b[1]) * (0.5 + 0.5 * cos(PI * d / float(b[2])))
-	for d: float in spec["ditch"]:
-		ditches.append(d * total_length)
-		for i in range(sample_n):
-			var gap: float = _lap_dist(cum_len[i], ditches[-1])
-			if gap < 6.0:
-				points[i].y -= 0.45 * (0.5 + 0.5 * cos(PI * gap / 6.0))
+	_dig_ditches(spec["ditch"])
 	for b: Array in spec["bank"]:
 		for i in range(sample_n):
 			var f: float = cum_len[i] / total_length
@@ -1223,6 +1233,14 @@ func _flatten(center: int, half_s: float, level: Array[bool]) -> void:
 			level[i] = true
 
 ## Lowers hills until no climb is steeper than allowed, then rounds the edges.
+func _dig_ditches(shares: Array) -> void:
+	for d: float in shares:
+		ditches.append(d * total_length)
+		for i in range(sample_n):
+			var gap: float = _gap(cum_len[i], ditches[-1])
+			if gap < 6.0:
+				points[i].y -= 0.45 * (0.5 + 0.5 * cos(PI * gap / 6.0))
+
 func _limit_slopes(max_slope: float, level: Array[bool]) -> void:
 	# First down to the level parts, then up again where a level part is higher than its surroundings
 	for raise: bool in [false, true]:
@@ -1424,7 +1442,7 @@ func _terrain_height_from_info(x: float, z: float, d: float, base_y: float, from
 	var out: float = maxf(side.x, side.y)
 	var tall: float = 1.5 if biome == "schneenacht" or biome == "wueste" else 1.0
 	var valley_wall: float = smoothstep(14.0, 80.0, out) * (18.0 + 7.0 * sin(z * 0.035)) * tall
-	var end_z: float = points[sample_n - 1].z
+	var end_z: float = points[sample_n - 1].z if str(spec["kind"]) != "test" else _bounds.position.y # its road does not end in the north
 	var north_peak: float = (1.0 - smoothstep(end_z - 72.0, end_z - 8.0, z)) * (22.0 + 8.0 * cos(x * 0.045))
 	var rise: float = hills + _terrace(valley_wall, biome) + north_peak + 2.0
 	var drop := 0.0
@@ -2728,6 +2746,10 @@ func _build_rally_water_features() -> void:
 	var puddle_specs: Array[Dictionary] = []
 	for pi in range(p_count):
 		puddle_specs.append(all_puddles[pi])
+	if spec.has("puddle_at"):
+		puddle_specs.clear()
+		for e: Array in spec["puddle_at"]:
+			puddle_specs.append(all_puddles[puddle_specs.size()].merged({ "f": e[0], "lat": e[1] }, true))
 
 	for ps: Dictionary in puddle_specs:
 		var ps_s: float = float(ps["f"]) * total_length
@@ -2843,7 +2865,8 @@ func _drape(center: Vector3, axes: Basis, half: Vector2, s: float) -> ArrayMesh:
 ## Soft spots on the road: mud holes, sand drifts, ice plates and snow drifts cost grip and speed.
 func _build_patches() -> void:
 	patches.clear()
-	var count: int = int(spec["patches"])
+	var fixed: Array = spec.get("soft", []) # [share, surface, metres to the right]
+	var count: int = int(spec["patches"]) if fixed.is_empty() else fixed.size()
 	if count == 0:
 		return
 	var kinds: Array = BIOME_GROUND[spec["biome"]]["soft"]
@@ -2885,14 +2908,18 @@ void fragment() {
 	rng.seed = hash(str(spec["id"])) + 11
 	for i in range(count):
 		var s: float = lerpf(0.10, 0.90, (float(i) + rng.randf_range(0.3, 0.7)) / float(count)) * total_length
+		if not fixed.is_empty():
+			s = float(fixed[i][0]) * total_length
 		if _near_split(s) or _river_defs.any(func(rd: Dictionary) -> bool: return absf(float(rd["s"]) - s) < 30.0) or ditches.any(func(d: float) -> bool: return _lap_dist(d, s) < 18.0):
 			continue
 		var sp := sample_at_s(s)
 		var side: float = -1.0 if rng.randf() < 0.5 else 1.0
 		var pos: Vector3 = (sp["pos"] as Vector3) + (sp["normal"] as Vector3) * side * rng.randf_range(2.2, 3.4)
+		if not fixed.is_empty():
+			pos = (sp["pos"] as Vector3) + (sp["normal"] as Vector3) * float(fixed[i][2])
 		if _is_near_puddle(pos, 2.0):
 			continue
-		var surface: int = int(kinds[i % kinds.size()])
+		var surface: int = int(kinds[i % kinds.size()]) if fixed.is_empty() else int(fixed[i][1])
 		var half := Vector2(rng.randf_range(5.5, 7.5), rng.randf_range(3.6, 4.6)) # along x across
 		var blobs := _make_puddle_blobs(rng.randf() * 50.0)
 		var mat := ShaderMaterial.new()
@@ -3093,26 +3120,7 @@ func _build_circuit_furniture() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 
-	for d: float in ditches:
-		# Level water across the lowered road
-		var sp := sample_at_s(d)
-		var y: float = (sp["pos"] as Vector3).y + ROAD_Y + 0.13
-		var t: Vector3 = sp["tan"]
-		var n: Vector3 = sp["normal"]
-		var o := Vector3((sp["pos"] as Vector3).x, y, (sp["pos"] as Vector3).z)
-		var w := SurfaceTool.new()
-		w.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for v: Array in [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]:
-			w.set_normal(Vector3.UP)
-			w.set_uv(Vector2(0.5 + 0.5 * v[0], 0.5 + 0.5 * v[1]))
-			w.add_vertex(o + t * (float(v[0]) * DITCH_HALF * 1.1) + n * (float(v[1]) * WALL_HALF_WIDTH))
-		var wm := ShaderMaterial.new()
-		wm.shader = _water_shader
-		var wi := MeshInstance3D.new()
-		wi.mesh = w.commit()
-		wi.material_override = wm
-		wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(wi)
+	_build_ditch_water()
 
 	var mat_block := HazardLook.make_material(HazardLook.LIGHT, HazardLook.SIGNAL, 0.30, 0.72, 0.09)
 	for b: Dictionary in blocks:
@@ -3167,6 +3175,28 @@ func _build_circuit_furniture() -> void:
 		txt.outline_size = 0
 		txt.position = Vector3(0, 3.6, 0.16)
 		sign_node.add_child(txt)
+
+## Level water across the lowered road.
+func _build_ditch_water() -> void:
+	for d: float in ditches:
+		var sp := sample_at_s(d)
+		var y: float = (sp["pos"] as Vector3).y + ROAD_Y + 0.13
+		var t: Vector3 = sp["tan"]
+		var n: Vector3 = sp["normal"]
+		var o := Vector3((sp["pos"] as Vector3).x, y, (sp["pos"] as Vector3).z)
+		var w := SurfaceTool.new()
+		w.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for v: Array in [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]]:
+			w.set_normal(Vector3.UP)
+			w.set_uv(Vector2(0.5 + 0.5 * v[0], 0.5 + 0.5 * v[1]))
+			w.add_vertex(o + t * (float(v[0]) * DITCH_HALF * 1.1) + n * (float(v[1]) * WALL_HALF_WIDTH))
+		var wm := ShaderMaterial.new()
+		wm.shader = _water_shader
+		var wi := MeshInstance3D.new()
+		wi.mesh = w.commit()
+		wi.material_override = wm
+		wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(wi)
 
 ## Flat piece of paint following the road surface (height, slope and banking).
 func _add_road_quad(st: SurfaceTool, s0: float, s1: float, lat0: float, lat1: float, y: float) -> void:

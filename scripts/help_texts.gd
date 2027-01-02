@@ -12,6 +12,7 @@ static func pages() -> Array:
 			["Drift und Turbo", "Fahre mindestens 60 km/h, lenke in die Kurve, lass GAS ganz kurz los und drücke es gleich wieder. Im Drift lenkst du frei weiter. Gelbe Funken sind Turbo Stufe 1, blaue Stufe 2. Lass GAS noch einmal kurz los und drücke es wieder: Der Drift endet mit einem kleinen Schub. Bremsen oder ein harter Aufprall löschen ihn."],
 			["Untergrund", "Asphalt hat am meisten Halt, Eis und Pfützen am wenigsten. Matsch, Bäche und Verwehungen bremsen. Beim Tacho steht, worauf du gerade fährst."],
 			["Ansagen", "Oben erscheint, was als Nächstes kommt: Kurven, Sprünge, Bäche und Hindernisse. Rot heißt: stark bremsen. Der Co-Pilot sagt es dir auch über Funk, abschalten kannst du ihn in den Einstellungen."],
+			["Üben", "PROBEFAHRT in der Werkstatt, auch mit gesperrten Autos. Vier Spuren führen in die Bereiche. Ohne Zeiten und Punkte."],
 		]],
 		["STEUERUNG", [
 			["Tastatur", "WASD oder Pfeile: fahren und lenken  ·  Leertaste oder Umschalt: Drift\nH: Hupe  ·  R: zurück auf die Strecke  ·  Esc: Pause"],
@@ -49,7 +50,8 @@ static func pages() -> Array:
 		["EXTRAS", [
 			["Musik", "Drei Stücke sind von Anfang an frei. Jeder neue Modus und jedes neue Land bringt ein Musikstück mit, das sofort läuft. Im Rennen laufen alle gemischt, in den Einstellungen kannst du dein Lieblingsstück festlegen."],
 			["Autos", "Vor dem Start wählst du nur die Klasse. Du fährst dann dein aktuelles Auto dieser Klasse, das du in der GARAGE aussuchst. Autos einer Klasse sind gleich schnell, fahren sich aber verschieden."],
-			["Werkstatt", "In der GARAGE kommst du zur Werkstatt. Dort kaufst du Lackierungen, Felgen, Spoiler, Anbauteile und Hupen für deine Autos. Anprobieren und Probehupen ist gratis, Felgen gelten für alle Autos. Nichts davon macht das Auto schneller."],
+			["Werkstatt", "Sie liegt in der GARAGE: alle Autos mit ihren Werten, dazu Lackierungen, Felgen, Anbauteile und Hupen für deine eigenen. Anprobieren ist gratis, nichts davon macht schneller."],
+			["Zeiten teilen", "Wenn du zustimmst, sendet das Spiel deine Zielzeiten anonym, damit die Medaillenzeiten besser passen. An und aus in den Einstellungen, dort steht auch, was genau gesendet wird."],
 			["Speichern", "Zeiten, Punkte, Freischaltungen und Umbauten werden auf diesem Gerät gespeichert. Löschst du die Browserdaten, sind sie weg."],
 		]],
 	]

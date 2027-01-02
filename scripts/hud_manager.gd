@@ -17,6 +17,7 @@ signal class_selected(cls: String)
 signal unlock_requested(id: String)
 signal workshop_event(kind: String)
 signal workshop_closed(car_idx: int, changed: bool)
+signal test_drive(car_idx: int)
 signal ai_car_cycle_requested(slot: int)
 signal ai_cars_randomize_requested
 signal music_toggled
@@ -545,6 +546,8 @@ var _min_font: int = 0 # smallest readable font on phones (viewport units)
 var _min_tap: float = 0.0 # smallest comfortable touch target (viewport units)
 var _finish_buttons: Array[Button] = []
 var cards := TitleCards.new()
+var share_page := SharePage.new()
+var _share_btn: Button
 var car_reveal := CarReveal.new()
 var _car_page := CarPage.new()
 var _pause_buttons: Array[Button] = []
@@ -1638,6 +1641,16 @@ func _build_settings() -> void:
 		gfx_row.add_child(q_btn)
 		_gfx_btns.append(q_btn)
 	set_graphics_quality(GraphicsSettings.get_quality())
+	_share_btn = _make_button("", Color(0.16, 0.19, 0.24, 0.92), BauhausPalette.CREAM, 15)
+	_share_btn.visible = RunShare.is_possible()
+	_share_btn.pressed.connect(func():
+		if RunShare.is_on():
+			share_page.decided.emit(false)
+		else:
+			open_share()
+	)
+	refresh_share_btn()
+	vb.add_child(_share_btn)
 
 	_help_btn = _make_button("SO GEHT'S", BauhausPalette.YELLOW, BauhausPalette.INK, 17)
 	_help_btn.pressed.connect(open_help)
@@ -1664,6 +1677,15 @@ func _build_settings() -> void:
 	_shop.event.connect(func(kind: String): workshop_event.emit(kind))
 	_shop.horn_tried.connect(func(car: String, id: String): workshop_horn.emit(car, id))
 	_shop.closed.connect(_on_workshop_closed)
+	_shop.armed.connect(func(id: String): unlock_armed.emit(id))
+	_shop.unlock_wanted.connect(func(id: String): unlock_requested.emit(id))
+	_shop.test_wanted.connect(func(i: int):
+		_shop.leave()
+		_shop_from_garage = false
+		_garage.visible = false
+		_unlock_root.visible = false
+		test_drive.emit(i)
+	)
 	_garage = Garage.new()
 	add_child(_garage)
 	move_child(_garage, _unlock_root.get_index()) # both other pages can open on top of it
@@ -1693,6 +1715,13 @@ func _build_settings() -> void:
 		_menu_input_guard = 0.25
 		_refresh_unlocks()
 		_unlock_btns[_car_page_from].call_deferred("grab_focus")
+	)
+	add_child(share_page)
+	share_page.setup(_make_button, _make_label)
+	share_page.closed.connect(func():
+		_menu_input_guard = 0.25
+		if _share_from != null and is_instance_valid(_share_from) and _share_from.is_visible_in_tree():
+			_share_from.call_deferred("grab_focus")
 	)
 	car_reveal.setup(_make_car_stage)
 	car_reveal.closed.connect(func(): _menu_input_guard = 0.25)
@@ -1907,6 +1936,10 @@ func open_garage() -> void:
 	_menu_input_guard = 0.25
 	_garage.open(_save, _sel_car_idx)
 
+## Back from the test track.
+func open_workshop(car_idx: int) -> void:
+	_shop.open(_save, car_idx)
+
 func _on_workshop_closed(car_idx: int, changed: bool) -> void:
 	_menu_input_guard = 0.25
 	workshop_closed.emit(car_idx, changed)
@@ -2043,6 +2076,16 @@ func _refresh_copilot_btn() -> void:
 
 func _refresh_assist_btn() -> void:
 	_assist_btn.text = "FAHRHILFE: AN" if DriveAssist.is_enabled() else "FAHRHILFE: AUS"
+
+func refresh_share_btn() -> void:
+	_share_btn.text = "ZEITEN ANONYM TEILEN: AN" if RunShare.is_on() else "ZEITEN ANONYM TEILEN: AUS"
+
+var _share_from: Control
+
+func open_share() -> void:
+	_share_from = get_viewport().gui_get_focus_owner()
+	_menu_input_guard = 0.4 # nobody should agree with the key press meant for the next race
+	share_page.open()
 
 func _refresh_vibration_btn() -> void:
 	_vib_btn.text = "VIBRATION: AN" if Haptics.is_enabled() else "VIBRATION: AUS"
@@ -2225,7 +2268,7 @@ func hide_loading() -> void:
 
 ## Name of the page on top, for notes in the dev mode.
 func page_name() -> String:
-	for p: Array in [[_help_root, "Hilfe"], [_code_root, "Code"], [_shop, "Werkstatt"], [_car_page, "Autoseite"], [_unlock_root, "Freischaltungen"], [_garage, "Garage"], [_settings_root, "Einstellungen"], [_pause_root, "Pause"], [_finish_root, "Ergebnis"]]:
+	for p: Array in [[share_page, "Zeiten teilen"], [_help_root, "Hilfe"], [_code_root, "Code"], [_shop, "Werkstatt"], [_car_page, "Autoseite"], [_unlock_root, "Freischaltungen"], [_garage, "Garage"], [_settings_root, "Einstellungen"], [_pause_root, "Pause"], [_finish_root, "Ergebnis"]]:
 		if p[0] != null and (p[0] as Control).visible:
 			return p[1]
 	if _menu_root != null and _menu_root.visible:
@@ -2236,7 +2279,9 @@ func _get_active_nav_buttons() -> Array[Button]:
 	var out: Array[Button] = []
 	if car_reveal.is_on():
 		return out
-	if _help_root and _help_root.visible:
+	if share_page.visible:
+		out.append_array(share_page.nav_buttons())
+	elif _help_root and _help_root.visible:
 		out.append_array(_help_btns)
 		out.append(_help_back_btn)
 	elif _code_root and _code_root.visible:
@@ -2260,6 +2305,8 @@ func _get_active_nav_buttons() -> Array[Button]:
 		if _vib_btn.visible:
 			out.append(_vib_btn)
 		out.append_array(_gfx_btns)
+		if _share_btn.visible:
+			out.append(_share_btn)
 		out.append(_help_btn)
 		if _code_btn.visible:
 			out.append(_code_btn)
@@ -2296,6 +2343,8 @@ func _move_focus_dir(dir: Vector2) -> void:
 	var focused := get_viewport().gui_get_focus_owner() as Button
 	if focused == null or not btns.has(focused):
 		btns[0].grab_focus()
+		return
+	if _shop.visible and dir.x != 0.0 and _shop.takes_side(focused, 1 if dir.x > 0.0 else -1):
 		return
 	var cur_r: Rect2 = focused.get_global_rect()
 	var cur_c: Vector2 = cur_r.get_center()
@@ -2354,7 +2403,9 @@ func _is_any_r2_pressed() -> bool:
 func _handle_menu_back() -> void:
 	if _menu_input_guard > 0.0:
 		return
-	if _help_root and _help_root.visible:
+	if share_page.visible:
+		share_page.close()
+	elif _help_root and _help_root.visible:
 		close_help()
 	elif _code_root and _code_root.visible:
 		close_code()
@@ -2408,7 +2459,7 @@ func _input(event: InputEvent) -> void:
 			if (ke.keycode >= KEY_A and ke.keycode <= KEY_Z) or ke.keycode in [KEY_BACKSPACE, KEY_ENTER, KEY_KP_ENTER]:
 				get_viewport().set_input_as_handled()
 				return
-		if (_settings_root.visible or _unlock_root.visible or _shop.visible or _garage.visible) and ke.keycode == KEY_ESCAPE:
+		if (share_page.visible or _settings_root.visible or _unlock_root.visible or _shop.visible or _garage.visible) and ke.keycode == KEY_ESCAPE:
 			_handle_menu_back()
 			get_viewport().set_input_as_handled()
 			return
@@ -2443,7 +2494,7 @@ func _input(event: InputEvent) -> void:
 		var jb := event as InputEventJoypadButton
 		if not jb.pressed:
 			return
-		if (_settings_root.visible or _unlock_root.visible or _shop.visible or _garage.visible) and jb.button_index == JOY_BUTTON_START:
+		if (share_page.visible or _settings_root.visible or _unlock_root.visible or _shop.visible or _garage.visible) and jb.button_index == JOY_BUTTON_START:
 			_handle_menu_back()
 			get_viewport().set_input_as_handled()
 			return
@@ -2985,6 +3036,14 @@ func show_coins(coins: Array[int], save: SaveGame) -> void:
 	_finish_note.text = "FREISCHALTBAR: " + ", ".join(can.slice(0, 2)) + (" …" if can.size() > 2 else "")
 	_finish_note.visible = not can.is_empty()
 
+## Race display on the test track: the area instead of checkpoints, the top speed instead of the best time.
+func update_test(area: String, top_kmh: int) -> void:
+	_lap_lbl.text = area
+	_best_lbl.text = "TOP  %d km/h" % top_kmh
+
+func set_menu_label(text: String) -> void:
+	_pause_buttons[3].text = text
+
 func set_restart_label(text: String, allowed: bool = true) -> void:
 	_pause_buttons[1].text = text
 	_pause_buttons[1].modulate.a = 1.0 if allowed else 0.45
@@ -3448,6 +3507,8 @@ func _apply_responsive_layout() -> void:
 	for gb: Button in _gfx_btns:
 		_set_fs(gb, 42 if is_port else (26 if is_mob else 15))
 		gb.custom_minimum_size = Vector2(300.0, 112.0) if is_port else (Vector2(190.0, 74.0) if is_mob else Vector2(124.0, 48.0))
+	_set_fs(_share_btn, 38 if is_port else (26 if is_mob else 15))
+	_share_btn.custom_minimum_size = Vector2(0.0, 112.0 if is_port else (74.0 if is_mob else 48.0))
 	_set_fs(_settings_back_btn, 44 if is_port else (28 if is_mob else 17))
 	_settings_back_btn.custom_minimum_size = Vector2(0.0, 114.0 if is_port else (78.0 if is_mob else 52.0))
 

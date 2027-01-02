@@ -9,3 +9,4 @@ export/android/
 Thumbs.db
 .DS_Store
 *.tmp
+server/.wrangler/

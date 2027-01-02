@@ -1,5 +1,18 @@
 # Changelog
 
+## Showroom und Teststrecke (2027-01-02)
+
+- **Showroom in der Werkstatt:** Das gewählte Auto steht groß vorn und zeigt seine Werte, je zwei weitere stehen links und rechts im Halbkreis. Gewechselt wird mit links/rechts, per Wischen neben dem großen Auto, durch Antippen oder über die Klasse. Das große Auto dreht sich von selbst und lässt sich mit Finger oder Maus drehen.
+- **Gesperrte Autos** sind mit Preis zu sehen und lassen sich dort auch freischalten.
+- **Teststrecke:** PROBEFAHRT startet jedes Auto auf einem 4,2 km langen Testgelände. Vier Spuren führen vom Startplatz zu SPEED, DRIFT, BELÄGE und WASSER mit allen zwölf Untergründen. Keine Zeiten, Medaillen oder Punkte.
+
+## Zeiten anonym teilen (2027-01-02)
+
+- **Nur mit Zustimmung:** Nach der ersten Zieldurchfahrt fragt das Spiel einmal pro Start, bis man sich entscheidet. In den Einstellungen lässt sich das Teilen jederzeit an- und ausschalten.
+- **Was gesendet wird:** Strecke, Auto und Klasse, Zeit, Zwischenzeiten, Versuch, Etappe oder Platz, Fahrhilfe, Touch und Spielversion. Kein Name, keine Gerätekennung, keine gespeicherte IP-Adresse. Ponys und der Zufallsmodus senden nichts.
+- **Ohne Netz** warten die Fahrten auf dem Gerät und werden später gesendet.
+- Der Empfänger liegt in `server/` (Cloudflare Worker mit D1), `tools/online_times.py` vergleicht die Zeiten mit den Medaillen.
+
 ## Drift frei lenkbar, Medaillenzeiten nach echten Fahrten (2027-01-02)
 
 - **Drift:** Während des Drifts lenkt man frei in beide Richtungen. Er endet mit dem Schub, wenn man das Gas noch einmal kurz loslässt und wieder drückt (oder `Space` / `Shift`). Langes Gaswegnehmen, Bremsen, ein harter Aufprall oder 1,5 Sekunden Geradeausfahrt beenden ihn ohne Schub.
