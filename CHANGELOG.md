@@ -3,7 +3,7 @@
 ## Medaillenzeiten je Klasse, Dev-Modus für Feedback (2027-01-02)
 
 - **Neue Medaillenzeiten:** Jede Klasse hat jetzt auf jeder Etappe und jedem Pass eine eigene, gemessene Zeit statt eines festen Aufschlags. In rund 9000 Simulationsfahrten suchte ein Testfahrer mit allen Autos die schnellste saubere Fahrt. Gold verlangt genau diese Zeit, Silber erlaubt 13 %, Bronze 28 % mehr. Deutlich leichter werden Hügelland, Winterdorf und Eissee, schwerer werden Nebelpass und Schlangenschlucht. Verdiente Medaillen bleiben (`scripts/rally_progress.gd`).
-- **Autoseite:** Unter FREISCHALTUNGEN öffnet jedes Auto eine eigene Seite mit drehbarem 3D-Modell, sechs Werten, dem echten Vorbild samt Herkunft und Rallye-Geschichte und einer Beschreibung des Fahrverhaltens. Dort wird es gekauft oder ausgewählt (`scripts/car_page.gd`, Texte in `scripts/car_stories.gd`).
+- **Autoseite:** Unter FREISCHALTUNGEN öffnet jedes Auto eine eigene Seite mit drehbarem 3D-Modell, sechs Werten, Vorbild, Herkunft und Bedeutung im Rallyesport (bewusst allgemein gehalten) und einer Beschreibung des Fahrverhaltens. Dort wird es gekauft oder ausgewählt (`scripts/car_page.gd`, Texte in `scripts/car_stories.gd`).
 - Das „Lieblingsauto“ einer Klasse heißt jetzt **aktuelles Auto**.
 - **Dev-Modus:** Der Code DEV blendet überall einen Knopf FEEDBACK ein (am PC auch F8). Er hält das Spiel an und nimmt eine Notiz mit Themen und Text auf. Strecke, Position, Auto, Wetter und Spielversion kommen automatisch dazu. KOPIEREN gibt alle Notizen als Text aus. Sie bleiben auf dem Gerät, nichts wird verschickt (`scripts/feedback_page.gd`).
 
